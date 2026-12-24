@@ -47,8 +47,33 @@ export TRANSITLENS_DATA_DIR="./data"
 geoquery-mcp
 ```
 
+## Use with AI assistants (GeoQuery MCP)
+
+Connect Claude Desktop, Cursor or Antigravity to `geoquery-mcp`, then ask questions such as "Which routes changed between these two feeds?" This config runs the server from GitHub and needs [uv](https://docs.astral.sh/uv/) and Git:
+
+```json
+{
+  "mcpServers": {
+    "geoquery": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/datawarsaw/transitlens.git@v0.1.0",
+        "geoquery-mcp"
+      ],
+      "env": {
+        "TRANSITLENS_DATA_DIR": "/absolute/path/to/gtfs-feeds"
+      }
+    }
+  }
+}
+```
+
+The [GeoQuery MCP setup guide](docs/mcp-guide.md) covers config file locations, other ways to run the server, and a worked example you can reproduce.
+
 ## Documentation
 
+- [GeoQuery MCP setup guide](docs/mcp-guide.md)
 - [Discovery & OSS Landscape Report](docs/discovery-report.md)
 - [Minimal Architecture](docs/architecture.md)
 - [Public MVP Backlog & Acceptance Criteria](docs/mvp-backlog.md)
