@@ -18,8 +18,10 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
 
-      - name: Install transitlens
-        run: uv pip install --system .
+      - name: Install transitlens in venv
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python .
 
       - name: Restore previous HSL snapshot from cache
         id: prev-cache
@@ -40,16 +42,16 @@ jobs:
           ATTR="Contains data from Helsinki Region Transport (HSL), licensed under CC BY 4.0 (https://www.hsl.fi/en/hsl/open-data). Data was compared and aggregated by TransitLens."
           if [ -f .hsl-cache/hsl.zip ] && [ "$(sha256sum .hsl-cache/hsl.zip | awk '{print $1}')" != "$(sha256sum work/current_hsl.zip | awk '{print $1}')" ]; then
             echo "Comparing previous cached HSL snapshot vs latest HSL snapshot (weekday)"
-            transitlens diff .hsl-cache/hsl.zip work/current_hsl.zip \
+            .venv/bin/transitlens diff .hsl-cache/hsl.zip work/current_hsl.zip \
               --day-type weekday \
               --include-route-shapes \
               --attribution "$ATTR" \
               --out-dir work/site
           else
             echo "No distinct previous snapshot cached yet; comparing representative weekday vs saturday on latest HSL feed"
-            WK_DATE=$(python3 -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','weekday').isoformat())")
-            SAT_DATE=$(python3 -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','saturday').isoformat())")
-            transitlens diff work/current_hsl.zip work/current_hsl.zip \
+            WK_DATE=$(.venv/bin/python -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','weekday').isoformat())")
+            SAT_DATE=$(.venv/bin/python -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','saturday').isoformat())")
+            .venv/bin/transitlens diff work/current_hsl.zip work/current_hsl.zip \
               --date-a "$WK_DATE" \
               --date-b "$SAT_DATE" \
               --include-route-shapes \
