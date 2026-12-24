@@ -86,16 +86,16 @@ Windows:
 }
 ```
 
-### Option C: from PyPI (not available yet)
+### Option C: from PyPI (no Git required)
 
-TransitLens is not on PyPI yet, so this block fails until the first PyPI release. Use option A or B until then.
+[TransitLens 0.1.0 is available on PyPI](https://pypi.org/project/transitlens/0.1.0/). This example pins the same version as the GitHub option. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) to get `uvx`; no checkout is required.
 
 ```json
 {
   "mcpServers": {
     "geoquery": {
       "command": "uvx",
-      "args": ["--from", "transitlens", "geoquery-mcp"],
+      "args": ["--from", "transitlens==0.1.0", "geoquery-mcp"],
       "env": {
         "TRANSITLENS_DATA_DIR": "/absolute/path/to/gtfs-feeds"
       }
