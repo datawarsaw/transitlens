@@ -358,6 +358,26 @@ def load_gtfs_into_duckdb(
                 """
             )
 
+        if "frequencies.txt" in files:
+            freq_cols = set(_load_csv_table(con, schema, "frequencies", files["frequencies.txt"]))
+            _ensure_columns(
+                con,
+                schema,
+                "frequencies",
+                freq_cols,
+                required={"trip_id", "start_time", "end_time", "headway_secs"},
+                optional={"exact_times"},
+            )
+        else:
+            con.execute(
+                f"""
+                CREATE TABLE {schema}.frequencies (
+                    trip_id VARCHAR, start_time VARCHAR, end_time VARCHAR,
+                    headway_secs VARCHAR, exact_times VARCHAR
+                )
+                """
+            )
+
         # Fast view for inspect_feed; active diff queries filter by active_trips BEFORE parsing times
         con.execute(
             f"""

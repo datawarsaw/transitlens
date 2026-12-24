@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "transitlens"
-version = "0.1.0a0"
+version = "0.1.0"
 description = "Deterministic GTFS Schedule version-diff engine, CLI, and read-only GeoQuery MCP server."
 readme = "README.md"
 license = "Apache-2.0"

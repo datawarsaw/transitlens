@@ -11,13 +11,16 @@ Security boundaries:
 from __future__ import annotations
 
 import os
+from functools import wraps
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal, ParamSpec
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from transitlens.diff import compare_feeds, inspect_feed
 from transitlens.export import report_to_stops_geojson
+from transitlens.ingest import GTFSSchemaError, ZipSafetyError
 from transitlens.models import DiffConfig
 from transitlens.shapes import build_routes_diff_geojson
 
@@ -39,6 +42,49 @@ def _validate_bbox(bbox: list[float] | None) -> tuple[float, float, float, float
 
 class PathSecurityError(ValueError):
     """Raised when a requested feed path escapes the allowlisted data root."""
+
+
+def _truncate_strings(obj: Any, max_len: int = 256) -> Any:
+    """Bound feed text even when nested in provenance or GeoJSON properties."""
+    if isinstance(obj, str) and len(obj) > max_len:
+        return obj[:max_len] + "…"
+    if isinstance(obj, dict):
+        # Preserve feature identity and avoid copying large numeric coordinate arrays.
+        result = {}
+        for key, value in obj.items():
+            if key == "feed_info" and isinstance(value, dict):
+                result[key] = {k: _truncate_strings(v, max_len) for k, v in value.items()}
+            elif key in {"id", "route_id", "stop_id", "coordinates"}:
+                result[key] = value
+            else:
+                result[key] = _truncate_strings(value, max_len)
+        return result
+    if isinstance(obj, list):
+        return [_truncate_strings(value, max_len) for value in obj]
+    return obj
+
+
+P = ParamSpec("P")
+
+
+def _safe_tool(func: Callable[P, dict[str, Any]]) -> Callable[P, dict[str, Any]]:
+    """Keep local paths, archive contents and raw validation errors out of MCP errors."""
+    @wraps(func)
+    def wrapped(*args: P.args, **kwargs: P.kwargs) -> dict[str, Any]:
+        try:
+            return _truncate_strings(func(*args, **kwargs))
+        except PathSecurityError:
+            raise ToolError("Use a plain .zip filename in the configured data directory.") from None
+        except FileNotFoundError:
+            raise ToolError("GTFS feed not found.") from None
+        except ZipSafetyError:
+            raise ToolError("GTFS archive failed ZIP safety checks.") from None
+        except GTFSSchemaError:
+            raise ToolError("Invalid GTFS schema. Check required files and columns.") from None
+        except ValueError:
+            raise ToolError("Invalid tool arguments or GTFS data.") from None
+
+    return wrapped
 
 
 def resolve_safe_feed_path(feed_name: str, data_dir: Path) -> Path:
@@ -77,6 +123,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
     mcp = MCPServer("geoquery-mcp")
 
     @mcp.tool()
+    @_safe_tool
     def list_available_feeds() -> dict[str, Any]:
         """List .zip GTFS feeds available inside the allowlisted read-only data directory."""
         feeds = sorted(p.name for p in root.glob("*.zip") if p.is_file())
@@ -87,6 +134,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
         }
 
     @mcp.tool()
+    @_safe_tool
     def inspect_gtfs_feed(feed_name: str) -> dict[str, Any]:
         """Inspect a single GTFS Schedule ZIP and return deterministic counts and provenance."""
         path = resolve_safe_feed_path(feed_name, root)
@@ -94,6 +142,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
         return inspection.model_dump(mode="json")
 
     @mcp.tool()
+    @_safe_tool
     def diff_gtfs_summary(
         feed_a: str,
         feed_b: str,
@@ -124,6 +173,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
         }
 
     @mcp.tool()
+    @_safe_tool
     def query_route_changes(
         feed_a: str,
         feed_b: str,
@@ -156,6 +206,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
         }
 
     @mcp.tool()
+    @_safe_tool
     def query_stop_changes(
         feed_a: str,
         feed_b: str,
@@ -200,6 +251,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
         }
 
     @mcp.tool()
+    @_safe_tool
     def get_stop_changes_geojson(
         feed_a: str,
         feed_b: str,
@@ -236,6 +288,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
         return fc
 
     @mcp.tool()
+    @_safe_tool
     def get_route_shapes_geojson(
         feed_a: str,
         feed_b: str,
@@ -244,7 +297,7 @@ def create_server(data_dir: str | Path | None = None) -> MCPServer:
         status_filter: Literal["changed_only", "all", "added", "removed", "changed"] = "changed_only",
         limit: int = 25,
     ) -> dict[str, Any]:
-        """Return bounded RFC 7946 LineString GeoJSON of representative Feed B shapes for routes whose schedule changed."""
+        """Return bounded LineString GeoJSON for schedule changes and shapes.txt geometry deviations (>= 25m), including added or removed shapes."""
         bounded_limit = max(1, min(limit, MAX_ROUTE_SHAPE_ITEMS))
         path_a = resolve_safe_feed_path(feed_a, root)
         path_b = resolve_safe_feed_path(feed_b, root)

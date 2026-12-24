@@ -114,7 +114,11 @@ def _materialize_active_views(
     active_services: set[str],
     win_start_sec: int | None,
     win_end_sec: int | None,
-) -> None:
+) -> int:
+    """Materialize active trips and stop_times (expanding frequencies.txt if present).
+
+    Returns the number of frequency-based trip instances expanded for provenance.
+    """
     con.execute(f"CREATE TABLE {schema}.active_services (service_id VARCHAR)")
     if active_services:
         con.executemany(
@@ -141,35 +145,127 @@ def _materialize_active_views(
         """
     )
 
+    freq_count = int(con.execute(f"SELECT COUNT(*) FROM {schema}.frequencies").fetchone()[0])
+
     # Join raw stop_times with active_trips FIRST so time parsing only touches active rows (~14x faster on 10M-row feeds)
     con.execute(
         f"""
-        CREATE TABLE {schema}.active_stop_times AS
-        WITH joined AS (
+        CREATE TABLE {schema}.active_stop_times_raw AS
+        SELECT
+            trim(st.trip_id) AS trip_id,
+            t.route_id,
+            t.direction_id,
+            trim(st.stop_id) AS stop_id,
+            TRY_CAST(trim(st.stop_sequence) AS INTEGER) AS stop_sequence,
+            CASE
+                WHEN length(trim(COALESCE(st.departure_time, ''))) >= 7
+                     AND TRY_CAST(split_part(trim(st.departure_time), ':', 1) AS BIGINT) BETWEEN 0 AND 99
+                     AND TRY_CAST(split_part(trim(st.departure_time), ':', 2) AS BIGINT) BETWEEN 0 AND 59
+                     AND TRY_CAST(split_part(trim(st.departure_time), ':', 3) AS BIGINT) BETWEEN 0 AND 59
+                THEN
+                    CAST(split_part(trim(st.departure_time), ':', 1) AS BIGINT) * 3600
+                    + CAST(split_part(trim(st.departure_time), ':', 2) AS BIGINT) * 60
+                    + CAST(split_part(trim(st.departure_time), ':', 3) AS BIGINT)
+                ELSE NULL
+            END AS departure_sec
+        FROM {schema}.stop_times st
+        INNER JOIN {schema}.active_trips t ON trim(st.trip_id) = t.trip_id
+        """
+    )
+
+    if freq_count == 0:
+        con.execute(
+            f"""
+            CREATE TABLE {schema}.active_stop_times AS
+            SELECT * FROM {schema}.active_stop_times_raw
+            WHERE 1=1 {time_filter}
+            """
+        )
+        return 0
+
+    # Parse valid frequencies.txt rows for active trips and expand into deterministic headway instances
+    con.execute(
+        f"""
+        CREATE TABLE {schema}.freq_instances AS
+        WITH parsed AS (
             SELECT
-                trim(st.trip_id) AS trip_id,
-                t.route_id,
-                t.direction_id,
-                trim(st.stop_id) AS stop_id,
-                TRY_CAST(trim(st.stop_sequence) AS INTEGER) AS stop_sequence,
+                trim(f.trip_id) AS trip_id,
+                CAST(split_part(trim(f.start_time), ':', 1) AS BIGINT) * 3600
+                    + CAST(split_part(trim(f.start_time), ':', 2) AS BIGINT) * 60
+                    + CAST(split_part(trim(f.start_time), ':', 3) AS BIGINT) AS start_sec,
+                CAST(split_part(trim(f.end_time), ':', 1) AS BIGINT) * 3600
+                    + CAST(split_part(trim(f.end_time), ':', 2) AS BIGINT) * 60
+                    + CAST(split_part(trim(f.end_time), ':', 3) AS BIGINT) AS end_sec,
+                TRY_CAST(trim(f.headway_secs) AS BIGINT) AS headway_secs
+            FROM {schema}.frequencies f
+            INNER JOIN {schema}.active_trips t ON trim(f.trip_id) = t.trip_id
+            WHERE length(trim(COALESCE(f.start_time, ''))) >= 7
+              AND length(trim(COALESCE(f.end_time, ''))) >= 7
+              AND TRY_CAST(split_part(trim(f.start_time), ':', 1) AS BIGINT) BETWEEN 0 AND 99
+              AND TRY_CAST(split_part(trim(f.end_time), ':', 1) AS BIGINT) BETWEEN 0 AND 99
+              AND TRY_CAST(trim(f.headway_secs) AS BIGINT) > 0
+        ),
+        expanded AS (
+            SELECT
+                trip_id,
+                unnest(generate_series(start_sec, end_sec - 1, headway_secs)) AS instance_start_sec
+            FROM parsed
+            WHERE end_sec > start_sec
+        )
+        SELECT DISTINCT trip_id, instance_start_sec FROM expanded
+        """
+    )
+
+    expanded_instances = int(con.execute(f"SELECT COUNT(*) FROM {schema}.freq_instances").fetchone()[0])
+
+    con.execute(
+        f"""
+        CREATE TABLE {schema}.active_stop_times AS
+        WITH freq_trip_ids AS (
+            SELECT DISTINCT trip_id FROM {schema}.freq_instances
+        ),
+        base_offsets AS (
+            SELECT trip_id, MIN(departure_sec) AS base_dep_sec
+            FROM {schema}.active_stop_times_raw
+            WHERE departure_sec IS NOT NULL
+            GROUP BY 1
+        ),
+        combined AS (
+            -- Regular schedule-based trips (not overridden by frequencies.txt)
+            SELECT
+                r.trip_id,
+                r.route_id,
+                r.direction_id,
+                r.stop_id,
+                r.stop_sequence,
+                r.departure_sec
+            FROM {schema}.active_stop_times_raw r
+            LEFT JOIN freq_trip_ids ft ON r.trip_id = ft.trip_id
+            WHERE ft.trip_id IS NULL
+
+            UNION ALL
+
+            -- Frequency-expanded trips
+            SELECT
+                r.trip_id || '#freq_' || CAST(fi.instance_start_sec AS VARCHAR) AS trip_id,
+                r.route_id,
+                r.direction_id,
+                r.stop_id,
+                r.stop_sequence,
                 CASE
-                    WHEN length(trim(COALESCE(st.departure_time, ''))) >= 7
-                         AND TRY_CAST(split_part(trim(st.departure_time), ':', 1) AS INTEGER) >= 0
-                         AND TRY_CAST(split_part(trim(st.departure_time), ':', 2) AS INTEGER) BETWEEN 0 AND 59
-                         AND TRY_CAST(split_part(trim(st.departure_time), ':', 3) AS INTEGER) BETWEEN 0 AND 59
-                    THEN
-                        CAST(split_part(trim(st.departure_time), ':', 1) AS INTEGER) * 3600
-                        + CAST(split_part(trim(st.departure_time), ':', 2) AS INTEGER) * 60
-                        + CAST(split_part(trim(st.departure_time), ':', 3) AS INTEGER)
+                    WHEN r.departure_sec IS NOT NULL AND bo.base_dep_sec IS NOT NULL
+                    THEN fi.instance_start_sec + (r.departure_sec - bo.base_dep_sec)
                     ELSE NULL
                 END AS departure_sec
-            FROM {schema}.stop_times st
-            INNER JOIN {schema}.active_trips t ON trim(st.trip_id) = t.trip_id
+            FROM {schema}.active_stop_times_raw r
+            INNER JOIN {schema}.freq_instances fi ON r.trip_id = fi.trip_id
+            LEFT JOIN base_offsets bo ON r.trip_id = bo.trip_id
         )
-        SELECT * FROM joined
+        SELECT * FROM combined
         WHERE 1=1 {time_filter}
         """
     )
+    return expanded_instances
 
 
 def _fetch_route_metrics(con: duckdb.DuckDBPyConnection, schema: str) -> dict[str, dict[str, Any]]:
@@ -380,8 +476,8 @@ def compare_feeds(
         active_a = resolve_active_service_ids(con, "a", date_a)
         active_b = resolve_active_service_ids(con, "b", date_b)
 
-        _materialize_active_views(con, "a", active_a, win_start_sec, win_end_sec)
-        _materialize_active_views(con, "b", active_b, win_start_sec, win_end_sec)
+        freq_expanded_a = _materialize_active_views(con, "a", active_a, win_start_sec, win_end_sec)
+        freq_expanded_b = _materialize_active_views(con, "b", active_b, win_start_sec, win_end_sec)
 
         routes_a = _fetch_route_metrics(con, "a")
         routes_b = _fetch_route_metrics(con, "b")
@@ -390,18 +486,18 @@ def compare_feeds(
 
         ambiguities: list[AmbiguityWarning] = []
 
-        # H3 fix: explicitly warn if frequencies.txt is present (not yet expanded into headway trips)
-        for label_key, prov in (("a", prov_a), ("b", prov_b)):
-            if "frequencies.txt" in prov.files_present:
+        # Record transparent provenance when frequencies.txt headway trips are expanded
+        for label_key, prov, expanded_n in (("a", prov_a, freq_expanded_a), ("b", prov_b, freq_expanded_b)):
+            if expanded_n > 0:
                 ambiguities.append(
                     AmbiguityWarning(
-                        code="FREQUENCIES_TXT_NOT_EXPANDED",
-                        severity="warning",
+                        code="FREQUENCIES_TXT_EXPANDED",
+                        severity="info",
                         message=(
-                            f"Feed {label_key.upper()} ({prov.label}) includes frequencies.txt; "
-                            "frequency-based trips are not expanded in v0.1, so scheduled trip/departure counts may undercount."
+                            f"Feed {label_key.upper()} ({prov.label}) expanded {expanded_n} "
+                            "scheduled trip instances from frequencies.txt."
                         ),
-                        details={"feed": label_key, "file": "frequencies.txt"},
+                        details={"feed": label_key, "expanded_trip_instances": expanded_n},
                     )
                 )
 

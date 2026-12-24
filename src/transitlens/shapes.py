@@ -8,6 +8,7 @@ from typing import Any
 
 import duckdb
 
+from transitlens.diff import haversine_meters
 from transitlens.ingest import ZipLimits, configure_duckdb_connection, safe_extract_gtfs_zip
 from transitlens.models import DiffReport
 
@@ -98,7 +99,7 @@ def _extract_feed_route_lines(
                 INNER JOIN needed_shapes ns ON trim(s.shape_id) = ns.shape_id
                 WHERE TRY_CAST(trim(s.shape_pt_lat) AS DOUBLE) BETWEEN -90 AND 90
                   AND TRY_CAST(trim(s.shape_pt_lon) AS DOUBLE) BETWEEN -180 AND 180
-                ORDER BY 1, 2
+                ORDER BY 1, 2, 3, 4
                 """
             ).fetchall()
 
@@ -118,6 +119,25 @@ def _extract_feed_route_lines(
         con.close()
 
 
+def _max_deviation_m(a: list[list[float]], b: list[list[float]]) -> float:
+    """Symmetric maximum nearest-vertex distance on sampled [lon, lat] lines."""
+    if a == b:
+        return 0.0
+    maximum = 0.0
+    for source, target in ((a, b), (b, a)):
+        shared = set(map(tuple, target))
+        for lon, lat in source:
+            if (lon, lat) in shared:
+                continue
+            nearest = float("inf")
+            for other_lon, other_lat in target:
+                nearest = min(nearest, haversine_meters(lat, lon, other_lat, other_lon))
+                if nearest <= maximum:
+                    break
+            maximum = max(maximum, nearest)
+    return round(maximum, 1)
+
+
 def build_routes_diff_geojson(
     feed_a_zip: str | Path,
     feed_b_zip: str | Path,
@@ -126,36 +146,45 @@ def build_routes_diff_geojson(
     max_routes: int = 200,
     max_points_per_shape: int = MAX_POINTS_PER_SHAPE,
     limits: ZipLimits | None = None,
+    include_geometry_only_changes: bool = True,
+    geometry_threshold_m: float = 25.0,
 ) -> dict[str, Any]:
     """Build RFC 7946 LineString GeoJSON for routes using representative GTFS shapes.txt geometries."""
+    max_points_per_shape = max(2, min(max_points_per_shape, MAX_POINTS_PER_SHAPE))
     if status_filter == "changed_only":
-        candidates = [r for r in report.routes if r.status != "unchanged"]
+        candidates = [r for r in report.routes if include_geometry_only_changes or r.status != "unchanged"]
     elif status_filter == "all":
         candidates = list(report.routes)
     else:
         candidates = [r for r in report.routes if r.status == status_filter]
 
     candidates.sort(key=lambda r: (-abs(r.trips_delta), r.route_id))
-    selected = candidates[:max_routes]
-
-    need_b = {r.route_id for r in selected if r.status in ("added", "changed", "unchanged")}
-    need_a = {r.route_id for r in selected if r.status == "removed"}
+    need_b = {r.route_id for r in candidates if r.status != "removed"}
+    need_a = {r.route_id for r in candidates if r.status != "added"}
 
     lines_b = _extract_feed_route_lines(Path(feed_b_zip), need_b, limits=limits)
-    # Fallback to feed A if a changed/unchanged route lacks a shape in B
-    missing_in_b = {r.route_id for r in selected if r.route_id in need_b and r.route_id not in lines_b}
-    lines_a = _extract_feed_route_lines(Path(feed_a_zip), need_a | missing_in_b, limits=limits)
+    lines_a = _extract_feed_route_lines(Path(feed_a_zip), need_a, limits=limits)
 
     features: list[dict[str, Any]] = []
     any_decimated = False
-    for r in selected:
-        coords = lines_b.get(r.route_id) if r.status != "removed" else lines_a.get(r.route_id)
-        if coords is None:
-            coords = lines_a.get(r.route_id)
-        if not coords:
+    total_matching = 0
+    for r in candidates:
+        a, cut_a = _decimate_coords(lines_a.get(r.route_id, []), max_points_per_shape)
+        b, cut_b = _decimate_coords(lines_b.get(r.route_id, []), max_points_per_shape)
+        coords = b or a
+        deviation = _max_deviation_m(a, b) if a and b else None
+        geometry_changed = deviation >= geometry_threshold_m if deviation is not None else bool(coords)
+        schedule_changed = r.status != "unchanged"
+        if status_filter == "changed_only" and not (schedule_changed or geometry_changed):
             continue
-        coords, was_decimated = _decimate_coords(coords, max_points_per_shape)
-        any_decimated = any_decimated or was_decimated
+        total_matching += 1
+        if not coords or len(features) >= max_routes:
+            continue
+        if geometry_changed:
+            reason = "schedule_and_geometry" if schedule_changed else "geometry_only"
+        else:
+            reason = "schedule_only" if schedule_changed else None
+        any_decimated |= cut_a or cut_b
         features.append(
             {
                 "type": "Feature",
@@ -170,6 +199,9 @@ def build_routes_diff_geojson(
                     "route_long_name": r.route_long_name,
                     "route_type": r.route_type,
                     "status": r.status,
+                    "geometry_changed": geometry_changed,
+                    "max_deviation_m": deviation,
+                    "change_reason": reason,
                     "trips_a": r.trips_a,
                     "trips_b": r.trips_b,
                     "trips_delta": r.trips_delta,
@@ -190,8 +222,8 @@ def build_routes_diff_geojson(
             "feed_a_sha256": report.feed_a.sha256,
             "feed_b_sha256": report.feed_b.sha256,
             "feature_count": len(features),
-            "total_matching_routes": len(candidates),
-            "truncated": len(candidates) > max_routes,
+            "total_matching_routes": total_matching,
+            "truncated": total_matching > max_routes,
             "points_decimated": any_decimated,
             "max_points_per_shape": max_points_per_shape,
         },

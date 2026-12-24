@@ -1,18 +1,22 @@
 # TransitLens & GeoQuery MCP
 
-Deterministic GTFS Schedule version-diff engine, CLI, interactive offline HTML report, and read-only GeoQuery MCP server built on Python + DuckDB.
+[![CI](https://github.com/datawarsaw/transitlens/actions/workflows/ci.yml/badge.svg)](https://github.com/datawarsaw/transitlens/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** Pre-release (`v0.1.0-alpha`), licensed under [Apache-2.0](LICENSE).
+Deterministic GTFS Schedule version-diff engine, CLI, interactive offline HTML map & report, and read-only GeoQuery MCP server built on Python + DuckDB.
+
+- **Live interactive demo (Helsinki HSL, CC BY 4.0):** https://datawarsaw.github.io/transitlens/
+- **Releases & wheels:** https://github.com/datawarsaw/transitlens/releases
 
 ## What It Does
 
 TransitLens compares two GTFS Schedule ZIP versions for an explicit service date or representative day-type (`weekday`, `saturday`, `sunday`) and produces reproducible, source-linked outputs:
-- **Deterministic diffs:** Added, removed, and changed routes and stops, scheduled trips, stop departures, average headways, stop coordinate displacement (meters), and overnight (`>= 24:00:00`) trips.
-- **Explicit ambiguity & provenance:** SHA-256 feed hashes, `feed_info.txt` publisher metadata, optional `MobilityData/gtfs-validator` summary attachment, and explicit `STOP_ID_CHURN_SUSPECTED` / `FREQUENCIES_TXT_NOT_EXPANDED` / `COORDINATE_OUT_OF_RANGE` warnings (never silently equated).
-- **Exports:** Canonical JSON, CSV (`routes_diff.csv`, `stops_diff.csv`), RFC 7946 GeoJSON (`stops_diff.geojson`, optional `routes_diff.geojson`), and a 100% offline interactive HTML map & report (`report.html`).
-- **GeoQuery MCP:** A thin, typed, read-only MCP server (`geoquery-mcp`) exposing 7 bounded analytical tools over the deterministic core so AI assistants explain exact results without calculating or inventing spatial metrics.
 
-> **Known v0.1 limitation:** GTFS `frequencies.txt` headway rules are not yet expanded into individual trips. When `frequencies.txt` is present in either feed, TransitLens emits an explicit `FREQUENCIES_TXT_NOT_EXPANDED` warning.
+- **Deterministic diffs:** Added, removed, and changed routes and stops, scheduled trips, stop departures, average headways, stop coordinate displacement (meters), overnight (`>= 24:00:00`) trips, and full `frequencies.txt` headway expansion.
+- **Route geometry comparison (`shapes.txt`):** Detects route detours and alignment shifts (`>= 25 m`) between feed versions—even when scheduled trip counts are unchanged—with deterministic vertex decimation (`<= 500` points/shape).
+- **Explicit ambiguity & provenance:** SHA-256 feed hashes, `feed_info.txt` publisher metadata, optional `MobilityData/gtfs-validator` summary attachment, and explicit `STOP_ID_CHURN_SUSPECTED` / `FREQUENCIES_TXT_EXPANDED` / `COORDINATE_OUT_OF_RANGE` notices (never silently equated).
+- **Exports:** Canonical JSON, spreadsheet-safe CSV (`routes_diff.csv`, `stops_diff.csv` with formula-injection neutralization and `--raw-csv` opt-out), RFC 7946 GeoJSON (`stops_diff.geojson`, `routes_diff.geojson`), and a 100% offline interactive HTML map & report (`report.html`) with WCAG AA contrast and keyboard navigation.
+- **GeoQuery MCP:** A thin, typed, read-only MCP server (`geoquery-mcp`) exposing 7 bounded analytical tools over the deterministic core (with WGS84 `bbox` filtering, `ToolError` handling, and untrusted-string truncation) so AI assistants explain exact results without calculating or inventing spatial metrics.
 
 ## Quickstart
 

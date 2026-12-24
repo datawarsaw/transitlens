@@ -281,7 +281,7 @@ def test_frequencies_txt_emits_explicit_warning_and_churn_is_capped(tmp_path: Pa
     rep = compare_feeds(zip_a, zip_b, DiffConfig(service_date="2026-04-15"))
 
     codes = [a.code for a in rep.ambiguities]
-    assert "FREQUENCIES_TXT_NOT_EXPANDED" in codes
+    assert "FREQUENCIES_TXT_EXPANDED" in codes
     assert codes.count("STOP_ID_CHURN_SUSPECTED") == 500
     assert "STOP_ID_CHURN_WARNINGS_TRUNCATED" in codes
 
