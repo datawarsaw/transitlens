@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TransitLens — See what changed between two transit timetables</title>
+<meta name="description" content="TransitLens compares two GTFS Schedule feeds and shows which routes, stops, trips and headways changed. CLI, HTML reports, and a read-only GeoQuery MCP server.">
+<style>
+  :root {
+    --ivory: #faf5ec;
+    --ivory-deep: #f3ecdd;
+    --ink: #16202e;
+    --ink-soft: #3d4a5c;
+    --orange: #e8622c;
+    --orange-deep: #c94e1d;
+    --blue: #1f5fa8;
+    --blue-soft: #dce8f5;
+    --line: #e0d6c2;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--ivory);
+    color: var(--ink);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  header {
+    border-bottom: 1px solid var(--line);
+    background: var(--ivory);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 24px; max-width: 1080px; margin: 0 auto;
+    flex-wrap: wrap; gap: 12px;
+  }
+  .brand { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; text-decoration: none; color: var(--ink); }
+  .brand .lens { color: var(--orange); }
+  nav.links { display: flex; gap: 22px; flex-wrap: wrap; }
+  nav.links a {
+    color: var(--ink-soft); text-decoration: none; font-size: 0.95rem; font-weight: 600;
+    border-bottom: 2px solid transparent; padding-bottom: 2px;
+  }
+  nav.links a:hover, nav.links a:focus-visible { color: var(--orange-deep); border-bottom-color: var(--orange); outline: none; }
+
+  /* Hero */
+  .hero { padding: 72px 0 56px; }
+  .kicker {
+    display: inline-block; background: var(--blue-soft); color: var(--blue);
+    font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 6px 14px; border-radius: 999px; margin-bottom: 24px;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5.5vw, 3.6rem);
+    line-height: 1.08; letter-spacing: -0.03em; font-weight: 800;
+    max-width: 16ch; margin-bottom: 20px;
+  }
+  h1 em { font-style: normal; color: var(--orange); }
+  .lede { font-size: 1.15rem; color: var(--ink-soft); max-width: 56ch; margin-bottom: 32px; }
+
+  .install {
+    display: flex; align-items: center; gap: 0; flex-wrap: wrap;
+    background: var(--ink); border-radius: 12px; overflow: hidden;
+    max-width: 460px; margin-bottom: 28px;
+  }
+  .install code {
+    flex: 1; padding: 16px 20px; color: #ffd9c7; font-size: 1.05rem;
+    font-family: "Cascadia Code", Consolas, monospace; white-space: nowrap;
+  }
+  .install code .prompt { color: var(--orange); user-select: none; }
+  .install button {
+    background: var(--orange); color: #fff; border: 0; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: 0.9rem; padding: 16px 22px;
+  }
+  .install button:hover, .install button:focus-visible { background: var(--orange-deep); outline: 2px solid #fff; outline-offset: -4px; }
+
+  .cta-row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; text-decoration: none; font-weight: 700; font-size: 1rem;
+    padding: 14px 26px; border-radius: 10px; border: 2px solid var(--ink);
+  }
+  .btn-primary { background: var(--ink); color: var(--ivory); }
+  .btn-primary:hover, .btn-primary:focus-visible { background: var(--blue); border-color: var(--blue); outline: none; }
+  .btn-ghost { background: transparent; color: var(--ink); }
+  .btn-ghost:hover, .btn-ghost:focus-visible { border-color: var(--orange); color: var(--orange-deep); outline: none; }
+
+  /* Schematic */
+  .schematic {
+    background: var(--ink); border-radius: 20px; padding: 28px;
+    margin: 8px 0 64px; overflow: hidden;
+  }
+  .schematic svg { display: block; width: 100%; height: auto; }
+  .schematic figcaption {
+    color: #9fb0c3; font-size: 0.82rem; margin-top: 14px; text-align: center;
+  }
+  .schematic figcaption strong { color: var(--orange); }
+
+  /* Sections */
+  section { padding: 56px 0; }
+  h2 { font-size: clamp(1.6rem, 3.5vw, 2.2rem); letter-spacing: -0.02em; margin-bottom: 16px; font-weight: 800; }
+  .section-lede { color: var(--ink-soft); max-width: 60ch; margin-bottom: 36px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 28px;
+    border-top: 4px solid var(--blue);
+  }
+  .card:nth-child(2) { border-top-color: var(--orange); }
+  .card:nth-child(3) { border-top-color: var(--ink); }
+  .card h3 { font-size: 1.15rem; margin-bottom: 10px; letter-spacing: -0.01em; }
+  .card p { color: var(--ink-soft); font-size: 0.95rem; }
+
+  /* Link directory */
+  .dir { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .dir a {
+    display: block; text-decoration: none; background: var(--ivory-deep);
+    border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .dir a:hover, .dir a:focus-visible { border-color: var(--orange); transform: translateY(-2px); outline: none; }
+  .dir .dir-title { font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+  .dir .dir-sub { color: var(--ink-soft); font-size: 0.88rem; }
+  .dir .arrow { color: var(--orange); font-weight: 800; }
+
+  footer {
+    border-top: 1px solid var(--line); margin-top: 40px; padding: 32px 0 48px;
+    color: var(--ink-soft); font-size: 0.88rem;
+  }
+  footer .fine { max-width: 70ch; }
+  footer strong { color: var(--orange-deep); }
+
+  @media (max-width: 640px) {
+    .hero { padding: 48px 0 40px; }
+    .nav { padding: 14px 18px; }
+    nav.links { gap: 14px; }
+    nav.links a { font-size: 0.88rem; }
+    .schematic { padding: 16px; border-radius: 14px; }
+    .install code { font-size: 0.92rem; padding: 14px 16px; }
+    section { padding: 40px 0; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav">
+    <a class="brand" href="#top">Transit<span class="lens">Lens</span></a>
+    <nav class="links" aria-label="Primary">
+      <a href="#use-case">Use case</a>
+      <a href="https://datawarsaw.github.io/transitlens/">Live demo</a>
+      <a href="https://github.com/datawarsaw/transitlens">GitHub</a>
+      <a href="https://github.com/datawarsaw/transitlens#readme">Docs</a>
+      <a href="https://pypi.org/project/transitlens/">PyPI</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap">
+
+    <div class="hero">
+      <span class="kicker">GTFS version-diff engine</span>
+      <h1>See what <em>changed</em> between two transit timetables.</h1>
+      <p class="lede">
+        TransitLens compares two GTFS Schedule feeds and tells you which routes and stops were
+        added or removed, where stops moved, and how trips, departures, and headways changed —
+        as a CLI, a standalone HTML report, or through a read-only MCP server your AI assistant can query.
+      </p>
+
+      <div class="install">
+        <code><span class="prompt">$ </span>pip install transitlens</code>
+        <button type="button" id="copy-btn" aria-label="Copy install command">Copy</button>
+      </div>
+
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://datawarsaw.github.io/transitlens/">Open the Helsinki HSL demo</a>
+        <a class="btn btn-ghost" href="https://github.com/datawarsaw/transitlens">Star on GitHub</a>
+      </div>
+    </div>
+
+    <figure class="schematic">
+      <!-- Illustrative transit schematic: synthetic routes and stops, not real data -->
+      <svg viewBox="0 0 900 340" role="img" aria-labelledby="sch-title sch-desc">
+        <title id="sch-title">Illustrative transit network diff schematic</title>
+        <desc id="sch-desc">A stylized metro-style map showing an orange baseline route and a blue comparison route with added, moved, and removed stops. Synthetic illustration only.</desc>
+        <!-- baseline route (orange) -->
+        <polyline points="60,240 220,240 220,140 420,140 420,60 640,60"
+          fill="none" stroke="#e8622c" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- comparison route (blue), diverging -->
+        <polyline points="60,240 220,240 220,140 420,140 420,220 640,220 640,60 840,60"
+          fill="none" stroke="#4a90d9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+        <!-- removed segment marker -->
+        <line x1="420" y1="60" x2="640" y2="60" stroke="#e8622c" stroke-width="10" stroke-dasharray="2 18" stroke-linecap="round" opacity="0.55"/>
+        <!-- stops: unchanged -->
+        <g fill="#faf5ec" stroke="#16202e" stroke-width="4">
+          <circle cx="60" cy="240" r="11"/>
+          <circle cx="220" cy="240" r="11"/>
+          <circle cx="220" cy="140" r="11"/>
+          <circle cx="420" cy="140" r="11"/>
+        </g>
+        <!-- stop moved (orange ring, blue fill offset) -->
+        <circle cx="420" cy="60" r="13" fill="none" stroke="#e8622c" stroke-width="4" stroke-dasharray="4 4"/>
+        <circle cx="420" cy="220" r="11" fill="#4a90d9" stroke="#faf5ec" stroke-width="3"/>
+        <!-- stop added -->
+        <circle cx="640" cy="220" r="11" fill="#4a90d9" stroke="#faf5ec" stroke-width="3"/>
+        <circle cx="640" cy="60" r="11" fill="#faf5ec" stroke="#16202e" stroke-width="4"/>
+        <circle cx="840" cy="60" r="11" fill="#4a90d9" stroke="#faf5ec" stroke-width="3"/>
+        <!-- labels -->
+        <g font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700">
+          <text x="60" y="285" fill="#9fb0c3">Depot</text>
+          <text x="196" y="285" fill="#9fb0c3">Old Town</text>
+          <text x="180" y="118" fill="#9fb0c3">Museum</text>
+          <text x="392" y="118" fill="#9fb0c3">Central</text>
+          <text x="452" y="52" fill="#e8622c">Harbor (moved)</text>
+          <text x="452" y="252" fill="#4a90d9">Harbor South (new)</text>
+          <text x="660" y="252" fill="#4a90d9">North Park (added)</text>
+          <text x="660" y="42" fill="#9fb0c3">Airport</text>
+          <text x="756" y="42" fill="#4a90d9">Terminal 2 (added)</text>
+        </g>
+        <!-- legend -->
+        <g font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="600">
+          <line x1="60" y1="318" x2="110" y2="318" stroke="#e8622c" stroke-width="8" stroke-linecap="round"/>
+          <text x="122" y="324" fill="#9fb0c3">Feed A (baseline)</text>
+          <line x1="300" y1="318" x2="350" y2="318" stroke="#4a90d9" stroke-width="8" stroke-linecap="round"/>
+          <text x="362" y="324" fill="#9fb0c3">Feed B (comparison)</text>
+          <circle cx="560" cy="318" r="8" fill="none" stroke="#e8622c" stroke-width="3" stroke-dasharray="3 3"/>
+          <text x="576" y="324" fill="#9fb0c3">moved stop</text>
+        </g>
+      </svg>
+      <figcaption><strong>Illustrative schematic</strong> — synthetic routes and stops drawn for this page; not real transit data. Real output is computed from your own GTFS feeds.</figcaption>
+    </figure>
+
+    <section id="use-case">
+      <h2>One question, answered precisely</h2>
+      <p class="section-lede">
+        "The agency published a new timetable — what actually changed for riders?" TransitLens answers it
+        deterministically from the feed files themselves, no API keys and no network calls required.
+      </p>
+      <div class="cards">
+        <div class="card">
+          <h3>Diff two GTFS feeds</h3>
+          <p>Compare baseline A against comparison B by route and stop ID: added, removed, and changed routes; moved stops; trip, departure, and headway deltas; route geometry changes from shapes.txt.</p>
+        </div>
+        <div class="card">
+          <h3>Export for every audience</h3>
+          <p>JSON for scripts, CSV for spreadsheets, GeoJSON for GIS, and a self-contained interactive HTML map and report that runs offline — no server, no map tiles.</p>
+        </div>
+        <div class="card">
+          <h3>Ask your AI assistant</h3>
+          <p>The read-only GeoQuery MCP server exposes the same Python/DuckDB engine to MCP clients, so the model reads computed results instead of recalculating them.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="links">
+      <h2>Explore TransitLens</h2>
+      <p class="section-lede">Everything is open source (Apache-2.0) and published on PyPI.</p>
+      <div class="dir">
+        <a href="https://datawarsaw.github.io/transitlens/">
+          <div class="dir-title">Helsinki HSL live demo <span class="arrow">→</span></div>
+          <div class="dir-sub">Interactive report computed from real HSL open data</div>
+        </a>
+        <a href="https://github.com/datawarsaw/transitlens">
+          <div class="dir-title">GitHub: datawarsaw/transitlens <span class="arrow">→</span></div>
+          <div class="dir-sub">Source, issues, releases, and CI</div>
+        </a>
+        <a href="https://github.com/datawarsaw/transitlens#readme">
+          <div class="dir-title">Documentation (README) <span class="arrow">→</span></div>
+          <div class="dir-sub">Quickstart, output reference, MCP guide</div>
+        </a>
+        <a href="https://pypi.org/project/transitlens/">
+          <div class="dir-title">PyPI: transitlens <span class="arrow">→</span></div>
+          <div class="dir-sub">pip install transitlens — Python 3.10+</div>
+        </a>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="fine">
+      <strong>Data note:</strong> the network schematic on this page is an illustrative drawing with synthetic
+      routes and stops. It does not depict any real transit agency. The Helsinki demo linked above is computed
+      from real HSL open data; output you generate comes from the GTFS feeds you provide.
+      TransitLens is Apache-2.0 licensed. Published on PyPI as <code>transitlens</code>.
+    </p>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var btn = document.getElementById('copy-btn');
+    btn.addEventListener('click', function () {
+      var text = 'pip install transitlens';
+      var done = function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {});
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    });
+  })();
+</script>
+</body>
+</html>

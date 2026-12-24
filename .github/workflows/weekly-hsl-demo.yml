@@ -7,6 +7,11 @@ on:
 
 permissions:
   contents: write
+  pages: write
+
+concurrency:
+  group: gh-pages-publish
+  cancel-in-progress: false
 
 jobs:
   update-demo:
@@ -49,8 +54,8 @@ jobs:
               --out-dir work/site
           else
             echo "No distinct previous snapshot cached yet; comparing representative weekday vs saturday on latest HSL feed"
-            WK_DATE=$(.venv/bin/python -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','weekday').isoformat())")
-            SAT_DATE=$(.venv/bin/python -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','saturday').isoformat())")
+            WK_DATE=$(.venv/bin/python -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); con.execute('SET enable_progress_bar = false'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','weekday').isoformat())")
+            SAT_DATE=$(.venv/bin/python -c "import duckdb; from pathlib import Path; from transitlens.ingest import load_gtfs_into_duckdb; from transitlens.service import resolve_representative_date; con=duckdb.connect(':memory:'); con.execute('SET enable_progress_bar = false'); load_gtfs_into_duckdb(con,'f',Path('work/current_hsl.zip')); print(resolve_representative_date(con,'f','saturday').isoformat())")
             .venv/bin/transitlens diff work/current_hsl.zip work/current_hsl.zip \
               --date-a "$WK_DATE" \
               --date-b "$SAT_DATE" \
@@ -70,13 +75,32 @@ jobs:
           path: .hsl-cache
           key: hsl-gtfs-${{ github.run_id }}
 
-      - name: Publish updated report to gh-pages
+      - name: Stage demo and landing page on gh-pages
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git worktree add --orphan -b gh-pages /tmp/gh-pages
-          cp work/site/report.html /tmp/gh-pages/index.html
-          cd /tmp/gh-pages
-          git add index.html
-          git commit -m "docs: weekly Helsinki HSL diff demo update (CC BY 4.0)"
-          git push -f origin gh-pages
+          test -s work/site/report.html
+          test -s site/index.html
+          git fetch --no-tags origin refs/heads/gh-pages
+          pages_dir=$(mktemp -d)
+          git worktree add --detach "$pages_dir" FETCH_HEAD
+          test ! -L "$pages_dir/home"
+          git -C "$pages_dir" rm -qr --ignore-unmatch -- home
+          mkdir -p "$pages_dir/home"
+          cp work/site/report.html "$pages_dir/index.html"
+          cp -a site/. "$pages_dir/home/"
+          touch "$pages_dir/.nojekyll"
+          git -C "$pages_dir" add -A -- index.html home .nojekyll
+          if git -C "$pages_dir" diff --cached --quiet; then
+            echo "gh-pages is already up to date"
+          else
+            git -C "$pages_dir" -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m 'docs: update Helsinki demo and project landing page'
+            git -C "$pages_dir" push origin HEAD:refs/heads/gh-pages
+          fi
+
+      # A GITHUB_TOKEN push does not trigger branch-based Pages. Try the explicit
+      # build API, including on no-op runs so a rejected request can be retried.
+      - name: Request a branch-based Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
