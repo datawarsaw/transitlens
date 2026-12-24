@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "transitlens"
+version = "0.1.0a0"
+description = "Deterministic GTFS Schedule version-diff engine, CLI, and read-only GeoQuery MCP server."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "duckdb>=1.2.0",
+    "pydantic>=2.7.0",
+    "mcp>=2.0.0,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "truststore>=0.10.0",
+]
+
+[project.scripts]
+transitlens = "transitlens.cli:main"
+geoquery-mcp = "geoquery_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/datawarsaw/transitlens"
+Repository = "https://github.com/datawarsaw/transitlens"
+Issues = "https://github.com/datawarsaw/transitlens/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/transitlens", "src/geoquery_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

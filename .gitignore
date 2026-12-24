@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Local data / outputs (never commit downloaded feeds or scratch exports)
+data/
+out/
+*.zip
