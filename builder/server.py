@@ -1,9 +1,10 @@
 """Local-only HTTP server for the TransitLens GTFS Builder.
 
 Serves only whitelisted UI assets and sample workbooks, enforces request size
-limits and strict same-origin / localhost checks on API endpoints, keeps all
-uploaded workbook data strictly in memory, and delegates parsing, validation,
-and GTFS ZIP generation to ``builder/engine.py``.
+limits and strict same-origin / localhost checks on API endpoints, and delegates
+parsing, validation, and GTFS ZIP generation to ``builder/engine.py``. Uploaded
+workbook data stays in memory, except that the optional comparison in
+``builder/impact.py`` uses temporary files and deletes them before replying.
 """
 
 from __future__ import annotations
@@ -711,7 +712,18 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
 
     def _read_workbook_payload(self) -> tuple[Any, dict[str, list[list[str]]], str] | None:
         """Read ``{"workbook": ..., "filename": ...}``; reply and return None on failure."""
-        body = self._read_bounded_body(self.server.max_json_bytes)
+        request = self._read_workbook_request(self.server.max_json_bytes)
+        if request is None:
+            return None
+        engine, workbook, payload = request
+        filename = payload.get("filename")
+        return engine, workbook, sanitize_filename(filename, "") if isinstance(filename, str) else ""
+
+    def _read_workbook_request(
+        self, max_bytes: int
+    ) -> tuple[Any, dict[str, list[list[str]]], dict[str, Any]] | None:
+        """Read a JSON object with a workbook; reply and return None on failure."""
+        body = self._read_bounded_body(max_bytes)
         if body is None:
             return None
         try:
@@ -735,8 +747,7 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
         except RuntimeError as exc:
             self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
             return None
-        filename = payload.get("filename")
-        return engine, workbook, sanitize_filename(filename, "") if isinstance(filename, str) else ""
+        return engine, workbook, payload
 
     # ------------------------------------------------------------------
     # HTTP Methods
@@ -806,6 +817,8 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             self._handle_export()
         elif route == "/api/export-xlsx":
             self._handle_export_xlsx()
+        elif route == "/api/compare":
+            self._handle_compare()
         else:
             # Close: the unread body must not be parsed as the next request.
             self._send_json(
@@ -1055,6 +1068,33 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             extra_headers={"X-Workbook-Filename": xlsx_name},
         )
 
+    def _handle_compare(self) -> None:
+        """Compare the current workbook with an earlier feed on one service date."""
+        import impact  # Optional feature: nothing else depends on it.
+
+        # The workbook as for export, plus the earlier file as base64.
+        request = self._read_workbook_request(self.server.max_json_bytes + impact.MAX_BASELINE_BASE64)
+        if request is None:
+            return
+        engine, workbook, payload = request
+        try:
+            day, kind, baseline = impact.parse_request(payload)
+            issues = engine.validate(workbook)
+            if issues:
+                raise impact.ImpactError(
+                    f"Comparison blocked: {len(issues)} validation error(s) must be fixed first."
+                )
+            current_zip = engine.build_zip(workbook)
+            result = impact.compare(impact.baseline_zip(engine, kind, baseline), current_zip, day)
+        except impact.ImpactError as exc:
+            self._send_json(HTTPStatus(exc.status), {"error": str(exc)})
+            return
+        except Exception as exc:
+            print(f"Comparison failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "The comparison failed."})
+            return
+        self._send_json(HTTPStatus.OK, result)
+
 
 def bind_local_server(
     preferred_port: int = DEFAULT_PORT,
@@ -1099,7 +1139,7 @@ def main(argv: list[str] | None = None) -> int:
     server = bind_local_server(args.port)
     url = f"http://{DEFAULT_HOST}:{server.server_port}/"
     print(f"TransitLens GTFS Builder running at {url}", flush=True)
-    print("Local mode only (127.0.0.1). Uploaded workbooks stay in memory. Press Ctrl+C to stop.", flush=True)
+    print("Local mode only (127.0.0.1). No data is kept after you stop it. Press Ctrl+C to stop.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
