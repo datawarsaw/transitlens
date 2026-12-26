@@ -392,6 +392,56 @@ def validate(book: dict[str, list[list[str]]]) -> list[dict[str, str | None]]:
     return errors
 
 
+def plausibility_warnings(book: dict[str, list[list[str]]]) -> list[dict[str, str]]:
+    """Return warnings about valid but unlikely data; they never block export.
+
+    Each warning has the keys sheet, cell, code and message. Malformed sheets, rows
+    and cells are skipped here because ``validate`` already reports them.
+    """
+    warnings = []
+
+    def warn(sheet, row, col, code, message):
+        warnings.append(dict(sheet=sheet, cell=f"{get_column_letter(col)}{row}", code=code, message=message))
+
+    def sheet_rows(sheet):
+        rows = book.get(sheet) if isinstance(book, dict) else None
+        return rows[:_MAX_ROWS] if isinstance(rows, list) else []
+
+    def text(row, col):
+        value = _value(row, col) if isinstance(row, list) else ""
+        return value if isinstance(value, str) else ""
+
+    for r, row in enumerate(sheet_rows("Stops")[1:], 2):
+        coordinates = text(row, 3), text(row, 4)
+        if all(_NUMBER.fullmatch(value) and Decimal(value) == 0 for value in coordinates):
+            for c, label in ((3, "latitude"), (4, "longitude")):
+                warn("Stops", r, c, "zero_coordinates",
+                     f"Stop {label} is 0; confirm this is not a placeholder (0,0 is in the Gulf of Guinea).")
+
+    today = date.today()
+    for r, row in enumerate(sheet_rows("Service dates")[1:], 2):
+        value = text(row, 2)
+        if not re.fullmatch(r"[0-9]{8}", value):
+            continue
+        try:
+            service_date = date(int(value[:4]), int(value[4:6]), int(value[6:]))
+        except ValueError:
+            continue
+        if service_date < today:
+            warn("Service dates", r, 2, "past_date", f"Service date {value} is in the past.")
+
+    times = sheet_rows("Times")
+    header = times[0][:_MAX_COLUMNS] if times and isinstance(times[0], list) else []
+    for c in range(3, len(header) + 1):
+        # Compare clock values: 9:00, 09:00 and 09:00:00 are the same time.
+        clocks = [_time_seconds(text(row, c)) for row in times[1:]]
+        if len(clocks) > 1 and clocks[0] is not None and len(set(clocks)) == 1:
+            warn("Times", 1, c, "identical_times",
+                 f"Every stop in {text(header, c) or 'this trip'} has the same time ({_gtfs_time(clocks[0])}); "
+                 "a trip normally visits stops at different times.")
+    return warnings
+
+
 def _csv_bytes(rows) -> bytes:
     stream = StringIO(newline="")
     csv.writer(stream, lineterminator="\n").writerows(rows)
