@@ -28,8 +28,8 @@ and focused pull requests are all welcome. By taking part you agree to the
 You need [uv](https://docs.astral.sh/uv/) and Python 3.10 or later.
 
 ```shell
-uv sync --extra dev
-uv run pytest
+uv sync --locked --extra dev
+uv run --no-sync pytest
 ```
 
 Behind a proxy that inspects TLS, add `--system-certs` to the `uv` command so it
@@ -44,8 +44,10 @@ uv run transitlens inspect feed.zip     # try the CLI
 uv build                                # build the sdist and wheel
 ```
 
-CI runs the tests on Linux and Windows with Python 3.10 and 3.12, then builds the
-wheel and runs it from a clean environment.
+CI runs the core and builder tests on Linux and Windows with Python 3.10 and 3.12.
+It also validates the builder's sample exports with the MobilityData GTFS Validator,
+then builds the wheel and runs it from a clean environment. After changing
+dependencies, run `uv lock` and commit `uv.lock`.
 
 ## Where things live
 
@@ -58,6 +60,8 @@ wheel and runs it from a clean environment.
 | `src/transitlens/export.py`, `web_report.py` | JSON, CSV, GeoJSON and HTML output |
 | `src/transitlens/models.py` | Typed data contracts |
 | `src/geoquery_mcp/server.py` | Thin, read-only MCP layer over the core |
+| `builder/` | Local Excel-to-GTFS web app; source checkout only, not in the wheel |
+| `scripts/qa_builder.py` | Builder release QA, see `builder/README.md` |
 
 New calculations belong in `transitlens`, not in the MCP server or the report.
 
