@@ -3,12 +3,18 @@
 
   const EXPECTED_SHEETS = ['Agency', 'Stops', 'Routes', 'Service dates', 'Times'];
 
+  const OPTIONAL_SHEETS = ['Trips', 'Calendar'];
+  const SKIPPED_STOP = '-'; // in Times: this trip does not serve the stop
+  const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
   const SHEET_MAPPING = [
     { name: 'Agency', target: 'agency.txt', countKey: 'agencyCount', singular: 'operator', plural: 'operators' },
     { name: 'Stops', target: 'stops.txt', countKey: 'stopCount', singular: 'stop', plural: 'stops' },
     { name: 'Routes', target: 'routes.txt', countKey: 'routeCount', singular: 'route', plural: 'routes' },
     { name: 'Service dates', target: 'calendar_dates.txt', countKey: 'serviceDateCount', singular: 'date', plural: 'dates' },
     { name: 'Times', target: 'trips.txt + stop_times.txt', countKey: 'tripCount', singular: 'trip', plural: 'trips' },
+    { name: 'Trips', target: 'trips.txt', countKey: 'tripAssignmentCount', singular: 'assignment', plural: 'assignments' },
+    { name: 'Calendar', target: 'calendar.txt', countKey: 'calendarCount', singular: 'service', plural: 'services' },
   ];
 
   const GTFS_DESCRIPTIONS = {
@@ -17,12 +23,14 @@
     'routes.txt': { desc: 'Bus routes', singular: 'route', plural: 'routes' },
     'trips.txt': { desc: 'Scheduled journeys', singular: 'trip', plural: 'trips' },
     'stop_times.txt': { desc: 'Arrivals and departures', singular: 'entry', plural: 'entries' },
-    'calendar_dates.txt': { desc: 'Explicit service dates', singular: 'date', plural: 'dates' },
+    'calendar.txt': { desc: 'Weekly service patterns', singular: 'service', plural: 'services' },
+    'calendar_dates.txt': { desc: 'Added and removed dates', singular: 'date', plural: 'dates' },
   };
 
   // Used until /api/health answers; the server is the source of truth.
   const DEFAULT_LIMITS = { dataRows: 10000, trips: 128, cells: 150000, cellCharacters: 4096 };
   const MAX_WARNINGS_SHOWN = 20;
+  const MAX_OVERVIEW_ROWS = 20;
 
   const state = {
     step: 1, // 1=Import, 2=Review, 3=Validate & Fix, 4=Export
@@ -33,7 +41,7 @@
     serverHealth: {
       ok: true,
       engineReady: true,
-      samples: { 'Demo.xlsx': true, 'Example.xlsx': true },
+      samples: { 'Demo.xlsx': true, 'Example.xlsx': true, 'Network.xlsx': true },
       maxUploadBytes: 8 * 1024 * 1024,
       limits: DEFAULT_LIMITS,
     },
@@ -152,8 +160,56 @@
     return `${formatServiceDate(dates[0])} (+${dates.length - 1} more)`;
   }
 
+  // Several routes or services, or a weekly calendar: one route name and a date list no longer describe the feed.
+  function isNetwork(s) {
+    return s.routeCount > 1 || s.calendarCount > 0 || (s.services || []).length > 1;
+  }
+
+  function routeLabel(s) {
+    if (s.routeCount > 1) return pluralize(s.routeCount, 'route', 'routes');
+    return s.routeShortName ? `Route ${s.routeShortName}` : '';
+  }
+
+  function serviceLabel(s) {
+    if (!s.calendarCount || !s.servicePeriod) return formatDateList(s.serviceDates);
+    const [start, end] = s.servicePeriod.map(formatServiceDate);
+    return start === end ? start : `${start} – ${end}`;
+  }
+
+  function formatWeekdays(weekdays) {
+    if (!weekdays) return 'Listed dates only';
+    const runs = [];
+    weekdays.forEach((on, i) => {
+      if (!on) return;
+      if (i > 0 && weekdays[i - 1]) runs[runs.length - 1][1] = i;
+      else runs.push([i, i]);
+    });
+    if (runs.length === 0) return 'No weekdays';
+    return runs
+      .map(([a, b]) => (a === b ? DAY_NAMES[a] : `${DAY_NAMES[a]}${b === a + 1 ? ', ' : '–'}${DAY_NAMES[b]}`))
+      .join(', ');
+  }
+
+  const ISSUE_TITLES = {
+    duplicate_route: 'Duplicate route ID',
+    exception_type: 'Invalid exception type',
+    removed_date: 'Removed date without a calendar',
+    unknown_trip: 'Unknown trip',
+    duplicate_trip: 'Duplicate trip',
+    missing_trip: 'Trip without a route and service',
+    unknown_route: 'Unknown route ID',
+    unknown_service: 'Unknown service ID',
+    duplicate_service: 'Duplicate service ID',
+    weekday: 'Invalid weekday value',
+    date_range: 'End date before start date',
+    no_service_days: 'Service never runs',
+    trip_stops: 'Trip serves too few stops',
+  };
+
   function humanIssueTitle(issue) {
     const code = (issue.code || '').toLowerCase();
+    if (Object.hasOwn(ISSUE_TITLES, code)) return ISSUE_TITLES[code];
+    if (code === 'date' && issue.sheet === 'Calendar') return 'Invalid calendar date';
     if (code === 'chronology' || code.includes('order') || code.includes('chron') || code.includes('before')) {
       return 'Arrival before previous departure';
     }
@@ -187,7 +243,7 @@
   function getSheetList() {
     if (!state.workbook) return [];
     const present = Object.keys(state.workbook);
-    const ordered = EXPECTED_SHEETS.filter((s) => present.includes(s));
+    const ordered = [...EXPECTED_SHEETS, ...OPTIONAL_SHEETS].filter((s) => present.includes(s));
     for (const s of present) {
       if (!ordered.includes(s)) ordered.push(s);
     }
@@ -250,30 +306,127 @@
     return count;
   }
 
-  function getStopMatchesForCell(sheet, rowIdx, colIdx, issues) {
-    if (!state.workbook || !state.workbook.Stops) return [];
-    const isStopIdContext =
-      (sheet === 'Times' && colIdx === 0 && rowIdx > 0) ||
-      issues.some((i) => {
-        const txt = `${i.code || ''} ${i.message || ''}`.toLowerCase();
-        return txt.includes('stop_id') || txt.includes('stop id') || txt.includes('unknown stop');
-      });
-    if (!isStopIdContext) return [];
+  // IDs already defined in another sheet that would be valid in this cell.
+  function getReferenceMatches(sheet, rowIdx, colIdx) {
+    if (!state.workbook || rowIdx < 1) return null;
+    const rowsOf = (name) => (state.workbook[name] || []).slice(1);
+    const collect = (source, pairs, wantedName = '') => {
+      const options = new Map();
+      for (const [rawId, rawName] of pairs) {
+        const id = (rawId || '').trim();
+        const name = (rawName || '').trim();
+        if (!id || options.has(id)) continue;
+        options.set(id, { id, name, recommended: Boolean(wantedName) && name.toLowerCase() === wantedName });
+      }
+      const list = [...options.values()].sort((x, y) => Number(y.recommended) - Number(x.recommended));
+      return list.length > 0 ? { source, options: list } : null;
+    };
 
-    const stopRows = state.workbook.Stops.slice(1);
-    const rowStopName =
-      sheet === 'Times' ? getCellValue(state.workbook, 'Times', rowIdx, 1).trim().toLowerCase() : '';
-
-    const options = [];
-    for (const row of stopRows) {
-      const stopId = (row[0] || '').trim();
-      const stopName = (row[1] || '').trim();
-      if (!stopId) continue;
-      const exactMatch = Boolean(rowStopName && stopName.toLowerCase() === rowStopName);
-      options.push({ stopId, stopName, recommended: exactMatch });
+    if (sheet === 'Times' && colIdx === 0) {
+      const stopName = getCellValue(state.workbook, 'Times', rowIdx, 1).trim().toLowerCase();
+      return collect('Stops sheet', rowsOf('Stops'), stopName);
     }
-    options.sort((a, b) => Number(b.recommended) - Number(a.recommended));
-    return options;
+    if (sheet === 'Trips' && colIdx === 0) {
+      const assigned = new Set(rowsOf('Trips').map((row) => row[0]));
+      const header = (state.workbook.Times || [])[0] || [];
+      return collect('unassigned Times trips', header.slice(2).filter((t) => !assigned.has(t)).map((t) => [t, '']));
+    }
+    if (sheet === 'Trips' && colIdx === 1) {
+      return collect('Routes sheet', rowsOf('Routes').map((row) => [row[0], row[1] ? `Route ${row[1]}` : '']));
+    }
+    if (sheet === 'Trips' && colIdx === 2) {
+      return collect('Calendar and Service dates', [...rowsOf('Calendar'), ...rowsOf('Service dates')].map((row) => [row[0], '']));
+    }
+    return null;
+  }
+
+  // Times table for previews: skipped stops are spelled out, and trips show their route and service.
+  function timesTable(className, bodyRows) {
+    const header = ((state.workbook && state.workbook.Times) || [])[0] || [];
+    // Skip the Stop ID column to keep the preview compact.
+    const cols = header.map((_, i) => i).slice(header.length > 2 ? 1 : 0);
+    const routeNames = new Map(((state.workbook && state.workbook.Routes) || []).slice(1).map((row) => [row[0], row[1]]));
+    const assignments = new Map(((state.workbook && state.workbook.Trips) || []).slice(1).map((row) => [row[0], row]));
+    return el('table', { className }, [
+      el(
+        'thead',
+        {},
+        el(
+          'tr',
+          {},
+          cols.map((ci) => {
+            const trip = ci >= 2 ? assignments.get(header[ci]) : null;
+            return el('th', { scope: 'col' }, [
+              header[ci] || '',
+              trip
+                ? el('span', {
+                    className: 'trip-assignment',
+                    text: `Route ${routeNames.get(trip[1]) || trip[1] || '—'} · ${trip[2] || '—'}`,
+                  })
+                : null,
+            ]);
+          })
+        )
+      ),
+      el(
+        'tbody',
+        {},
+        bodyRows.map((row) =>
+          el(
+            'tr',
+            {},
+            cols.map((ci) =>
+              ci >= 2 && row[ci] === SKIPPED_STOP
+                ? el('td', { className: 'skipped-stop', text: 'skips' })
+                : el('td', { text: row[ci] || '—' })
+            )
+          )
+        )
+      ),
+    ]);
+  }
+
+  function overviewTable(caption, headers, rows) {
+    const hiddenCount = rows.length - MAX_OVERVIEW_ROWS;
+    return [
+      el('div', { className: 'light-table-wrap' }, [
+        el('table', { className: 'light-table' }, [
+          el('caption', { className: 'sr-only', text: caption }),
+          el('thead', {}, el('tr', {}, headers.map((h) => el('th', { scope: 'col', text: h })))),
+          el(
+            'tbody',
+            {},
+            rows.slice(0, MAX_OVERVIEW_ROWS).map((row) => el('tr', {}, row.map((text) => el('td', { text: String(text) }))))
+          ),
+        ]),
+      ]),
+      hiddenCount > 0 ? el('p', { className: 'issue-msg', text: `And ${hiddenCount} more.` }) : null,
+    ];
+  }
+
+  function networkOverview() {
+    const s = state.summary;
+    if (!isNetwork(s)) return null;
+    return el('section', { className: 'sample-strip network-overview', 'aria-labelledby': 'network-title' }, [
+      el('h2', { className: 'section-kicker', id: 'network-title', text: 'ROUTES AND SERVICES' }),
+      ...overviewTable(
+        'Trips per route',
+        ['Route', 'Route ID', 'Trips'],
+        s.routes.map((route) => [route.shortName || '—', route.id || '—', route.tripCount])
+      ),
+      ...overviewTable(
+        'Days, period and trips per service',
+        ['Service', 'Runs on', 'Period', 'Added', 'Removed', 'Trips'],
+        s.services.map((service) => [
+          service.id || '—',
+          formatWeekdays(service.weekdays),
+          service.weekdays ? `${formatServiceDate(service.startDate)} – ${formatServiceDate(service.endDate)}` : '—',
+          service.addedDates,
+          service.removedDates,
+          service.tripCount,
+        ])
+      ),
+    ]);
   }
 
   function el(tag, props = {}, children = []) {
@@ -731,11 +884,11 @@
     const parts = [
       el('span', { className: 'summary-chip', text: state.filename }),
       el('span', {
-        text: s.routeShortName ? `Route ${s.routeShortName}` : 'Route —',
+        text: routeLabel(s) || 'Route —',
       }),
       el('span', { className: 'summary-sep', text: '·', 'aria-hidden': 'true' }),
       el('span', {
-        text: formatDateList(s.serviceDates),
+        text: serviceLabel(s),
       }),
       el('span', { className: 'summary-sep', text: '·', 'aria-hidden': 'true' }),
       el('span', {
@@ -841,7 +994,7 @@
       el('h2', { className: 'dropzone-title', text: 'Drop an .xlsx workbook here or browse your files' }),
       el('p', {
         className: 'dropzone-desc',
-        text: '5 sheets expected: Agency, Stops, Routes, Service dates, and Times. Processed in memory without saving to disk.',
+        text: '5 required sheets: Agency, Stops, Routes, Service dates, and Times. Trips and Calendar are optional. Processed in memory without saving to disk.',
       }),
       el('div', { className: 'dropzone-actions' }, [
         el('button', {
@@ -932,6 +1085,31 @@
           }),
         ]),
       ]),
+      el('div', { className: 'sample-row' }, [
+        el('div', { className: 'sample-info' }, [
+          el('span', { className: 'sample-title', text: 'Network.xlsx' }),
+          el('span', {
+            className: 'sample-meta',
+            text: 'Valid network with several routes, a weekly calendar with exceptions, skipped stops and a loop.',
+          }),
+        ]),
+        el('div', { className: 'sample-buttons' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn btn-secondary btn-sm',
+            id: 'btn-use-network',
+            disabled: state.busy,
+            text: 'Load Network.xlsx',
+            onClick: () => loadSampleWorkbook('Network.xlsx'),
+          }),
+          el('a', {
+            className: 'btn btn-secondary btn-sm',
+            href: '/Network.xlsx',
+            download: 'Network.xlsx',
+            text: 'Download .xlsx',
+          }),
+        ]),
+      ]),
     ]);
 
     elPrimary.replaceChildren(dropzone, sampleStrip);
@@ -940,7 +1118,7 @@
     const { maxUploadBytes, limits } = state.serverHealth;
     const sidebarChildren = [
       el('span', { className: 'pill pill-ink', text: 'WORKBOOK CONTRACT' }),
-      el('h2', { className: 'sidebar-title', text: '5 required sheets' }),
+      el('h2', { className: 'sidebar-title', text: '5 required sheets, 2 optional' }),
       el('p', {
         className: 'sidebar-desc',
         text: 'Upload any local .xlsx matching the TransitLens sheet order and header schema.',
@@ -966,7 +1144,19 @@
           el('span', { className: 'kv-label', text: '5. Times' }),
           el('span', { className: 'kv-value', text: 'trips + stop_times' }),
         ]),
+        el('li', { className: 'kv-item' }, [
+          el('span', { className: 'kv-label', text: 'Trips (optional)' }),
+          el('span', { className: 'kv-value', text: 'route and service per trip' }),
+        ]),
+        el('li', { className: 'kv-item' }, [
+          el('span', { className: 'kv-label', text: 'Calendar (optional)' }),
+          el('span', { className: 'kv-value', text: 'calendar.txt' }),
+        ]),
       ]),
+      el('p', {
+        className: 'sidebar-note',
+        text: 'Optional sheets go last, in this order. In Times, a hyphen (-) means the trip skips the stop; an empty cell is an error.',
+      }),
       el('h2', { className: 'sidebar-title', text: 'Workbook limits' }),
       el(
         'ul',
@@ -1032,7 +1222,7 @@
     const list = el(
       'div',
       { className: 'mapped-list', role: 'group', 'aria-label': 'Mapped sheets' },
-      SHEET_MAPPING.map((item) => {
+      SHEET_MAPPING.filter((item) => state.workbook[item.name]).map((item) => {
         const count = s[item.countKey] ?? 0;
         const isSelected = state.reviewSheet === item.name;
         return el(
@@ -1100,49 +1290,22 @@
       ]),
     ]);
 
-    elPrimary.replaceChildren(head, list, previewSection);
+    elPrimary.replaceChildren(...[head, list, networkOverview(), previewSection].filter(Boolean));
 
     // Right sidebar: TIMES PREVIEW (matching Figma 3:36)
     const timesRows = (state.workbook && state.workbook.Times) || [];
-    const timesHeader = timesRows[0] || [];
-    const timesData = timesRows.slice(1, 10);
-    // Display Stop + Trip columns (skipping Stop ID col 0 for compact preview, like Figma)
-    const displayCols = timesHeader.length > 2 ? [1, ...timesHeader.slice(2).map((_, idx) => idx + 2)] : timesHeader.map((_, idx) => idx);
 
     elSidebar.replaceChildren(
       el('span', { className: 'pill pill-ink', text: 'TIMES PREVIEW' }),
       el('h2', {
         className: 'sidebar-title',
-        text: s.routeShortName ? `Route ${s.routeShortName}` : state.filename,
+        text: routeLabel(s) || state.filename,
       }),
       el('p', {
         className: 'sidebar-desc',
-        text: `${s.agencyName || 'Agency'} · ${formatDateList(s.serviceDates)}`,
+        text: `${s.agencyName || 'Agency'} · ${serviceLabel(s)}`,
       }),
-      el('div', { className: 'dark-table-wrap' }, [
-        el('table', { className: 'dark-table' }, [
-          el(
-            'thead',
-            {},
-            el(
-              'tr',
-              {},
-              displayCols.map((ci) => el('th', { scope: 'col', text: timesHeader[ci] || '' }))
-            )
-          ),
-          el(
-            'tbody',
-            {},
-            timesData.map((row) =>
-              el(
-                'tr',
-                {},
-                displayCols.map((ci) => el('td', { text: row[ci] !== undefined && row[ci] !== '' ? row[ci] : '—' }))
-              )
-            )
-          ),
-        ]),
-      ]),
+      el('div', { className: 'dark-table-wrap' }, [timesTable('dark-table', timesRows.slice(1, 10))]),
       el('div', {
         className: 'sidebar-note',
         text: 'Select any mapped sheet on the left to inspect its parsed rows before running built-in validation.',
@@ -1216,7 +1379,7 @@
     );
 
     const openEditorRow = el('div', { className: 'editor-footer-note' }, [
-      el('span', { text: 'You can inspect or edit any cell across all 5 sheets in the workbook editor.' }),
+      el('span', { text: 'You can inspect or edit any cell across all sheets in the workbook editor.' }),
       el('button', {
         type: 'button',
         className: 'btn btn-secondary btn-sm',
@@ -1392,7 +1555,7 @@
             type: 'button',
             className: classes.join(' '),
             dataset: { sheet: state.activeSheet, cell: ref },
-            'aria-label': `${state.activeSheet} cell ${ref}, value ${val || 'empty'}${cellIssues.length > 0 ? ', has error' : isChanged ? ', edited' : ''}${hasWarning ? ', has warning' : ''}`,
+            'aria-label': `${state.activeSheet} cell ${ref}, value ${val || 'empty'}${cellIssues.length > 0 ? ', has error' : isChanged ? ', edited' : ''}${hasWarning ? ', has warning' : ''}${state.activeSheet === 'Times' && ri > 0 && ci > 1 && val === SKIPPED_STOP ? ', stop skipped' : ''}`,
             onClick: () => {
               state.selectedCell = { sheet: state.activeSheet, rowIdx: ri, colIdx: ci };
               focusTarget = '#cell-editor-input';
@@ -1556,7 +1719,7 @@
     const primaryIssue = cellIssues[0] || null;
     const isChanged = state.changes.has(changeKey(sheet, cellRef));
     const colHeader = getCellValue(state.workbook, sheet, 0, colIdx);
-    const stopMatches = getStopMatchesForCell(sheet, rowIdx, colIdx, cellIssues);
+    const matches = getReferenceMatches(sheet, rowIdx, colIdx);
 
     const nodes = [];
 
@@ -1662,27 +1825,27 @@
     );
     nodes.push(form);
 
-    // Smart Stop ID matcher (real data from Stops sheet)
-    if (stopMatches.length > 0 && primaryIssue) {
+    // Offer the IDs that the other sheets really define
+    if (matches && primaryIssue) {
       nodes.push(
         el('div', { className: 'inspector-form' }, [
-          el('span', { className: 'inspector-label', text: 'Match from Stops sheet' }),
+          el('span', { className: 'inspector-label', text: `Match from ${matches.source}` }),
           el(
             'div',
             { className: 'match-list' },
-            stopMatches.map((m) =>
+            matches.options.map((m) =>
               el(
                 'button',
                 {
                   type: 'button',
                   className: `match-option ${m.recommended ? 'is-recommended' : ''}`,
                   disabled: state.busy,
-                  onClick: () => applyCellEdit(sheet, rowIdx, colIdx, m.stopId),
+                  onClick: () => applyCellEdit(sheet, rowIdx, colIdx, m.id),
                 },
                 [
                   el('span', {}, [
-                    el('span', { className: 'match-id', text: m.stopId }),
-                    ` — ${m.stopName || 'Unnamed stop'}`,
+                    el('span', { className: 'match-id', text: m.id }),
+                    m.name ? ` — ${m.name}` : '',
                   ]),
                   el('span', {
                     className: 'pill pill-ink',
@@ -1745,7 +1908,7 @@
           el('h2', { className: 'check-title', text: 'Built-in workbook checks' }),
           el('p', {
             className: 'check-desc',
-            text: `${s.mappedSheetCount} of ${s.expectedSheetCount} sheets mapped. All structural, stop ID, coordinate, service date, and timetable ordering checks passed.`,
+            text: `${s.mappedSheetCount} of ${s.expectedSheetCount} sheets mapped. All structural, stop ID, coordinate, service, and timetable ordering checks passed.`,
           }),
         ]),
         el('span', { className: 'pill pill-ok', text: 'Passed' }),
@@ -1767,7 +1930,7 @@
       text: 'Only TransitLens built-in workbook checks were executed locally. External GTFS specification validation is a separate step after export.',
     });
 
-    const primaryNodes = [head, cards, warningsBox(), disclaimer].filter(Boolean);
+    const primaryNodes = [head, cards, networkOverview(), warningsBox(), disclaimer].filter(Boolean);
 
     if (state.changes.size > 0) {
       primaryNodes.push(
@@ -1812,13 +1975,13 @@
       el('span', { className: 'pill pill-ok-dark', text: 'FEED SUMMARY' }),
       el('h2', {
         className: 'sidebar-title',
-        text: s.routeShortName ? `Route ${s.routeShortName}` : state.filename,
+        text: routeLabel(s) || state.filename,
       }),
       el('p', { className: 'sidebar-desc', text: s.agencyName || 'Transit agency' }),
       el('ul', { className: 'kv-list' }, [
         el('li', { className: 'kv-item' }, [
-          el('span', { className: 'kv-label', text: 'Service date' }),
-          el('span', { className: 'kv-value', text: formatDateList(s.serviceDates) }),
+          el('span', { className: 'kv-label', text: s.calendarCount ? 'Service period' : 'Service date' }),
+          el('span', { className: 'kv-value', text: serviceLabel(s) }),
         ]),
         el('li', { className: 'kv-item' }, [
           el('span', { className: 'kv-label', text: 'Scheduled service' }),
@@ -1827,6 +1990,12 @@
             text: `${pluralize(s.tripCount, 'trip', 'trips')}, ${pluralize(s.stopTimeCount, 'stop time', 'stop times')}`,
           }),
         ]),
+        s.skippedStopCount > 0
+          ? el('li', { className: 'kv-item' }, [
+              el('span', { className: 'kv-label', text: 'Skipped stops' }),
+              el('span', { className: 'kv-value', text: String(s.skippedStopCount) }),
+            ])
+          : null,
         el('li', { className: 'kv-item' }, [
           el('span', { className: 'kv-label', text: 'Corrections applied' }),
           el('span', { className: 'kv-value', text: pluralize(state.changes.size, 'edit', 'edits') }),
@@ -1838,7 +2007,7 @@
       ]),
       el('div', {
         className: 'sidebar-note',
-        text: 'Built-in checks passed. Proceed to review the 6 GTFS files and download the ZIP.',
+        text: `Built-in checks passed. Proceed to review the ${state.gtfsPreview ? `${state.gtfsPreview.fileCount} ` : ''}GTFS files and download the ZIP.`,
       })
     );
 
@@ -1917,12 +2086,12 @@
       }),
       el('ul', { className: 'kv-list' }, [
         el('li', { className: 'kv-item' }, [
-          el('span', { className: 'kv-label', text: 'Route' }),
-          el('span', { className: 'kv-value', text: s.routeShortName ? `Route ${s.routeShortName}` : '—' }),
+          el('span', { className: 'kv-label', text: s.routeCount > 1 ? 'Routes' : 'Route' }),
+          el('span', { className: 'kv-value', text: routeLabel(s) || '—' }),
         ]),
         el('li', { className: 'kv-item' }, [
           el('span', { className: 'kv-label', text: 'Service calendar' }),
-          el('span', { className: 'kv-value', text: formatDateList(s.serviceDates) }),
+          el('span', { className: 'kv-value', text: serviceLabel(s) }),
         ]),
         el('li', { className: 'kv-item' }, [
           el('span', { className: 'kv-label', text: 'Built-in checks' }),
@@ -1985,46 +2154,18 @@
 
     // Final timetable summary (Figma 3:300)
     const timesRows = (state.workbook && state.workbook.Times) || [];
-    const timesHeader = timesRows[0] || [];
-    const timesBody = timesRows.slice(1);
-    const displayCols =
-      timesHeader.length > 2 ? [1, ...timesHeader.slice(2).map((_, idx) => idx + 2)] : timesHeader.map((_, idx) => idx);
-
     const timetableWrap = el('div', { className: 'sample-strip' }, [
       el('div', { className: 'section-head' }, [
         el('span', {
           className: 'section-kicker',
-          text: s.routeShortName ? `EXPORTED TIMETABLE — ROUTE ${s.routeShortName}` : 'EXPORTED TIMETABLE',
+          text: routeLabel(s) ? `EXPORTED TIMETABLE — ${routeLabel(s).toUpperCase()}` : 'EXPORTED TIMETABLE',
         }),
         el('span', {
           className: 'pill pill-neutral',
           text: `${pluralize(s.tripCount, 'trip', 'trips')}, ${pluralize(s.stopCount, 'stop', 'stops')}`,
         }),
       ]),
-      el('div', { className: 'light-table-wrap' }, [
-        el('table', { className: 'light-table' }, [
-          el(
-            'thead',
-            {},
-            el(
-              'tr',
-              {},
-              displayCols.map((ci) => el('th', { scope: 'col', text: timesHeader[ci] || '' }))
-            )
-          ),
-          el(
-            'tbody',
-            {},
-            timesBody.map((row) =>
-              el(
-                'tr',
-                {},
-                displayCols.map((ci) => el('td', { text: row[ci] !== undefined && row[ci] !== '' ? row[ci] : '—' }))
-              )
-            )
-          ),
-        ]),
-      ]),
+      el('div', { className: 'light-table-wrap' }, [timesTable('light-table', timesRows.slice(1))]),
     ]);
 
     elPrimary.replaceChildren(hero, timetableWrap);

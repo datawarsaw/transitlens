@@ -47,7 +47,10 @@ MAX_TEXT = 4096
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
+# Used only when an engine does not declare REQUIRED_SHEETS and OPTIONAL_SHEETS.
 EXPECTED_SHEETS = ("Agency", "Stops", "Routes", "Service dates", "Times")
+OPTIONAL_SHEETS = ("Trips", "Calendar")
+SKIPPED_STOP = "-"  # In Times: this trip does not serve the stop.
 
 STATIC_WHITELIST: dict[str, tuple[str, str, str | None]] = {
     "/": ("index.html", "text/html; charset=utf-8", None),
@@ -64,9 +67,10 @@ STATIC_WHITELIST: dict[str, tuple[str, str, str | None]] = {
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         'attachment; filename="Example.xlsx"',
     ),
+    "/Network.xlsx": ("Network.xlsx", XLSX_CONTENT_TYPE, 'attachment; filename="Network.xlsx"'),
 }
 
-SAMPLE_WHITELIST = {"Demo.xlsx", "Example.xlsx"}
+SAMPLE_WHITELIST = {"Demo.xlsx", "Example.xlsx", "Network.xlsx"}
 
 CSP_HEADER = (
     "default-src 'self'; "
@@ -125,8 +129,11 @@ def compute_zip_filename(
     name and a short content hash, so different feeds never share a name while
     the same feed always gets the same one.
     """
-    routes = workbook.get("Routes") or []
-    route = _slug(str(routes[1][1])) if len(routes) >= 2 and len(routes[1]) >= 2 else ""
+    routes = _non_empty_data_rows(workbook.get("Routes") or [])
+    if len(routes) > 1:
+        route = f"{len(routes)}-routes"
+    else:
+        route = _slug(str(routes[0][1])) if routes and len(routes[0]) >= 2 else ""
     parts = ["transitlens", _source_slug(source_filename), route]
     if source_filename and zip_bytes is not None:
         parts.append(hashlib.sha256(zip_bytes).hexdigest()[:8])
@@ -223,10 +230,14 @@ def build_corrected_xlsx(workbook: dict[str, list[list[str]]], engine: Any) -> b
     never formulas. The package is written here because openpyxl spools
     worksheets through temporary files, and workbook data must not reach disk.
     """
-    if set(workbook) != set(EXPECTED_SHEETS):
-        raise ValueError(f"Expected exactly these worksheets: {', '.join(EXPECTED_SHEETS)}.")
+    required = tuple(getattr(engine, "REQUIRED_SHEETS", EXPECTED_SHEETS))
+    optional = tuple(getattr(engine, "OPTIONAL_SHEETS", OPTIONAL_SHEETS))
+    if not set(required) <= set(workbook) <= {*required, *optional}:
+        raise ValueError(
+            f"Expected these worksheets: {', '.join(required)}; optionally also {' and '.join(optional)}."
+        )
 
-    book = {name: _trimmed(workbook[name]) for name in EXPECTED_SHEETS}
+    book = {name: _trimmed(workbook[name]) for name in (*required, *optional) if name in workbook}
     numbers = range(1, len(book) + 1)
     parts = {
         "[Content_Types].xml": (
@@ -343,25 +354,37 @@ def summarize_workbook(workbook: dict[str, list[list[str]]]) -> dict[str, Any]:
     trip_headers = [h for h in times_header[2:] if str(h).strip() != ""] if len(times_header) > 2 else []
     trip_count = len(trip_headers)
 
-    stop_time_count = 0
+    stop_time_count = skipped_stop_count = 0
     for row in times_rows:
         for col_idx in range(2, 2 + trip_count):
-            val = row[col_idx].strip() if col_idx < len(row) else ""
-            if val != "":
+            val = _cell(row, col_idx)
+            if val == SKIPPED_STOP:
+                skipped_stop_count += 1
+            elif val != "":
                 stop_time_count += 1
 
     agency_name = agency_rows[0][1].strip() if agency_rows and len(agency_rows[0]) > 1 else ""
     agency_tz = agency_rows[0][3].strip() if agency_rows and len(agency_rows[0]) > 3 else ""
     route_short_name = route_rows[0][1].strip() if route_rows and len(route_rows[0]) > 1 else ""
     route_id = route_rows[0][0].strip() if route_rows and len(route_rows[0]) > 0 else ""
-    service_dates = [r[1].strip() for r in date_rows if len(r) > 1 and r[1].strip()]
+    listed_dates = [row for row in date_rows if _cell(row, 1)]
+    # Several services may run on the same day: list each added date once.
+    service_dates = sorted({_cell(row, 1) for row in listed_dates if _cell(row, 2) != "2"})
+    calendar_rows = _non_empty_data_rows(workbook.get("Calendar", []))
+    routes, services = _summarize_assignments(workbook, trip_headers)
+    period = sorted(
+        value
+        for value in (*service_dates, *(_cell(row, col) for row in calendar_rows for col in (8, 9)))
+        if re.fullmatch(r"[0-9]{8}", value)
+    )
 
-    mapped_sheets = [s for s in EXPECTED_SHEETS if s in workbook]
+    mapped_sheets = [s for s in (*EXPECTED_SHEETS, *OPTIONAL_SHEETS) if s in workbook]
+    expected_count = len(EXPECTED_SHEETS) + sum(s in workbook for s in OPTIONAL_SHEETS)
 
     return {
         "sheetCount": len(workbook),
         "mappedSheetCount": len(mapped_sheets),
-        "expectedSheetCount": len(EXPECTED_SHEETS),
+        "expectedSheetCount": expected_count,
         "agencyCount": len(agency_rows),
         "agencyName": agency_name,
         "agencyTimezone": agency_tz,
@@ -369,14 +392,69 @@ def summarize_workbook(workbook: dict[str, list[list[str]]]) -> dict[str, Any]:
         "routeCount": len(route_rows),
         "routeId": route_id,
         "routeShortName": route_short_name,
-        "serviceDateCount": len(service_dates),
+        "routes": routes,
+        "serviceDateCount": len(listed_dates),
         "serviceDates": service_dates,
+        "calendarCount": len(calendar_rows),
+        "services": services,
+        "servicePeriod": [period[0], period[-1]] if period else None,
         "tripCount": trip_count,
         "tripNames": trip_headers,
         "timesRowCount": len(times_rows),
+        "tripAssignmentCount": len(_non_empty_data_rows(workbook.get("Trips", []))),
         "stopTimeCount": stop_time_count,
+        "skippedStopCount": skipped_stop_count,
         "zipFilename": compute_zip_filename(workbook),
     }
+
+
+def _cell(row: list[str], index: int) -> str:
+    return str(row[index]).strip() if index < len(row) else ""
+
+
+def _summarize_assignments(
+    workbook: dict[str, list[list[str]]], trip_names: list[str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Describe each route and service, with the number of Times trips that use it.
+
+    The workbook may still contain errors, so unknown IDs are ignored here.
+    """
+    routes: dict[str, dict[str, Any]] = {}
+    for row in _non_empty_data_rows(workbook.get("Routes", [])):
+        routes.setdefault(_cell(row, 0), {"id": _cell(row, 0), "shortName": _cell(row, 1), "tripCount": 0})
+
+    services: dict[str, dict[str, Any]] = {}
+
+    def service(service_id: str) -> dict[str, Any]:
+        return services.setdefault(service_id, {
+            "id": service_id, "weekdays": None, "startDate": "", "endDate": "",
+            "addedDates": 0, "removedDates": 0, "tripCount": 0,
+        })
+
+    for row in _non_empty_data_rows(workbook.get("Calendar", [])):
+        service(_cell(row, 0)).update(
+            weekdays=[_cell(row, col) == "1" for col in range(1, 8)],
+            startDate=_cell(row, 8),
+            endDate=_cell(row, 9),
+        )
+    for row in _non_empty_data_rows(workbook.get("Service dates", [])):
+        service(_cell(row, 0))["removedDates" if _cell(row, 2) == "2" else "addedDates"] += 1
+
+    if "Trips" in workbook:
+        names = set(trip_names)
+        assignments = [
+            (_cell(row, 1), _cell(row, 2))
+            for row in _non_empty_data_rows(workbook["Trips"])
+            if _cell(row, 0) in names
+        ]
+    else:  # One route and one service, shared by every trip.
+        assignments = [(next(iter(routes), ""), next(iter(services), ""))] * len(trip_names)
+    for route_id, service_id in assignments:
+        if route_id in routes:
+            routes[route_id]["tripCount"] += 1
+        if service_id in services:
+            services[service_id]["tripCount"] += 1
+    return list(routes.values()), list(services.values())
 
 
 def _non_empty_data_rows(sheet: list[list[str]]) -> list[list[str]]:
@@ -855,7 +933,7 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
         if sample_name not in SAMPLE_WHITELIST:
             self._send_json(
                 HTTPStatus.BAD_REQUEST,
-                {"error": "Sample must be Demo.xlsx or Example.xlsx."},
+                {"error": f"Sample must be one of: {', '.join(sorted(SAMPLE_WHITELIST))}."},
             )
             return
 
