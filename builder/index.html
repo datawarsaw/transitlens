@@ -61,7 +61,7 @@
   <main id="main-content" class="main-canvas" tabindex="-1">
     <div class="container main-inner">
       <div class="page-head">
-        <h1 id="page-title" class="page-title">Import an Excel timetable workbook</h1>
+        <h1 id="page-title" class="page-title" tabindex="-1">Import an Excel timetable workbook</h1>
         <div id="workbook-summary-bar" class="summary-bar" aria-live="polite"></div>
       </div>
 
@@ -93,6 +93,18 @@
     accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     aria-label="Choose an Excel (.xlsx) workbook"
   >
+
+  <dialog id="discard-dialog" class="discard-dialog" aria-labelledby="discard-dialog-title" aria-describedby="discard-dialog-text">
+    <form method="dialog">
+      <h2 id="discard-dialog-title" class="check-title">Discard unsaved edits?</h2>
+      <p id="discard-dialog-text" class="check-desc"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn btn-primary btn-sm" autofocus>Keep editing</button>
+        <button type="submit" value="save" id="discard-dialog-save" class="btn btn-secondary btn-sm">Download .xlsx and continue</button>
+        <button type="submit" value="discard" class="btn btn-secondary btn-sm">Discard edits</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="/app.js" defer></script>
 </body>

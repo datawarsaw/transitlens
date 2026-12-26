@@ -9,18 +9,22 @@ and GTFS ZIP generation to ``builder/engine.py``.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
 import re
 import socket
 import sys
+import time
+import unicodedata
 import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
+from xml.sax.saxutils import escape
 
 BUILDER_DIR = Path(__file__).resolve().parent
 if str(BUILDER_DIR) not in sys.path:
@@ -30,6 +34,18 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MiB (matches builder/engine.py)
 MAX_JSON_BYTES = 10 * 1024 * 1024  # 10 MiB
+
+# A rejected request is read and thrown away up to these bounds before replying.
+DISCARD_MAX_BYTES = 2 * MAX_JSON_BYTES
+DISCARD_TIMEOUT_SECONDS = 1.0
+
+# Mirror builder/engine.py so oversized workbooks are refused before any work.
+MAX_ROWS = 10_001  # Includes the header.
+MAX_COLUMNS = 130  # 128 trips, plus stop ID and name.
+MAX_CELLS = 150_000
+MAX_TEXT = 4096
+
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 EXPECTED_SHEETS = ("Agency", "Stops", "Routes", "Service dates", "Times")
 
@@ -86,16 +102,193 @@ def sanitize_filename(raw: str, fallback: str = "workbook.xlsx") -> str:
     return name[:120] if name else fallback
 
 
-def compute_zip_filename(workbook: dict[str, list[list[str]]]) -> str:
-    """Build a safe ASCII GTFS zip filename from the Routes sheet."""
+def _slug(text: str, limit: int = 32) -> str:
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", ascii_text)[:limit].strip("-_").lower()
+
+
+def _source_slug(filename: str) -> str:
+    """Slug of the source workbook name, ignoring our own "-corrected-<hash>" suffix."""
+    stem = re.sub(r"\.xlsx$", "", sanitize_filename(filename, ""), flags=re.IGNORECASE)
+    stem = re.sub(r"-corrected-[0-9a-f]{8}(?: ?\(\d+\))?$", "", stem)
+    return _slug(stem)
+
+
+def compute_zip_filename(
+    workbook: dict[str, list[list[str]]],
+    source_filename: str = "",
+    zip_bytes: bytes | None = None,
+) -> str:
+    """Build a safe ASCII GTFS zip filename.
+
+    With a source filename and the ZIP bytes the name also carries the workbook
+    name and a short content hash, so different feeds never share a name while
+    the same feed always gets the same one.
+    """
     routes = workbook.get("Routes") or []
-    short_name = ""
-    if len(routes) >= 2 and len(routes[1]) >= 2:
-        short_name = str(routes[1][1]).strip()
-    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", short_name).strip("-_")
-    if slug:
-        return f"transitlens-{slug[:32].lower()}.zip"
-    return "transitlens-gtfs.zip"
+    route = _slug(str(routes[1][1])) if len(routes) >= 2 and len(routes[1]) >= 2 else ""
+    parts = ["transitlens", _source_slug(source_filename), route]
+    if source_filename and zip_bytes is not None:
+        parts.append(hashlib.sha256(zip_bytes).hexdigest()[:8])
+    parts = [part for part in parts if part]
+    return f"{'-'.join(parts) if len(parts) > 1 else 'transitlens-gtfs'}.zip"
+
+
+def compute_xlsx_filename(workbook: dict[str, list[list[str]]], source_filename: str = "") -> str:
+    digest = hashlib.sha256(json.dumps(workbook, sort_keys=True).encode("utf-8")).hexdigest()[:8]
+    return f"{_source_slug(source_filename) or 'workbook'}-corrected-{digest}.xlsx"
+
+
+def _trimmed(rows: list[list[str]]) -> list[list[str]]:
+    """Drop trailing empty cells and rows, exactly as the engine does on import."""
+    trimmed = []
+    for row in rows:
+        end = len(row)
+        while end and row[end - 1] == "":
+            end -= 1
+        trimmed.append(row[:end])
+    while len(trimmed) > 1 and not trimmed[-1]:
+        trimmed.pop()
+    return trimmed
+
+
+def _column_letters(index: int) -> str:
+    letters = ""
+    while index:
+        index, rest = divmod(index - 1, 26)
+        letters = chr(65 + rest) + letters
+    return letters
+
+
+_SML_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+_REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_PKG_NS = "http://schemas.openxmlformats.org/package/2006"
+_XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+_SML_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+# Cell styles: 0 default, 1 text, 2 text that must never be read as a formula, 3 header.
+_STYLES_XML = (
+    f'{_XML_HEAD}<styleSheet xmlns="{_SML_NS}">'
+    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    '<fills count="2"><fill><patternFill patternType="none"/></fill>'
+    '<fill><patternFill patternType="gray125"/></fill></fills>'
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" quotePrefix="1"/>'
+    '<xf numFmtId="49" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>'
+    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+    '</styleSheet>'
+)
+
+
+def _worksheet_xml(name: str, rows: list[list[str]]) -> str:
+    widths: list[int] = []
+    body: list[str] = []
+    for r, row in enumerate(rows, 1):
+        cells: list[str] = []
+        for c, text in enumerate(row, 1):
+            if c > len(widths):
+                widths.append(14)
+            if text == "":
+                continue
+            ref = f"{_column_letters(c)}{r}"
+            if re.search(r"[^\t\n\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", text):
+                raise ValueError(f"{name}!{ref} contains a character Excel cannot store.")
+            if re.search(r"_x[0-9A-Fa-f]{4}_", text):
+                # Excel would show such text as one decoded character.
+                raise ValueError(f"{name}!{ref} contains an Excel escape sequence such as _x0041_.")
+            widths[c - 1] = min(max(widths[c - 1], len(text) + 4), 60)
+            style = 3 if r == 1 else 2 if text[0] in "=+-@" else 1
+            cells.append(
+                f'<c r="{ref}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{escape(text)}</t></is></c>'
+            )
+        body.append(f'<row r="{r}">{"".join(cells)}</row>')
+    cols = "".join(
+        f'<col min="{i}" max="{i}" width="{width}" style="1" customWidth="1"/>' for i, width in enumerate(widths, 1)
+    )
+    return (
+        f'{_XML_HEAD}<worksheet xmlns="{_SML_NS}"><sheetViews><sheetView workbookViewId="0">'
+        '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+        f'{f"<cols>{cols}</cols>" if cols else ""}<sheetData>{"".join(body)}</sheetData></worksheet>'
+    )
+
+
+def build_corrected_xlsx(workbook: dict[str, list[list[str]]], engine: Any) -> bytes:
+    """Write the workbook as literal text cells and prove it re-imports unchanged.
+
+    Every cell is stored as a string with the Text format: IDs keep leading
+    zeros, times such as 24:10 stay as typed, and values starting with "=" are
+    never formulas. The package is written here because openpyxl spools
+    worksheets through temporary files, and workbook data must not reach disk.
+    """
+    if set(workbook) != set(EXPECTED_SHEETS):
+        raise ValueError(f"Expected exactly these worksheets: {', '.join(EXPECTED_SHEETS)}.")
+
+    book = {name: _trimmed(workbook[name]) for name in EXPECTED_SHEETS}
+    numbers = range(1, len(book) + 1)
+    parts = {
+        "[Content_Types].xml": (
+            f'<Types xmlns="{_PKG_NS}/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            f'<Override PartName="/xl/workbook.xml" ContentType="{_SML_TYPE}.sheet.main+xml"/>'
+            f'<Override PartName="/xl/styles.xml" ContentType="{_SML_TYPE}.styles+xml"/>'
+            + "".join(
+                f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{_SML_TYPE}.worksheet+xml"/>'
+                for i in numbers
+            )
+            + "</Types>"
+        ),
+        "_rels/.rels": (
+            f'<Relationships xmlns="{_PKG_NS}/relationships">'
+            f'<Relationship Id="rId1" Type="{_REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+        ),
+        "xl/workbook.xml": (
+            f'<workbook xmlns="{_SML_NS}" xmlns:r="{_REL_NS}"><sheets>'
+            + "".join(f'<sheet name="{name}" sheetId="{i}" r:id="rId{i}"/>' for i, name in enumerate(book, 1))
+            + "</sheets></workbook>"
+        ),
+        "xl/_rels/workbook.xml.rels": (
+            f'<Relationships xmlns="{_PKG_NS}/relationships">'
+            + "".join(
+                f'<Relationship Id="rId{i}" Type="{_REL_NS}/worksheet" Target="worksheets/sheet{i}.xml"/>'
+                for i in numbers
+            )
+            + f'<Relationship Id="rId{len(book) + 1}" Type="{_REL_NS}/styles" Target="styles.xml"/></Relationships>'
+        ),
+        "xl/styles.xml": _STYLES_XML,
+    }
+    for i, (name, rows) in enumerate(book.items(), 1):
+        parts[f"xl/worksheets/sheet{i}.xml"] = _worksheet_xml(name, rows)
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, xml in parts.items():
+            entry = zipfile.ZipInfo(path, date_time=(1980, 1, 1, 0, 0, 0))
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(entry, xml if xml.startswith("<?xml") else _XML_HEAD + xml)
+    data = buffer.getvalue()
+
+    if engine.parse_xlsx(data) != book:
+        raise ValueError("The workbook could not be stored in Excel format unchanged.")
+    return data
+
+
+def collect_warnings(engine: Any, workbook: dict[str, list[list[str]]]) -> list[dict[str, str]] | None:
+    """Return nonblocking plausibility warnings, or None when they could not be computed."""
+    check = getattr(engine, "plausibility_warnings", None)
+    if check is None:
+        return None
+    try:
+        return [
+            {key: str(item[key]) for key in ("sheet", "cell", "code", "message")}
+            for item in check(workbook)
+        ]
+    except Exception as exc:  # A warning must never block validation or export.
+        print(f"Plausibility warnings unavailable: {type(exc).__name__}", file=sys.stderr, flush=True)
+        return None
 
 
 def normalize_workbook_payload(raw: Any) -> dict[str, list[list[str]]]:
@@ -105,15 +298,23 @@ def normalize_workbook_payload(raw: Any) -> dict[str, list[list[str]]]:
     if len(raw) > 50:
         raise ValueError("Workbook payload contains too many sheets.")
     normalized: dict[str, list[list[str]]] = {}
+    cell_count = 0
     for sheet_name, rows in raw.items():
         if not isinstance(sheet_name, str) or not sheet_name.strip():
             raise ValueError("Every sheet name must be a non-empty string.")
         if not isinstance(rows, list):
             raise ValueError(f"Sheet '{sheet_name}' must be a list of rows.")
+        if len(rows) > MAX_ROWS:
+            raise ValueError(f"Sheet '{sheet_name}' exceeds {MAX_ROWS - 1:,} data rows.")
         clean_rows: list[list[str]] = []
         for row_idx, row in enumerate(rows):
             if not isinstance(row, list):
                 raise ValueError(f"Sheet '{sheet_name}' row {row_idx + 1} must be a list of cells.")
+            if len(row) > MAX_COLUMNS:
+                raise ValueError(f"Sheet '{sheet_name}' row {row_idx + 1} exceeds {MAX_COLUMNS} columns.")
+            cell_count += len(row)
+            if cell_count > MAX_CELLS:
+                raise ValueError(f"The workbook exceeds {MAX_CELLS:,} cells.")
             clean_row: list[str] = []
             for cell in row:
                 if cell is None:
@@ -262,6 +463,9 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
     """HTTP handler for TransitLens GTFS Builder UI, whitelisted samples, and API."""
 
     protocol_version = "HTTP/1.1"
+    # Send headers and body in one write: on Windows a separate body write right
+    # before closing was occasionally never delivered to the client.
+    wbufsize = 64 * 1024
     server: BuilderHTTPServer  # type: ignore[assignment]
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -290,6 +494,7 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         if close_connection:
             self.close_connection = True
+            self._discard_body()
         self.send_response(int(status))
         self._send_common_headers(no_store=True)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -298,6 +503,30 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
+
+    def _discard_body(self) -> None:
+        """Throw away an unread request body so that the reply is not lost.
+
+        Windows resets a connection closed with unread input, and the client may
+        then never see the error. Nothing is kept, and both size and time are bounded.
+        """
+        try:
+            remaining = min(int(self.headers.get("Content-Length", "0")), DISCARD_MAX_BYTES)
+        except ValueError:
+            return
+        previous_timeout = self.connection.gettimeout()
+        deadline = time.monotonic() + DISCARD_TIMEOUT_SECONDS
+        try:
+            while remaining > 0:
+                self.connection.settimeout(max(deadline - time.monotonic(), 0.001))
+                chunk = self.rfile.read1(min(remaining, 65536))
+                if not chunk or time.monotonic() >= deadline:
+                    break
+                remaining -= len(chunk)
+        except OSError:
+            pass  # Slow or gone client: reply anyway and close.
+        finally:
+            self.connection.settimeout(previous_timeout)
 
     def _send_bytes(
         self,
@@ -402,6 +631,35 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             return None
         return data
 
+    def _read_workbook_payload(self) -> tuple[Any, dict[str, list[list[str]]], str] | None:
+        """Read ``{"workbook": ..., "filename": ...}``; reply and return None on failure."""
+        body = self._read_bounded_body(self.server.max_json_bytes)
+        if body is None:
+            return None
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})
+            return None
+        if not isinstance(payload, dict) or "workbook" not in payload:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Request body must be a JSON object with a 'workbook' field."},
+            )
+            return None
+        try:
+            workbook = normalize_workbook_payload(payload["workbook"])
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return None
+        try:
+            engine = self.server.get_engine()
+        except RuntimeError as exc:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
+            return None
+        filename = payload.get("filename")
+        return engine, workbook, sanitize_filename(filename, "") if isinstance(filename, str) else ""
+
     # ------------------------------------------------------------------
     # HTTP Methods
     # ------------------------------------------------------------------
@@ -468,8 +726,13 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             self._handle_validate()
         elif route == "/api/export":
             self._handle_export()
+        elif route == "/api/export-xlsx":
+            self._handle_export_xlsx()
         else:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown API endpoint."})
+            # Close: the unread body must not be parsed as the next request.
+            self._send_json(
+                HTTPStatus.NOT_FOUND, {"error": "Unknown API endpoint."}, close_connection=True
+            )
 
     # ------------------------------------------------------------------
     # API Handlers
@@ -495,6 +758,12 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
                 "engineError": engine_error,
                 "samples": samples,
                 "maxUploadBytes": self.server.max_upload_bytes,
+                "limits": {
+                    "dataRows": MAX_ROWS - 1,
+                    "trips": MAX_COLUMNS - 2,
+                    "cells": MAX_CELLS,
+                    "cellCharacters": MAX_TEXT,
+                },
             },
         )
 
@@ -524,6 +793,14 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
+        # Every later edit is sent back as JSON, so refuse now what could not be validated then.
+        if len(json.dumps({"workbook": workbook}, ensure_ascii=False).encode("utf-8")) > self.server.max_json_bytes:
+            self._send_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                {"error": "The workbook holds too much text to edit here. Split it into smaller workbooks."},
+            )
+            return
+
         try:
             issues = engine.validate(workbook)
         except Exception as exc:
@@ -534,10 +811,12 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             return
 
         gtfs_preview = None
+        summary = summarize_workbook(workbook)
         if not issues:
             try:
                 zip_bytes = engine.build_zip(workbook)
                 gtfs_preview = inspect_gtfs_zip(zip_bytes)
+                summary["zipFilename"] = compute_zip_filename(workbook, filename, zip_bytes)
             except ValueError:
                 gtfs_preview = None
 
@@ -548,8 +827,9 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
                 "workbook": workbook,
                 "sheetOrder": list(workbook.keys()),
                 "issues": issues,
+                "warnings": collect_warnings(engine, workbook),
                 "valid": len(issues) == 0,
-                "summary": summarize_workbook(workbook),
+                "summary": summary,
                 "gtfsPreview": gtfs_preview,
             },
         )
@@ -590,33 +870,10 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
         self._parse_and_respond(target.read_bytes(), sample_name)
 
     def _handle_validate(self) -> None:
-        body = self._read_bounded_body(self.server.max_json_bytes)
-        if body is None:
+        payload = self._read_workbook_payload()
+        if payload is None:
             return
-        try:
-            payload = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})
-            return
-
-        if not isinstance(payload, dict) or "workbook" not in payload:
-            self._send_json(
-                HTTPStatus.BAD_REQUEST,
-                {"error": "Request body must be a JSON object with a 'workbook' field."},
-            )
-            return
-
-        try:
-            workbook = normalize_workbook_payload(payload["workbook"])
-        except ValueError as exc:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        try:
-            engine = self.server.get_engine()
-        except RuntimeError as exc:
-            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
-            return
+        engine, workbook, filename = payload
 
         try:
             issues = engine.validate(workbook)
@@ -631,10 +888,12 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             return
 
         gtfs_preview = None
+        summary = summarize_workbook(workbook)
         if not issues:
             try:
                 zip_bytes = engine.build_zip(workbook)
                 gtfs_preview = inspect_gtfs_zip(zip_bytes)
+                summary["zipFilename"] = compute_zip_filename(workbook, filename, zip_bytes)
             except ValueError as exc:
                 self._send_json(
                     HTTPStatus.UNPROCESSABLE_ENTITY,
@@ -642,7 +901,7 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
                         "error": str(exc),
                         "issues": issues,
                         "valid": False,
-                        "summary": summarize_workbook(workbook),
+                        "summary": summary,
                     },
                 )
                 return
@@ -651,40 +910,18 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             HTTPStatus.OK,
             {
                 "issues": issues,
+                "warnings": collect_warnings(engine, workbook),
                 "valid": len(issues) == 0,
-                "summary": summarize_workbook(workbook),
+                "summary": summary,
                 "gtfsPreview": gtfs_preview,
             },
         )
 
     def _handle_export(self) -> None:
-        body = self._read_bounded_body(self.server.max_json_bytes)
-        if body is None:
+        payload = self._read_workbook_payload()
+        if payload is None:
             return
-        try:
-            payload = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})
-            return
-
-        if not isinstance(payload, dict) or "workbook" not in payload:
-            self._send_json(
-                HTTPStatus.BAD_REQUEST,
-                {"error": "Request body must be a JSON object with a 'workbook' field."},
-            )
-            return
-
-        try:
-            workbook = normalize_workbook_payload(payload["workbook"])
-        except ValueError as exc:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        try:
-            engine = self.server.get_engine()
-        except RuntimeError as exc:
-            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
-            return
+        engine, workbook, filename = payload
 
         issues = engine.validate(workbook)
         if issues:
@@ -706,7 +943,7 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
-        zip_name = compute_zip_filename(workbook)
+        zip_name = compute_zip_filename(workbook, filename, zip_bytes)
         self._send_bytes(
             HTTPStatus.OK,
             zip_bytes,
@@ -714,6 +951,30 @@ class BuilderRequestHandler(BaseHTTPRequestHandler):
             disposition=f'attachment; filename="{zip_name}"',
             no_store=True,
             extra_headers={"X-GTFS-Filename": zip_name},
+        )
+
+    def _handle_export_xlsx(self) -> None:
+        """Download the edited workbook, including while errors remain."""
+        payload = self._read_workbook_payload()
+        if payload is None:
+            return
+        engine, workbook, filename = payload
+        try:
+            xlsx_bytes = build_corrected_xlsx(workbook, engine)
+        except ValueError as exc:
+            self._send_json(
+                HTTPStatus.UNPROCESSABLE_ENTITY,
+                {"error": f"Corrected workbook not created: {exc}"},
+            )
+            return
+        xlsx_name = compute_xlsx_filename(workbook, filename)
+        self._send_bytes(
+            HTTPStatus.OK,
+            xlsx_bytes,
+            XLSX_CONTENT_TYPE,
+            disposition=f'attachment; filename="{xlsx_name}"',
+            no_store=True,
+            extra_headers={"X-Workbook-Filename": xlsx_name},
         )
 
 

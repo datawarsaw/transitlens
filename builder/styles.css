@@ -11,7 +11,7 @@
 
   --text-primary: #16202E;
   --text-secondary: #525E70;
-  --text-muted: #6E7A8C;
+  --text-muted: #5C687A;
   --text-on-ink: #FFFFFF;
   --text-on-ink-muted: #B6C2D4;
 
@@ -19,7 +19,8 @@
   --brand-blue-hover: #184C88;
   --brand-blue-tint: #E9F1FA;
   --brand-orange: #E8622C;
-  --brand-orange-hover: #CE501E;
+  --brand-orange-strong: #BF4714; /* white text on it passes 4.5:1 */
+  --brand-orange-hover: #A63C0F;
 
   --error-bg: #FDEAE2;
   --error-border: #E8622C;
@@ -28,6 +29,10 @@
   --fixed-bg: #E2F5EC;
   --fixed-border: #1F8A5B;
   --fixed-text: #0F5132;
+
+  --warning-bg: #FFF4D6;
+  --warning-border: #B7791F;
+  --warning-text: #6B4A00;
 
   --neutral-badge-bg: #ECE7DD;
   --neutral-badge-text: #3B4657;
@@ -53,6 +58,11 @@
 
 [hidden] {
   display: none !important;
+}
+
+html {
+  /* Keep focused controls clear of the sticky bottom bar. */
+  scroll-padding-bottom: calc(var(--bottom-nav-height) + 16px);
 }
 
 html,
@@ -358,6 +368,12 @@ body {
   color: var(--fixed-text);
 }
 
+.summary-chip.is-warning {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
 .summary-sep {
   color: var(--border-strong);
 }
@@ -434,7 +450,7 @@ body {
 }
 
 .btn-accent {
-  background: var(--brand-orange);
+  background: var(--brand-orange-strong);
   color: #FFFFFF;
 }
 
@@ -908,7 +924,7 @@ button:focus-visible {
 }
 
 .tab-badge-err {
-  background: var(--brand-orange);
+  background: var(--brand-orange-strong);
   color: #FFFFFF;
 }
 
@@ -1011,6 +1027,11 @@ button:focus-visible {
   font-weight: 700;
 }
 
+.cell-btn.cell-warning {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
 .cell-btn.cell-selected {
   border-color: var(--brand-blue);
   box-shadow: inset 0 0 0 1px var(--brand-blue);
@@ -1091,6 +1112,51 @@ button:focus-visible {
 .change-new {
   color: var(--fixed-text);
   font-weight: 700;
+}
+
+/* Nonblocking warnings */
+.warnings-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+}
+
+.warnings-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--warning-text);
+}
+
+.warnings-box .changes-list {
+  margin: 12px 0;
+}
+
+.warning-msg {
+  flex: 1 1 220px;
+  color: var(--text-primary);
+}
+
+/* Unsaved edits dialog */
+.discard-dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+}
+
+.discard-dialog::backdrop {
+  background: rgba(22, 32, 46, 0.55);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
 }
 
 /* Sidebar Inspector Form */
@@ -1314,6 +1380,16 @@ button:focus-visible {
 }
 
 /* Responsive */
+@media (min-width: 981px) {
+  /* The cell editor stays reachable while scrolling a long sheet. */
+  .sidebar-card {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - var(--bottom-nav-height) - 32px);
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 980px) {
   .workspace-grid {
     grid-template-columns: 1fr;

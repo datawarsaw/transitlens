@@ -20,6 +20,10 @@
     'calendar_dates.txt': { desc: 'Explicit service dates', singular: 'date', plural: 'dates' },
   };
 
+  // Used until /api/health answers; the server is the source of truth.
+  const DEFAULT_LIMITS = { dataRows: 10000, trips: 128, cells: 150000, cellCharacters: 4096 };
+  const MAX_WARNINGS_SHOWN = 20;
+
   const state = {
     step: 1, // 1=Import, 2=Review, 3=Validate & Fix, 4=Export
     validateSubView: 'issues', // 'issues' | 'editor' | 'passed'
@@ -30,7 +34,8 @@
       ok: true,
       engineReady: true,
       samples: { 'Demo.xlsx': true, 'Example.xlsx': true },
-      maxUploadBytes: 10 * 1024 * 1024,
+      maxUploadBytes: 8 * 1024 * 1024,
+      limits: DEFAULT_LIMITS,
     },
 
     filename: null,
@@ -38,6 +43,7 @@
     workbook: null,
     sheetOrder: [],
     issues: [],
+    warnings: [], // nonblocking; null when the server could not compute them
     valid: false,
     summary: null,
     gtfsPreview: null,
@@ -47,6 +53,7 @@
     selectedCell: null, // { sheet, rowIdx, colIdx }
     changes: new Map(), // key: "Sheet!A1" -> { sheet, cell, rowIdx, colIdx, originalValue, newValue }
     showChangesPanel: false,
+    savedEdits: '', // signature of the edits in the last corrected .xlsx download
 
     lastDownload: null, // { filename, bytes, timestamp }
   };
@@ -63,6 +70,9 @@
   const elFileInput = document.getElementById('hidden-file-input');
   const elModePill = document.getElementById('local-mode-pill');
   const elModeText = document.getElementById('local-mode-text');
+  const elDiscardDialog = document.getElementById('discard-dialog');
+  const elDiscardText = document.getElementById('discard-dialog-text');
+  const elDiscardSave = document.getElementById('discard-dialog-save');
   const stepButtons = Array.from(document.querySelectorAll('.step-item'));
 
   // ---------------------------------------------------------------------------
@@ -116,7 +126,8 @@
   function formatBytes(bytes) {
     if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return '';
     if (bytes < 1024) return `${bytes} B`;
-    return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`;
   }
 
   function formatServiceDate(raw) {
@@ -223,6 +234,10 @@
     );
   }
 
+  function getWarningsForCell(sheet, cellRef) {
+    return (state.warnings || []).filter((w) => w.sheet === sheet && w.cell === cellRef);
+  }
+
   function getIssuesForSheet(sheet) {
     return state.issues.filter((i) => i.sheet === sheet);
   }
@@ -294,6 +309,63 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Unsaved work protection
+  // ---------------------------------------------------------------------------
+  function editsSignature() {
+    return JSON.stringify(Array.from(state.changes.values(), (c) => [c.sheet, c.cell, c.newValue]).sort());
+  }
+
+  function hasUnsavedEdits() {
+    return state.changes.size > 0 && editsSignature() !== state.savedEdits;
+  }
+
+  function hasUnappliedInput() {
+    const input = document.getElementById('cell-editor-input');
+    return Boolean(input && input.value !== input.defaultValue);
+  }
+
+  // Resolves true when it is fine to drop the current edits.
+  function confirmDiscard() {
+    const unsaved = hasUnsavedEdits();
+    const unapplied = hasUnappliedInput();
+    if (!unsaved && !unapplied) return Promise.resolve(true);
+    if (elDiscardDialog.open) return Promise.resolve(false);
+
+    const lines = [];
+    if (unsaved) {
+      lines.push(
+        `${pluralize(state.changes.size, 'edit', 'edits')} in ${state.filename} ${state.changes.size === 1 ? 'is' : 'are'} not saved as a corrected .xlsx.`
+      );
+    }
+    if (unapplied) lines.push('The value you typed but did not apply will be lost.');
+    elDiscardText.textContent = lines.join(' ');
+    elDiscardSave.hidden = !unsaved;
+    elDiscardDialog.returnValue = '';
+    return new Promise((resolve) => {
+      elDiscardDialog.addEventListener(
+        'close',
+        async () => {
+          const choice = elDiscardDialog.returnValue;
+          resolve(choice === 'save' ? await downloadCorrectedXlsx() : choice === 'discard');
+        },
+        { once: true }
+      );
+      elDiscardDialog.showModal();
+    });
+  }
+
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  // ---------------------------------------------------------------------------
   // API Calls
   // ---------------------------------------------------------------------------
   async function checkHealth() {
@@ -306,7 +378,8 @@
         engineReady: Boolean(data.engineReady),
         engineError: data.engineError || null,
         samples: data.samples || {},
-        maxUploadBytes: data.maxUploadBytes || 10 * 1024 * 1024,
+        maxUploadBytes: data.maxUploadBytes || state.serverHealth.maxUploadBytes,
+        limits: { ...DEFAULT_LIMITS, ...data.limits },
       };
       elModePill.classList.toggle('is-warning', !data.engineReady);
       elModeText.textContent = data.engineReady ? 'Local mode' : 'Engine unavailable';
@@ -322,7 +395,7 @@
   }
 
   async function loadSampleWorkbook(sampleName) {
-    if (state.busy) return;
+    if (state.busy || !(await confirmDiscard())) return;
     state.busy = true;
     state.errorBanner = null;
     render();
@@ -357,6 +430,12 @@
       render();
       return;
     }
+    if (file.size === 0) {
+      state.errorBanner = 'This file is empty. Choose an .xlsx workbook with data.';
+      render();
+      return;
+    }
+    if (!(await confirmDiscard())) return;
 
     state.busy = true;
     state.errorBanner = null;
@@ -390,10 +469,12 @@
     state.workbook = cloneWorkbook(data.workbook);
     state.sheetOrder = Array.isArray(data.sheetOrder) ? data.sheetOrder : Object.keys(data.workbook);
     state.issues = Array.isArray(data.issues) ? data.issues : [];
+    state.warnings = Array.isArray(data.warnings) ? data.warnings : null;
     state.valid = Boolean(data.valid) && state.issues.length === 0;
     state.summary = data.summary || null;
     state.gtfsPreview = data.gtfsPreview || null;
     state.changes = new Map();
+    state.savedEdits = '';
     state.showChangesPanel = false;
     state.lastDownload = null;
     state.reviewSheet = state.workbook.Times ? 'Times' : getSheetList()[0] || 'Agency';
@@ -414,13 +495,14 @@
       const res = await fetch('/api/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workbook: state.workbook }),
+        body: JSON.stringify({ workbook: state.workbook, filename: state.filename }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `Validation failed (HTTP ${res.status}).`);
       }
       state.issues = Array.isArray(data.issues) ? data.issues : [];
+      state.warnings = Array.isArray(data.warnings) ? data.warnings : null;
       state.valid = Boolean(data.valid) && state.issues.length === 0;
       state.summary = data.summary || state.summary;
       state.gtfsPreview = data.gtfsPreview || null;
@@ -462,6 +544,7 @@
 
     state.activeSheet = sheet;
     state.selectedCell = { sheet, rowIdx, colIdx };
+    focusTarget = `[data-sheet="${sheet}"][data-cell="${cellRef}"]`;
     await runValidation({ targetSubView: 'editor' });
   }
 
@@ -472,7 +555,7 @@
   }
 
   async function revertAllChanges() {
-    if (!state.originalWorkbook || state.busy) return;
+    if (!state.originalWorkbook || state.busy || !(await confirmDiscard())) return;
     state.workbook = cloneWorkbook(state.originalWorkbook);
     state.changes.clear();
     await runValidation({ targetSubView: 'editor' });
@@ -492,7 +575,7 @@
       const res = await fetch('/api/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workbook: state.workbook }),
+        body: JSON.stringify({ workbook: state.workbook, filename: state.filename }),
       });
       if (!res.ok) {
         let errMsg = `Export failed (HTTP ${res.status}).`;
@@ -514,14 +597,7 @@
       const fallbackName = (state.summary && state.summary.zipFilename) || 'transitlens-gtfs.zip';
       const zipFilename = headerName || fallbackName;
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = zipFilename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      saveBlob(blob, zipFilename);
 
       state.lastDownload = {
         filename: zipFilename,
@@ -537,7 +613,36 @@
     }
   }
 
-  function resetAll() {
+  async function downloadCorrectedXlsx() {
+    if (state.busy || !state.workbook) return false;
+    const signature = editsSignature();
+    state.busy = true;
+    state.errorBanner = null;
+    render();
+    try {
+      const res = await fetch('/api/export-xlsx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workbook: state.workbook, filename: state.filename }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Corrected workbook download failed (HTTP ${res.status}).`);
+      }
+      saveBlob(await res.blob(), res.headers.get('X-Workbook-Filename') || 'workbook-corrected.xlsx');
+      state.savedEdits = signature;
+      return true;
+    } catch (err) {
+      state.errorBanner = err.message || 'Unable to download the corrected workbook.';
+      return false;
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function resetAll() {
+    if (state.busy || !(await confirmDiscard())) return;
     state.step = 1;
     state.validateSubView = 'issues';
     state.exportSubView = 'review';
@@ -547,11 +652,13 @@
     state.workbook = null;
     state.sheetOrder = [];
     state.issues = [];
+    state.warnings = [];
     state.valid = false;
     state.summary = null;
     state.gtfsPreview = null;
     state.selectedCell = null;
     state.changes.clear();
+    state.savedEdits = '';
     state.showChangesPanel = false;
     state.lastDownload = null;
     elFileInput.value = '';
@@ -566,6 +673,7 @@
     state.selectedCell = { sheet, rowIdx: pos.rowIdx, colIdx: pos.colIdx };
     state.validateSubView = 'editor';
     state.step = 3;
+    focusTarget = '#cell-editor-input';
     render();
   }
 
@@ -579,6 +687,7 @@
     state.selectedCell = { sheet, rowIdx: 1, colIdx: 0 };
     state.validateSubView = 'editor';
     state.step = 3;
+    focusTarget = '#cell-editor-input';
     render();
   }
 
@@ -637,8 +746,8 @@
     if (state.changes.size > 0) {
       parts.push(
         el('span', {
-          className: 'summary-chip is-ok',
-          text: pluralize(state.changes.size, 'edit in copy', 'edits in copy'),
+          className: `summary-chip ${hasUnsavedEdits() ? 'is-warning' : 'is-ok'}`,
+          text: `${pluralize(state.changes.size, 'edit', 'edits')} ${hasUnsavedEdits() ? 'not saved' : 'saved as .xlsx'}`,
         })
       );
     }
@@ -653,6 +762,14 @@
               : 'Built-in checks passed',
         })
       );
+      if (state.warnings && state.warnings.length > 0) {
+        parts.push(
+          el('span', {
+            className: 'summary-chip is-warning',
+            text: pluralize(state.warnings.length, 'warning', 'warnings'),
+          })
+        );
+      }
     }
 
     parts.forEach((node) => elSummaryBar.appendChild(node));
@@ -666,6 +783,51 @@
     }
     elGlobalAlert.hidden = false;
     elGlobalAlert.textContent = state.errorBanner;
+  }
+
+  function correctedXlsxButton(className = 'btn btn-secondary btn-sm') {
+    return el('button', {
+      type: 'button',
+      className,
+      disabled: state.busy,
+      text: 'Download corrected .xlsx',
+      onClick: () => downloadCorrectedXlsx(),
+    });
+  }
+
+  function warningsBox() {
+    if (state.warnings === null) {
+      return el('p', { className: 'disclaimer-box', text: 'Plausibility warnings are unavailable for this workbook. Export is not affected.' });
+    }
+    if (state.warnings.length === 0) return null;
+    const shown = state.warnings.slice(0, MAX_WARNINGS_SHOWN);
+    const hiddenCount = state.warnings.length - shown.length;
+    return el('section', { className: 'warnings-box', 'aria-labelledby': 'warnings-title' }, [
+      el('h2', {
+        className: 'warnings-title',
+        id: 'warnings-title',
+        text: pluralize(state.warnings.length, 'warning', 'warnings'),
+      }),
+      el('p', { className: 'issue-msg', text: 'These values are allowed but look unusual. They do not block export.' }),
+      el(
+        'ul',
+        { className: 'changes-list' },
+        shown.map((w) =>
+          el('li', { className: 'change-item' }, [
+            el('span', { className: 'change-ref', text: `${w.sheet}!${w.cell}` }),
+            el('span', { className: 'warning-msg', text: w.message }),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-secondary btn-sm',
+              text: 'Inspect',
+              'aria-label': `Inspect ${w.sheet}!${w.cell}`,
+              onClick: () => focusIssue(w),
+            }),
+          ])
+        )
+      ),
+      hiddenCount > 0 ? el('p', { className: 'issue-msg', text: `And ${hiddenCount} more.` }) : null,
+    ]);
   }
 
   // ---------------------------------------------------------------------------
@@ -775,6 +937,7 @@
     elPrimary.replaceChildren(dropzone, sampleStrip);
 
     // Sidebar
+    const { maxUploadBytes, limits } = state.serverHealth;
     const sidebarChildren = [
       el('span', { className: 'pill pill-ink', text: 'WORKBOOK CONTRACT' }),
       el('h2', { className: 'sidebar-title', text: '5 required sheets' }),
@@ -804,6 +967,23 @@
           el('span', { className: 'kv-value', text: 'trips + stop_times' }),
         ]),
       ]),
+      el('h2', { className: 'sidebar-title', text: 'Workbook limits' }),
+      el(
+        'ul',
+        { className: 'kv-list', id: 'workbook-limits' },
+        [
+          ['File size', formatBytes(maxUploadBytes)],
+          ['Data rows per sheet', limits.dataRows.toLocaleString('en-GB')],
+          ['Trips', limits.trips.toLocaleString('en-GB')],
+          ['Cells in total', limits.cells.toLocaleString('en-GB')],
+          ['Characters per cell', limits.cellCharacters.toLocaleString('en-GB')],
+        ].map(([label, value]) =>
+          el('li', { className: 'kv-item' }, [
+            el('span', { className: 'kv-label', text: label }),
+            el('span', { className: 'kv-value', text: value }),
+          ])
+        )
+      ),
       el('div', {
         className: 'sidebar-note',
         text: 'Localhost only (127.0.0.1). Uploaded workbooks stay strictly in memory and are never written to disk.',
@@ -851,7 +1031,7 @@
 
     const list = el(
       'div',
-      { className: 'mapped-list', role: 'list' },
+      { className: 'mapped-list', role: 'group', 'aria-label': 'Mapped sheets' },
       SHEET_MAPPING.map((item) => {
         const count = s[item.countKey] ?? 0;
         const isSelected = state.reviewSheet === item.name;
@@ -1045,7 +1225,7 @@
       }),
     ]);
 
-    elPrimary.replaceChildren(head, issueCards, openEditorRow);
+    elPrimary.replaceChildren(...[head, issueCards, warningsBox(), openEditorRow].filter(Boolean));
 
     // Sidebar (Figma 3:69)
     elSidebar.replaceChildren(
@@ -1110,6 +1290,7 @@
     const head = el('div', { className: 'section-head' }, [
       el('span', { className: 'section-kicker', text: 'WORKBOOK PREVIEW' }),
       el('div', { className: 'sample-buttons' }, [
+        state.changes.size > 0 ? correctedXlsxButton() : null,
         state.changes.size > 0
           ? el('button', {
               type: 'button',
@@ -1185,6 +1366,7 @@
         const ref = formatCellRef(ri, ci);
         const val = getCellValue(state.workbook, state.activeSheet, ri, ci);
         const cellIssues = getIssuesForCell(state.activeSheet, ref);
+        const hasWarning = getWarningsForCell(state.activeSheet, ref).length > 0;
         const isChanged = state.changes.has(changeKey(state.activeSheet, ref));
         const isSelected =
           state.selectedCell &&
@@ -1197,6 +1379,8 @@
           classes.push('cell-error');
         } else if (isChanged) {
           classes.push('cell-fixed');
+        } else if (hasWarning) {
+          classes.push('cell-warning');
         }
         if (isSelected) {
           classes.push('cell-selected');
@@ -1208,9 +1392,10 @@
             type: 'button',
             className: classes.join(' '),
             dataset: { sheet: state.activeSheet, cell: ref },
-            'aria-label': `${state.activeSheet} cell ${ref}, value ${val || 'empty'}${cellIssues.length > 0 ? ', has error' : isChanged ? ', edited' : ''}`,
+            'aria-label': `${state.activeSheet} cell ${ref}, value ${val || 'empty'}${cellIssues.length > 0 ? ', has error' : isChanged ? ', edited' : ''}${hasWarning ? ', has warning' : ''}`,
             onClick: () => {
               state.selectedCell = { sheet: state.activeSheet, rowIdx: ri, colIdx: ci };
+              focusTarget = '#cell-editor-input';
               render();
             },
           },
@@ -1226,7 +1411,7 @@
       return tr;
     });
 
-    const tableWrap = el('div', { className: 'grid-scroll' }, [
+    const tableWrap = el('div', { className: 'grid-scroll', dataset: { sheet: state.activeSheet } }, [
       el('table', { className: 'sheet-table', 'aria-label': `${state.activeSheet} cells` }, [
         el('thead', {}, colHeadRow),
         el('tbody', {}, bodyRows),
@@ -1307,7 +1492,10 @@
       );
     }
 
+    const previousGrid = elPrimary.querySelector('.grid-scroll');
+    const gridScrollLeft = previousGrid && previousGrid.dataset.sheet === state.activeSheet ? previousGrid.scrollLeft : 0;
     elPrimary.replaceChildren(...primaryChildren);
+    tableWrap.scrollLeft = gridScrollLeft; // keep the edited column in view
 
     // Right sidebar: Contextual Cell Inspector
     renderCellInspectorSidebar();
@@ -1411,11 +1599,18 @@
       type: 'text',
       id: inputId,
       className: 'inspector-input',
-      value: currentVal,
+      dataset: { ref: fullRef },
+      defaultValue: currentVal,
       autocomplete: 'off',
       spellcheck: false,
       placeholder: primaryIssue && primaryIssue.suggestion ? primaryIssue.suggestion : 'Enter cell value',
     });
+
+    // A re-render (for example after a download) must not drop a typed, unapplied value.
+    const previousInput = document.getElementById(inputId);
+    if (previousInput && previousInput.dataset.ref === fullRef && previousInput.defaultValue === currentVal) {
+      inputEl.value = previousInput.value;
+    }
 
     const form = el(
       'form',
@@ -1528,6 +1723,10 @@
       );
     }
 
+    for (const warning of getWarningsForCell(sheet, cellRef)) {
+      nodes.push(el('div', { className: 'sidebar-note', text: `Warning (does not block export): ${warning.message}` }));
+    }
+
     elSidebar.replaceChildren(...nodes);
   }
 
@@ -1568,7 +1767,7 @@
       text: 'Only TransitLens built-in workbook checks were executed locally. External GTFS specification validation is a separate step after export.',
     });
 
-    const primaryNodes = [head, cards, disclaimer];
+    const primaryNodes = [head, cards, warningsBox(), disclaimer].filter(Boolean);
 
     if (state.changes.size > 0) {
       primaryNodes.push(
@@ -1578,12 +1777,15 @@
               className: 'section-kicker',
               text: `CORRECTIONS APPLIED IN THIS COPY (${state.changes.size})`,
             }),
-            el('button', {
-              type: 'button',
-              className: 'btn btn-secondary btn-sm',
-              text: 'Edit cells',
-              onClick: () => focusFirstAvailableCell(),
-            }),
+            el('div', { className: 'sample-buttons' }, [
+              correctedXlsxButton(),
+              el('button', {
+                type: 'button',
+                className: 'btn btn-secondary btn-sm',
+                text: 'Edit cells',
+                onClick: () => focusFirstAvailableCell(),
+              }),
+            ]),
           ]),
           el(
             'ul',
@@ -1703,7 +1905,7 @@
       })
     );
 
-    elPrimary.replaceChildren(head, fileRows);
+    elPrimary.replaceChildren(...[head, fileRows, warningsBox()].filter(Boolean));
 
     // Sidebar (Figma 3:267)
     elSidebar.replaceChildren(
@@ -1734,7 +1936,10 @@
       el('div', {
         className: 'sidebar-note',
         text: 'Built in memory by builder/engine.py and downloaded directly to your browser.',
-      })
+      }),
+      ...(state.changes.size > 0
+        ? [el('div', { className: 'inspector-form' }, correctedXlsxButton('btn btn-ghost-dark btn-sm'))]
+        : [])
     );
 
     // Bottom Nav
@@ -1766,13 +1971,16 @@
           text: `Your GTFS feed contains ${state.gtfsPreview ? state.gtfsPreview.fileCount : 6} UTF-8 files (${formatBytes(dl.bytes)}), downloaded at ${dl.timestamp}.`,
         }),
       ]),
-      el('button', {
-        type: 'button',
-        className: 'btn btn-secondary btn-sm',
-        disabled: state.busy,
-        text: 'Download ZIP again',
-        onClick: downloadGtfsZip,
-      }),
+      el('div', { className: 'sample-buttons' }, [
+        state.changes.size > 0 ? correctedXlsxButton() : null,
+        el('button', {
+          type: 'button',
+          className: 'btn btn-secondary btn-sm',
+          disabled: state.busy,
+          text: 'Download ZIP again',
+          onClick: downloadGtfsZip,
+        }),
+      ]),
     ]);
 
     // Final timetable summary (Figma 3:300)
@@ -1870,7 +2078,58 @@
   // ---------------------------------------------------------------------------
   // Master render & event bindings
   // ---------------------------------------------------------------------------
+  // Panels are rebuilt on every render, so keyboard focus is put back by hand.
+  let focusTarget = null; // selector to focus once the next idle render is done
+  let findLastFocused = null;
+  let lastView = null;
+
+  function rememberFocus() {
+    const node = document.activeElement;
+    if (!node || node === document.body) return;
+    const { id, tagName, textContent, dataset } = node;
+    if (id) {
+      findLastFocused = () => document.getElementById(id);
+    } else if (dataset.cell) {
+      const selector = `[data-sheet="${dataset.sheet}"][data-cell="${dataset.cell}"]`;
+      findLastFocused = () => document.querySelector(selector);
+    } else {
+      findLastFocused = () =>
+        Array.from(document.querySelectorAll(tagName)).find((n) => n.textContent === textContent);
+    }
+  }
+
+  function currentView() {
+    if (state.step === 3) {
+      const matches = state.validateSubView === 'issues' ? state.issues.length > 0 : state.issues.length === 0;
+      return `3/${state.validateSubView !== 'editor' && matches ? state.validateSubView : 'editor'}`;
+    }
+    return state.step === 4 ? `4/${state.exportSubView}` : String(state.step);
+  }
+
+  function restoreFocus() {
+    if (state.busy) return; // controls are disabled; the render that follows restores focus
+    const view = currentView();
+    const viewChanged = lastView !== null && lastView !== view;
+    lastView = view;
+
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active.disabled;
+    let node = null;
+    if (focusTarget) {
+      node = document.querySelector(focusTarget);
+    } else if (viewChanged) {
+      node = elPageTitle;
+    } else if (lost && findLastFocused) {
+      node = findLastFocused() || elPageTitle;
+    }
+    focusTarget = null;
+    if (!node) return;
+    node.focus();
+    if (node.id === 'cell-editor-input') node.select();
+  }
+
   function render() {
+    rememberFocus();
     renderStepNav();
     renderSummaryBar();
     renderAlert();
@@ -1884,6 +2143,7 @@
     } else if (state.step === 4) {
       renderStep4();
     }
+    restoreFocus();
   }
 
   stepButtons.forEach((btn) => {
@@ -1909,6 +2169,15 @@
     }
     elFileInput.value = '';
   });
+
+  window.addEventListener('beforeunload', (ev) => {
+    if (hasUnsavedEdits() || hasUnappliedInput()) ev.preventDefault();
+  });
+
+  // A file dropped outside the drop zone must not navigate away from the app.
+  for (const type of ['dragover', 'drop']) {
+    window.addEventListener(type, (ev) => ev.preventDefault());
+  }
 
   render();
   checkHealth();
