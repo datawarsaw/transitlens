@@ -41,18 +41,49 @@ Workbooks must contain 5 sheets in exact order with exact Row 1 headers:
 - `Demo.xlsx` (`/Demo.xlsx`): Route `07` sample containing 2 intentional validation errors (`Times!D3` out-of-order time and `Times!A4` unknown stop ID `999`) to walk through validation, cell editing, and re-validation.
 - `Example.xlsx` (`/Example.xlsx`): Valid reference workbook that passes built-in checks and exports directly.
 
+## Downloads
+
+- **Corrected workbook** (`Download corrected .xlsx`): available once you have made an edit, even while errors remain. Every cell is stored as literal text, so IDs keep leading zeros, times such as `24:10` stay as typed, and values starting with `=` are not formulas. Formatting from the original workbook is not kept. Importing the file again gives the same data and a byte-identical ZIP. Text that Excel cannot store unchanged, such as control characters or `_x0041_`, is refused with an error.
+- **GTFS ZIP** (`Download ZIP`): available only when no validation errors remain.
+
+File names include the source workbook name and a short content hash:
+
+- `demo-corrected-<hash>.xlsx`
+- `transitlens-demo-07-<hash>.zip` (workbook name, then route short name)
+
+Different content gets a different name. The same workbook name and content always give the same name.
+
+### Unsaved Edits
+
+Edits exist only in the open browser tab and are lost when it closes. Only downloading the corrected workbook marks them as saved; downloading the ZIP does not. With unsaved edits, the app asks before you reset, load another workbook, or revert all edits, and the browser asks before a reload or close. Nothing is recovered after a crash.
+
+## Limits
+
+The import screen shows these limits:
+
+| Limit | Value |
+|---|---|
+| `.xlsx` file size | 8 MiB |
+| Data rows per sheet | 10,000 |
+| Trips | 128 |
+| Cells in total | 150,000 |
+| Characters per cell | 4,096 |
+
+A workbook must also expand to no more than 24 MiB, and its text must fit in a 10 MiB JSON request. The editor draws every row of a sheet, so sheets near these limits may be slow.
+
 ## Local Security & Privacy Guarantees
 
 - **Localhost only**: Binds only to `127.0.0.1` and validates the `Host` header.
-- **No disk persistence of uploads**: Uploaded `.xlsx` files, in-memory cell edits, and exported ZIP bytes stay strictly in RAM. Original `.xlsx` files on disk are never modified.
+- **No disk persistence of uploads**: Uploaded `.xlsx` files, in-memory cell edits, and generated files are held only in memory by the server. Your browser saves the files you choose to download. Original `.xlsx` files on disk are never modified.
 - **Whitelisted static files**: Only `/`, `/index.html`, `/styles.css`, `/app.js`, `/Demo.xlsx`, and `/Example.xlsx` are served. Source files (`server.py`, `engine.py`, tests) return `404`.
 - **Cross-origin rejection**: Non-local `Origin` headers, cross-site `Sec-Fetch-Site` API requests, and `OPTIONS` preflight requests are rejected with `403 Forbidden`.
-- **Request size limits**: `.xlsx` uploads are capped at 8 MiB and JSON API payloads at 10 MiB (`413 Payload Too Large` when exceeded).
+- **Request size limits**: `.xlsx` uploads are capped at 8 MiB and JSON API payloads at 10 MiB (`413 Payload Too Large` when exceeded). A rejected request body is discarded without being kept, up to 20 MiB or about 1 second.
 - **No external CDN**: All CSS, JS, and vector icons are served locally with a strict `Content-Security-Policy`.
 
 ## Validation Scope & Limitations
 
 - Built-in validation checks run locally via `builder/engine.py` and block ZIP export until every error is fixed.
+- Warnings never block export. They flag allowed but unusual data: a stop at `0,0`, a service date in the past, or a trip with the same time at every stop. If the warning check fails, the app says so and export still works.
 - **External MobilityData GTFS Validator is not bundled and is not run automatically.** The UI explicitly labels MobilityData GTFS Validator as **Not run**. To verify full GTFS specification compliance, run the downloaded `.zip` through the MobilityData GTFS Validator separately.
 
 ## Running Tests
