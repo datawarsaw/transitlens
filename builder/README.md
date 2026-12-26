@@ -1,6 +1,6 @@
 # TransitLens GTFS Builder (Local Web App)
 
-A local-only Excel-to-GTFS Schedule builder that imports `.xlsx` timetable workbooks, runs built-in workbook validation, lets you inspect and fix cells across any sheet in memory, and exports a 6-file GTFS Schedule `.zip`.
+A local-only Excel-to-GTFS Schedule builder that imports `.xlsx` timetable workbooks, runs built-in workbook validation, lets you inspect and fix cells across any sheet in memory, and exports a GTFS Schedule `.zip` with 6 or 7 files.
 
 ## Quick Start (Windows)
 
@@ -28,18 +28,35 @@ The file pins `openpyxl`, its `et_xmlfile` dependency, and `tzdata`. Windows has
 
 ## Workbook Schema
 
-Workbooks must contain 5 sheets in exact order with exact Row 1 headers:
+Workbooks must contain 5 sheets in exact order with exact Row 1 headers. Two optional sheets, `Trips` and `Calendar`, may follow in that order.
 
 1. **Agency** (`agency.txt`): `agency_id`, `agency_name`, `agency_url`, `agency_timezone`
 2. **Stops** (`stops.txt`): `stop_id`, `stop_name`, `stop_lat`, `stop_lon`
-3. **Routes** (`routes.txt`): `route_id`, `route_short_name`, `route_type`
-4. **Service dates** (`calendar_dates.txt`): `service_id`, `date` (`YYYYMMDD`, one or more explicit dates)
-5. **Times** (`trips.txt` + `stop_times.txt`): `Stop ID`, `Stop`, `Trip 01`, `Trip 02`, ... (one row per stop, one column per trip; supports `>24:00` overnight times and preserves leading zeros in IDs)
+3. **Routes** (`routes.txt`): `route_id`, `route_short_name`, `route_type` (`3`, bus). More than one route needs the `Trips` sheet.
+4. **Service dates** (`calendar_dates.txt`): `service_id`, `date` (`YYYYMMDD`), and optionally `exception_type`
+5. **Times** (`trips.txt` + `stop_times.txt`): `Stop ID`, `Stop`, `Trip 01`, `Trip 02`, ... (one column per trip; supports `>24:00` overnight times and preserves leading zeros in IDs)
+
+6. **Trips**, optional (`trips.txt`): `Trip`, `route_id`, `service_id`
+7. **Calendar**, optional (`calendar.txt`): `service_id`, `monday` to `sunday` (one column per day), `start_date`, `end_date`
+
+Workbooks with only the 5 required sheets work as before and export the same bytes: one route, one service, one `Times` row per stop.
+
+### Routes, Services and Calendars
+
+- **Trips** assigns a route and a service to each trip column in `Times`. Every trip needs exactly one row, in any order.
+- **Calendar** has one row per service. Each day is `1` (runs) or `0`. The end date is included.
+- **Service dates** adds or removes single days. In `exception_type`, `1` adds the date and `2` removes it. If the column exists, every row needs a value; without it, every date is added. A date can be removed only from a service that has a `Calendar` row. With a `Calendar` sheet, `Service dates` may contain only its header row.
+
+### Skipped Stops and Loops
+
+- **Skipped stop**: enter `-` (a hyphen) in `Times` when a trip does not serve that row. An empty cell is still an error, so a forgotten time is not mistaken for a skipped stop. Each trip must serve at least 2 rows.
+- **Loop**: with the `Trips` sheet, a stop may have several rows in `Times`, for example at the start and the end of a circular trip.
 
 ### Sample Workbooks
 
 - `Demo.xlsx` (`/Demo.xlsx`): Route `07` sample containing 2 intentional validation errors (`Times!D3` out-of-order time and `Times!A4` unknown stop ID `999`) to walk through validation, cell editing, and re-validation.
 - `Example.xlsx` (`/Example.xlsx`): Valid reference workbook that passes built-in checks and exports directly.
+- `Network.xlsx` (`/Network.xlsx`): Valid synthetic network with 2 routes, a weekly calendar with exceptions, skipped stops, loops and an overnight trip. It exports 7 files and shows warnings on purpose.
 
 ## Downloads
 
@@ -49,7 +66,7 @@ Workbooks must contain 5 sheets in exact order with exact Row 1 headers:
 File names include the source workbook name and a short content hash:
 
 - `demo-corrected-<hash>.xlsx`
-- `transitlens-demo-07-<hash>.zip` (workbook name, then route short name)
+- `transitlens-demo-07-<hash>.zip` (workbook name, then route short name, or for example `2-routes` when there are several)
 
 Different content gets a different name. The same workbook name and content always give the same name.
 
@@ -69,13 +86,13 @@ The import screen shows these limits:
 | Cells in total | 150,000 |
 | Characters per cell | 4,096 |
 
-A workbook must also expand to no more than 24 MiB, and its text must fit in a 10 MiB JSON request. The editor draws every row of a sheet, so sheets near these limits may be slow.
+A workbook must also expand to no more than 24 MiB, and its text must fit in a 10 MiB JSON request. The editor draws every row of a sheet, so sheets near these limits may be slow. It changes cell values only: add or remove sheets, columns and rows in Excel, then import again.
 
 ## Local Security & Privacy Guarantees
 
 - **Localhost only**: Binds only to `127.0.0.1` and validates the `Host` header.
 - **No disk persistence of uploads**: Uploaded `.xlsx` files, in-memory cell edits, and generated files are held only in memory by the server. Your browser saves the files you choose to download. Original `.xlsx` files on disk are never modified.
-- **Whitelisted static files**: Only `/`, `/index.html`, `/styles.css`, `/app.js`, `/Demo.xlsx`, and `/Example.xlsx` are served. Source files (`server.py`, `engine.py`, tests) return `404`.
+- **Whitelisted static files**: Only `/`, `/index.html`, `/styles.css`, `/app.js`, `/Demo.xlsx`, `/Example.xlsx`, and `/Network.xlsx` are served. Source files (`server.py`, `engine.py`, tests) return `404`.
 - **Cross-origin rejection**: Non-local `Origin` headers, cross-site `Sec-Fetch-Site` API requests, and `OPTIONS` preflight requests are rejected with `403 Forbidden`.
 - **Request size limits**: `.xlsx` uploads are capped at 8 MiB and JSON API payloads at 10 MiB (`413 Payload Too Large` when exceeded). A rejected request body is discarded without being kept, up to 20 MiB or about 1 second.
 - **No external CDN**: All CSS, JS, and vector icons are served locally with a strict `Content-Security-Policy`.
@@ -83,7 +100,7 @@ A workbook must also expand to no more than 24 MiB, and its text must fit in a 1
 ## Validation Scope & Limitations
 
 - Built-in validation checks run locally via `builder/engine.py` and block ZIP export until every error is fixed.
-- Warnings never block export. They flag allowed but unusual data: a stop at `0,0`, a service date in the past, or a trip with the same time at every stop. If the warning check fails, the app says so and export still works.
+- Warnings never block export. They flag allowed but unusual data: a stop at `0,0`, a service date or calendar end in the past, a trip with the same time at every stop, a date that changes nothing, an unused route or service, a `Times` row that every trip skips, or a stop served twice in a row. If the warning check fails, the app says so and export still works.
 - **External MobilityData GTFS Validator is not bundled and is not run automatically.** The UI explicitly labels MobilityData GTFS Validator as **Not run**. To verify full GTFS specification compliance, run the downloaded `.zip` through the MobilityData GTFS Validator separately.
 
 ## Running Tests
@@ -99,6 +116,9 @@ uv run --no-sync pytest builder -v
 
 ```shell
 uv run --no-sync python scripts/qa_builder.py --out-dir out/builder-qa --validator-jar gtfs-validator-9.0.1-cli.jar
+uv run --no-sync python scripts/qa_network.py --out-dir out/network-qa --validator-jar gtfs-validator-9.0.1-cli.jar
 ```
 
-The output directory must be new or empty. It receives the ZIPs, the validator reports, and a `manifest.json` with SHA-256 hashes. CI runs the same script on Linux and Windows with Python 3.10 and 3.12.
+`scripts/qa_network.py` does the same for `Network.xlsx`. It also checks loops, skipped stops and repeatable exports, and compares regular dates with the removed and added ones.
+
+Each output directory must be new or empty. It receives the ZIPs, the validator reports, and a `manifest.json` with SHA-256 hashes. CI runs both scripts on Linux and Windows with Python 3.10 and 3.12.

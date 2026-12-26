@@ -832,6 +832,24 @@ button:focus-visible {
   border-bottom: 0;
 }
 
+.trip-assignment {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.skipped-stop {
+  font-style: italic;
+}
+
+.network-overview .section-kicker {
+  margin: 0;
+}
+
+.network-overview .light-table-wrap {
+  margin-top: 10px;
+}
+
 /* Step 03: Issues List */
 .issue-list {
   display: flex;
