@@ -10,7 +10,7 @@ From `C:\AI\transitlens`:
 builder\run.cmd
 ```
 
-Or launch directly with Python 3 (with `openpyxl` installed):
+Or launch directly with Python 3.10 or later (after installing the dependencies below):
 
 ```powershell
 python builder\server.py
@@ -24,7 +24,7 @@ The server binds strictly to `http://127.0.0.1:8765/` (automatically falling bac
 python -m pip install -r builder\requirements.txt
 ```
 
-Only `openpyxl>=3.1.0` is required at runtime; the HTTP server uses Python's standard library (`http.server`) and the frontend uses vanilla HTML, CSS, and JavaScript with no external CDN assets.
+The file pins `openpyxl`, its `et_xmlfile` dependency, and `tzdata`. Windows has no system timezone database, so without `tzdata` a valid value such as `Europe/Paris` is rejected. From a full checkout, `uv sync --locked --extra builder` installs the same versions. The HTTP server uses Python's standard library (`http.server`) and the frontend uses vanilla HTML, CSS, and JavaScript with no external CDN assets.
 
 ## Workbook Schema
 
@@ -57,6 +57,17 @@ Workbooks must contain 5 sheets in exact order with exact Row 1 headers:
 
 ## Running Tests
 
-```powershell
-.venv\Scripts\python.exe -m pytest builder\test_server.py -v
+```shell
+uv sync --locked --extra dev
+uv run --no-sync pytest builder -v
 ```
+
+## Release QA
+
+`scripts/qa_builder.py` checks `Europe/Paris` against the `tzdata` package, exports `Example.xlsx` and a corrected `Demo.xlsx`, inspects both ZIPs with the TransitLens core, and runs a pinned MobilityData GTFS Validator that must report zero errors. It needs Java 17 or later and the [9.0.1 CLI jar](https://github.com/MobilityData/gtfs-validator/releases/tag/v9.0.1), whose SHA-256 it verifies.
+
+```shell
+uv run --no-sync python scripts/qa_builder.py --out-dir out/builder-qa --validator-jar gtfs-validator-9.0.1-cli.jar
+```
+
+The output directory must be new or empty. It receives the ZIPs, the validator reports, and a `manifest.json` with SHA-256 hashes. CI runs the same script on Linux and Windows with Python 3.10 and 3.12.

@@ -8,7 +8,7 @@ if not "%~1"=="" set "PORT=%~1"
 
 set "PY_CMD="
 if exist "%REPO_DIR%\.venv\Scripts\python.exe" (
-    "%REPO_DIR%\.venv\Scripts\python.exe" -c "import openpyxl" >nul 2>&1
+    "%REPO_DIR%\.venv\Scripts\python.exe" -c "import openpyxl, tzdata" >nul 2>&1
     if !errorlevel! equ 0 (
         set "PY_CMD=%REPO_DIR%\.venv\Scripts\python.exe"
     )
@@ -17,7 +17,7 @@ if exist "%REPO_DIR%\.venv\Scripts\python.exe" (
 if not defined PY_CMD (
     where python >nul 2>&1
     if !errorlevel! equ 0 (
-        python -c "import openpyxl" >nul 2>&1
+        python -c "import openpyxl, tzdata" >nul 2>&1
         if !errorlevel! equ 0 (
             set "PY_CMD=python"
         )
@@ -27,7 +27,7 @@ if not defined PY_CMD (
 if not defined PY_CMD (
     where py >nul 2>&1
     if !errorlevel! equ 0 (
-        py -3 -c "import openpyxl" >nul 2>&1
+        py -3 -c "import openpyxl, tzdata" >nul 2>&1
         if !errorlevel! equ 0 (
             set "PY_CMD=py -3"
         )
@@ -35,7 +35,7 @@ if not defined PY_CMD (
 )
 
 if not defined PY_CMD (
-    echo [TransitLens GTFS Builder] Python 3 with openpyxl was not found.
+    echo [TransitLens GTFS Builder] Python 3 with openpyxl and tzdata was not found.
     echo Install dependencies first:
     echo     python -m pip install -r "%SCRIPT_DIR%requirements.txt"
     exit /b 1

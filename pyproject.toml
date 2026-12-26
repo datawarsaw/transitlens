@@ -17,7 +17,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# builder/ runs from a source checkout and is not part of the wheel.
+builder = [
+    "openpyxl>=3.1.5,<4",
+    "tzdata>=2025.1",
+]
 dev = [
+    "transitlens[builder]",
     "pytest>=8.0.0",
     "truststore>=0.10.0",
 ]
@@ -35,5 +41,5 @@ Issues = "https://github.com/datawarsaw/transitlens/issues"
 packages = ["src/transitlens", "src/geoquery_mcp"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "builder"]
 pythonpath = ["src", "."]
