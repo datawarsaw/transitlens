@@ -342,6 +342,8 @@ def map_editor(page: Page, engine, out: Path) -> dict[str, bytes]:
 
     # Tabs work with arrow keys. Nothing is wider than the window.
     page.locator("#p6-tab-stops").click()
+    # Fonts differ between systems, so check with a wide one.
+    wide_font = page.add_style_tag(content="* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }")
     for tab in ("order", "speeds", "shapes", "stops"):
         page.keyboard.press("ArrowRight")
         expect(page.locator(f"#p6-tab-{tab}")).to_be_focused()
@@ -354,6 +356,7 @@ def map_editor(page: Page, engine, out: Path) -> dict[str, bytes]:
                 .map(e => e.id || e.textContent); }""")
             check(not wide, f"Map controls are cut off ({tab}, {width}px): {wide}")
         page.set_viewport_size(size)
+    wide_font.evaluate("style => style.remove()")
     page.locator("#p6-tab-order").click()
     page.locator('#p6-panel [aria-label="Move Alpha down"]').first.focus()
     page.keyboard.press("Enter")
