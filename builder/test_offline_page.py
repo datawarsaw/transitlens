@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 OFFLINE = Path(__file__).resolve().parent / "offline"
-SHA256 = "fc47e790a624b2335e7313010c013fe8ee06db910aec24f3b6cb2c461d60868e"
+SHA256 = "1599f3e22842db01bb9e38ea1e21a9885ab667059ba91b1f2bdf1a5a0ecae1a4"
 
 
 class OfflinePageTest(unittest.TestCase):
@@ -61,6 +61,8 @@ class OfflinePageTest(unittest.TestCase):
             self.assertIn((OFFLINE / "pdf" / name).read_text(encoding="utf-8").strip(), self.page, name)
         for name in ("feed-reader.js", "stop-match.js", "match-ui.js", "match-ui.css"):
             self.assertIn((OFFLINE / "match" / name).read_text(encoding="utf-8").strip(), self.page, name)
+        for name in ("update-core.js", "update-feed.js", "update-ui.js", "update-ui.css"):
+            self.assertIn((OFFLINE / "update" / name).read_text(encoding="utf-8").strip(), self.page, name)
 
     def test_embedded_downloads_match_their_hashes(self):
         samples = json.loads(re.search(r"^const data=(\{.*\});?$", self.page, re.MULTILINE).group(1))

@@ -11,7 +11,8 @@ match the Python engine. Writes the downloads, screenshots and ``manifest.json``
 
 It also imports a synthetic Finnish PDF timetable, resolves every open question, adds details
 and exports it, and checks that scans and other unsupported PDFs are refused. Stops of a PDF and of
-a workbook are matched to a synthetic GTFS feed.
+a workbook are matched to a synthetic GTFS feed. A second synthetic feed is updated with a workbook,
+and the result is compared with the original by separate Python code for every service day.
 
 Uses synthetic files only. Any failed check exits non-zero.
 """
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime
 import importlib.util
 import io
 import json
@@ -28,6 +30,7 @@ import shutil
 import sys
 import threading
 import zipfile
+from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -63,6 +66,21 @@ MATCH_BOOK = {
               ["TMP02", "Tori C", "08:05", "09:05"], ["0300", "Satama", "08:10", "09:10"],
               ["900", "Äijälä", "08:15", "09:15"]],
 }
+# Update of line 5 on two dates of a shared service: a normal Thursday and an added Saturday.
+UPDATE_BOOK = {
+    "Agency": MATCH_BOOK["Agency"],
+    "Stops": [["stop_id", "stop_name", "stop_lat", "stop_lon"], ["0301", "Satamatie", "61.70", "23.10"],
+              ["0303", "Koulu, piha", "61.72", "23.12"], ["0304", "Äijälä", "61.73", "23.13"]],
+    "Routes": [["route_id", "route_short_name", "route_type"], ["X5", "5", "3"]],
+    "Service dates": [["service_id", "date"], ["UUSI", "20270107"], ["UUSI", "20270109"]],
+    "Times": [["Stop ID", "Stop", *(f"Trip {i:02d}" for i in range(1, 7))],
+              ["0301", "Satamatie", "06:05", "07:00", "08:00", "09:00", "12:05", "23:50"],
+              ["0303", "Koulu, piha", "06:14", "07:09", "08:09", "09:12", "12:14", "23:59"],
+              ["0304", "Äijälä", "06:20", "07:15", "08:15", "09:20", "12:20", "24:05"]],
+}
+# First departure times of line 5 towards Äijälä, worked out by hand.
+UPDATE_BEFORE = ["06:00", "07:00", "08:00", "10:00", "12:00", "12:10", "23:50"]
+UPDATE_AFTER = ["06:05", "07:00", "08:00", "09:00", "12:05", "12:10", "23:50"]
 PDF_REFUSALS = {
     "scan": "This page has no text, only pictures or drawings",
     "minutes": "This page lists minutes under each hour",
@@ -701,11 +719,13 @@ def stop_matching(page: Page, engine, out: Path) -> dict[str, bytes]:
     expect(notice).to_contain_text("3 matched")
     if not card("Äänekylä").is_visible():
         page.locator('details[data-group="sure"] > summary').click()
+    card("Yötie th").get_by_text("Leave empty for now").click()
     card("Äänekylä").get_by_role("button", name="Choose for each of the 2 rows").click()
     row = lambda n: page.locator(f'.match-card[data-stop="Äänekylä"][data-row="{n}"]')  # noqa: E731
     expect(row(1).locator(".match-option", has_text="0029 ·").locator("input")).to_be_checked()
     expect(row(4).locator(".match-option", has_text="0030 ·").locator("input")).to_be_checked()
     expect(row(4)).to_contain_text("Times: 07:35, 15:35")
+    expect(card("Yötie th").locator(".match-tag")).to_have_text("Not matched")  # The decision above was kept.
     row(1).get_by_text("Leave empty for now").click()
     page.locator('[data-key="apply"]').click()
     expect(pdf.get_by_label("Stop ID for Äänekylä", exact=True)).to_have_value("")
@@ -754,6 +774,168 @@ def stop_matching(page: Page, engine, out: Path) -> dict[str, bytes]:
     check(current() == before, "Undo did not remove the split stops")
     print("PASS stop matching for PDF: the line must be chosen, and each direction gets its own stop")
     return {"matched-excel": result, "matched-pdf": both}
+
+
+def service_runs(data: bytes) -> dict[datetime.date, Counter]:
+    """What runs on each day, read without any code of the page: route, headsign, direction and all stop times."""
+    files, active = tables(data), defaultdict(set)
+
+    def rows(name):
+        header, *lines = files.get(name, [[]])
+        return [dict(zip(header, line)) for line in lines]
+
+    def day(text):
+        return datetime.datetime.strptime(text, "%Y%m%d").date()
+
+    for row in rows("calendar.txt"):
+        date = day(row["start_date"])
+        while date <= day(row["end_date"]):
+            if row[date.strftime("%A").lower()] == "1":
+                active[row["service_id"]].add(date)
+            date += datetime.timedelta(1)
+    for row in rows("calendar_dates.txt"):
+        (active[row["service_id"]].add if row["exception_type"] == "1" else active[row["service_id"]].discard)(day(row["date"]))
+    times = defaultdict(list)
+    for row in rows("stop_times.txt"):
+        times[row["trip_id"]].append((int(row["stop_sequence"]), row["stop_id"], row["arrival_time"], row["departure_time"]))
+    runs = defaultdict(Counter)
+    for trip in rows("trips.txt"):
+        for date in active[trip["service_id"]]:
+            runs[date][trip["route_id"], trip["trip_headsign"], trip["direction_id"], tuple(sorted(times[trip["trip_id"]]))] += 1
+    return runs
+
+
+def feed_update(page: Page, engine, out: Path) -> dict[str, bytes]:
+    folder = out / "update"
+    folder.mkdir()
+    sample = load_module(OFFLINE / "make_gtfs_sample.py")
+    source, base = sample.update_files(), folder / "liikenne.zip"
+    base.write_bytes(sample.update_feed())
+    review, notice, write = page.locator("#update-review"), page.locator("#notice"), page.locator('[data-key="write"]')
+
+    def group(kind: str):
+        return page.locator(f'.match-card[data-kind="{kind}"]')
+
+    def choose(card) -> None:
+        card.locator(".pdf-check input").check()
+
+    book = Workbook()
+    book.remove(book.active)
+    for name, rows in UPDATE_BOOK.items():
+        sheet = book.create_sheet(name)
+        for row in rows:
+            sheet.append(row)
+    book.save(folder / "uusi.xlsx")
+    import_workbook(page, folder / "uusi.xlsx")
+    page.locator("#update-open").click()
+    expect(page.locator("#update-title")).to_be_focused()
+    for name, data, reason in (("cut.zip", base.read_bytes()[:700], "not a complete ZIP"),
+                               ("plain.zip", sample.feed({k: v for k, v in source.items() if k != "calendar.txt" and k != "calendar_dates.txt"}), "neither calendar.txt")):
+        page.locator("#update-file").set_input_files({"name": name, "mimeType": "application/zip", "buffer": data})
+        expect(review.get_by_role("alert")).to_contain_text(reason)
+
+    page.locator("#update-file").set_input_files(base)
+    expect(notice).to_contain_text("1 changed, 1 new, 3 only in the feed, 3 unchanged, 1 unclear")
+    expect(page.locator(".match-tag.yes")).to_have_count(0)
+    expect(write).to_be_disabled()
+    expect(group("changed")).to_contain_text("06:00 → 06:05 · Satamatie → Äijälä")
+    expect(group("changed")).to_contain_text("On 18 other dates this trip stays as it is")
+    expect(review).to_contain_text("Not compared: 2")
+    step_layout(page, "update", "#update-review")
+
+    # Approvals do not survive another choice of dates.
+    page.locator('[data-key="approve all"]').click()
+    expect(page.locator(".match-tag.yes")).to_have_count(2)
+    page.locator('[data-key="scope more"]').check()
+    expect(notice).to_contain_text("2 approvals were removed because the comparison changed")
+    expect(group("changed")).to_contain_text("20 dates")
+    expect(write).to_be_disabled()
+    page.locator('[data-key="scope own"]').check()
+
+    # The unclear departure needs a decision, by keyboard. Another trip then stays only in the feed.
+    option = group("conflict").locator(".match-option", has_text="trip arki-720").locator("input")
+    option.focus()
+    page.keyboard.press("Space")
+    expect(notice).to_contain_text("2 changed, 1 new, 2 only in the feed, 3 unchanged, 0 unclear")
+
+    page.locator('[data-key="date"]').select_option(label="Sat 9 Jan 2027")
+    expect(review.get_by_role("table", name="In the feed now")).to_have_count(0)
+    day = review.get_by_role("group", name="Departures on Sat 9 Jan 2027")
+    expect(day.locator("tbody tr")).to_have_count(8)
+    expect(day.locator("tbody tr").first).to_contain_text("not approved")
+    page.locator('[data-key="date"]').select_option("")
+
+    # Removing needs its own approval and a second confirmation. "Approve all" does not include it.
+    page.locator('[data-key="approve all"]').click()
+    expect(page.locator(".match-tag.yes")).to_have_count(3)
+    expect(write).to_be_enabled()
+    choose(page.locator('.match-card[data-trip="arki-600"]'))
+    expect(write).to_be_disabled()
+    page.locator('[data-key="remove"]').check()
+    expect(write).to_be_enabled()
+
+    # A timetable that changes behind the screen makes every approval stale.
+    page.evaluate("() => { current.Times[1][2] = '06:06'; }")
+    write.click()
+    expect(review.get_by_role("alert")).to_contain_text("The timetable has changed since the comparison")
+    expect(page.locator(".match-tag.yes")).to_have_count(0)
+    page.evaluate("() => { current.Times[1][2] = '06:05'; }")
+    page.get_by_role("button", name="Back to the timetable").click()
+    page.locator("#update-open").click()
+    page.locator("#update-file").set_input_files(base)
+    group("conflict").locator(".match-option", has_text="trip arki-720").locator("input").click()
+    page.locator('[data-key="approve all"]').click()
+    choose(page.locator('.match-card[data-trip="arki-600"]'))
+    page.locator('[data-key="remove"]').check()
+    result = download(page, "Save updated GTFS", out / "updated.zip")
+    expect(page.locator("#update-done")).to_contain_text("exactly the approved changes")
+    review.screenshot(path=out / "update.png")
+    log = json.loads(download(page, "Save change report", out / "updated-report.json"))
+    check([a["type"] for a in log["approved"]] == ["changed", "changed", "added", "missing"], f"Report: {log['approved']}")
+
+    # Separate comparison of both feeds.
+    before, after = service_runs(base.read_bytes()), service_runs(result)
+    changed = sorted(d for d in before.keys() | after.keys() if before[d] != after[d])
+    check(changed == [datetime.date(2027, 1, 7), datetime.date(2027, 1, 9)], f"Changed dates: {changed}")
+
+    def starts(runs):
+        return sorted(run[3][0][3][:5] for run in runs.elements() if run[0] == "L5" and run[2] == "0")
+
+    for date in changed:
+        check(starts(before[date]) == UPDATE_BEFORE and starts(after[date]) == UPDATE_AFTER, f"{date}: {starts(after[date])}")
+        rest = [Counter({k: n for k, n in runs[date].items() if not (k[0] == "L5" and k[2] == "0")}) for runs in (before, after)]
+        check(rest[0] == rest[1], f"{date}: another line or direction changed")
+    with zipfile.ZipFile(io.BytesIO(result)) as archive:
+        content = {name: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    check(list(content) == list(source), "The updated ZIP has other files")
+    for name in source:
+        if name in ("trips.txt", "stop_times.txt", "calendar.txt", "calendar_dates.txt"):
+            lost = [line for line in source[name].splitlines() if line not in content[name].splitlines()]
+            check(name in ("trips.txt", "stop_times.txt") or not lost, f"{name} lost rows: {lost}")
+            check(all(line.split(",")[2 if name == "trips.txt" else 0].startswith("arki-") for line in lost), f"{name}: {lost}")
+        else:
+            check(content[name] == source[name], f"{name} changed")
+    check("ARKI_u1" in content["calendar.txt"] and "ARKI_u2,20270109,1" in content["calendar_dates.txt"], "The new services are missing")
+    print("PASS feed update: only approved changes on the chosen dates, shared services and other files untouched")
+
+    # On all dates the trips are edited in place. A trip that another file refers to is protected.
+    page.locator('[data-key="scope more"]').check()
+    group("conflict").first.or_(group("changed").first).wait_for()
+    choose(page.locator('.match-card[data-trip="arki-360"]'))
+    whole = download(page, "Save updated GTFS", out / "updated-all.zip")
+    with zipfile.ZipFile(io.BytesIO(whole)) as archive:
+        check(all(archive.read(n).decode("utf-8") == source[n] for n in source if n != "stop_times.txt"), "An update on all dates changed another file")
+    page.get_by_role("button", name="Back to the timetable").click()
+    page.evaluate("() => { for (const row of current.Times) row.splice(4, 1); current.Times[0] = current.Times[0].map((v, i) => (i > 1 ? 'Trip 0' + (i - 1) : v)); refresh(); }")
+    page.locator("#update-open").click()
+    page.locator("#update-file").set_input_files(base)
+    protected = page.locator('.match-card[data-trip="arki-480"]')
+    expect(protected).to_contain_text("Other files refer to this trip (transfers.txt: 1)")
+    expect(protected.locator(".pdf-check")).to_have_count(0)
+    page.get_by_role("button", name="Back to the timetable").click()
+    expect(review).to_have_count(0)
+    print("PASS feed update: in place on all dates, stale approvals dropped, linked trips protected")
+    return {"updated": result, "updated-all": whole}
 
 
 def rejected_file(page: Page, out: Path) -> None:
@@ -818,6 +1000,7 @@ def main() -> int:
                 feeds[label].update(map_editor(page, engine, folder))
                 feeds[label].update(pdf_import(page, engine, folder))
                 feeds[label].update(stop_matching(page, engine, folder))
+                feeds[label].update(feed_update(page, engine, folder))
                 problems[:] = [p for p in problems if "https://example.com/" not in p]  # The blocked test request above.
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)

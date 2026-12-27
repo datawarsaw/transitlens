@@ -11,7 +11,7 @@ It is separate from the local Python app in the parent folder. That app has its 
 3. Fix the cells that the built-in checks list.
 4. Optionally fill in stop IDs and positions from a GTFS feed that you already have. See [Stop matching](#stop-matching).
 5. Optionally open the map editor to move stops, reorder them and add route shapes.
-6. Download the GTFS ZIP or an edited Excel copy.
+6. Download the GTFS ZIP or an edited Excel copy, or [update a GTFS feed](#update-an-existing-feed) that you already have.
 
 The built-in checks cover the Builder format only. Run a full GTFS validator before you publish a feed.
 
@@ -60,6 +60,43 @@ What to know:
 - **Refused:** damaged, password-protected or ZIP64 files, several feeds in one ZIP, and text that is not UTF-8. Rows with a wrong number of columns and repeated stop IDs are ignored and reported.
 - **Limits:** 300 MiB for the ZIP, 300,000 stops, 3 GB for `stop_times.txt`, 120 seconds for each step. Only stops, routes, trips and stop times are read.
 
+## Update an existing feed
+
+Open and check the new timetable from Excel or PDF first. Its stop IDs must be those of the feed; [match the stops](#stop-matching) if they are not. Then select **Update an existing GTFS feed** next to the validation results and choose the GTFS ZIP.
+
+**What is compared.** The page compares departures of the same line with the same stops in the same order, date by date. It uses the weekdays, added dates and removed dates of both sides.
+
+| Result | Meaning |
+|---|---|
+| Changed times | One feed trip clearly corresponds, up to 20 minutes earlier or later |
+| New departures | The timetable has it, the feed does not |
+| Only in the feed | The feed has it, the timetable does not |
+| Unchanged | Same times. A timetable in minutes agrees with any second of that minute |
+| Needs a decision | It is not clear which trip corresponds, or the change is not supported |
+| Not compared | Trips of the line with other stops, for example the other direction. They stay as they are |
+
+**Dates.** By default only the dates on which the timetable itself runs are changed. You can add the dates on which the feed has exactly the same trips of the line. Dates outside the period of the feed cannot be updated.
+
+**Approval.** Nothing is approved in advance. **Approve all** covers changed and new departures, never removals. Removing departures needs an approval for each one and a final confirmation. If the timetable, the dates, the line or a decision changes, approvals of everything that looks different are dropped.
+
+**What is written.** You get a new ZIP; the original is not changed.
+
+- Files without changes are copied byte for byte, including files that are not part of GTFS. In changed files, all other rows keep their exact text.
+- Services are shared between lines, so existing calendar rows never change. If a trip changes on all of its dates, it is edited in place. If it changes on some dates, only this trip gets its own service, such as `ARKI_u1`. New IDs end in `_u1`, `_u2` and so on.
+- A new departure copies an existing trip with the same stops: route shape, headsign and other columns, but not the vehicle block.
+- Stops that the timetable does not list move with their neighbours. If the neighbours move by different amounts, the time in between is estimated, and the page says so.
+- Before saving, the page reads the new ZIP again and checks every service day of the line. If anything differs from the approved changes, nothing is saved.
+
+**Not supported, and never applied:**
+
+- New stops, new stop orders, and lines with other stops than in the feed.
+- Trips that repeat by `frequencies.txt`.
+- Removing a trip that another file refers to, such as `transfers.txt`, or changing it on only some of its dates.
+- A departure after midnight that the feed writes in another way, such as `24:10` in the feed and `00:10` in the timetable. Neither side is changed until the timetable uses the same way.
+- Feeds with repeated IDs, invalid times or rows with a wrong number of columns.
+
+`feed_info.txt` is not changed, so update its version and dates yourself. Run a full GTFS validator before you publish the feed. **Save change report** gives a JSON file with every approved and rejected change.
+
 ## Map editor and route shapes
 
 Select **Open map editor** next to the validation results. To try it without a file, select **Try the map editor**, or open any guided sample on the map.
@@ -91,10 +128,10 @@ It also embeds the XML parser [sax](https://github.com/isaacs/sax-js) 1.6.1, und
 
 ## Checks
 
-The PDF import and the stop matching are built from [pdf/](pdf) and [match/](match): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
+The PDF import, the stop matching and the feed update are built from [pdf/](pdf), [match/](match) and [update/](update): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
 
 ```powershell
 uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offline-qa
 ```
 
-This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
+This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.

@@ -5,6 +5,7 @@
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
   else {
+    root.FeedReader = api; // Also used by ../update, which then answers the messages itself.
     let feed = null;
     root.onmessage = async ({ data }) => {
       const report = (text) => root.postMessage({ progress: text });
@@ -100,24 +101,38 @@
     for (let i = 0; i < count; i++) {
       if (p + 46 > v.byteLength || v.getUint32(p, true) !== 0x02014b50) fail('This ZIP file is damaged.');
       const n = v.getUint16(p + 28, true);
-      list.push({ name: text.decode(bytes.subarray(p + 46, p + 46 + n)), flags: v.getUint16(p + 8, true), method: v.getUint16(p + 10, true), crc: v.getUint32(p + 16, true), packed: v.getUint32(p + 20, true), size: v.getUint32(p + 24, true), at: v.getUint32(p + 42, true) });
+      list.push({ name: text.decode(bytes.subarray(p + 46, p + 46 + n)), raw: bytes.slice(p + 46, p + 46 + n), made: v.getUint16(p + 4, true), time: v.getUint32(p + 12, true), external: v.getUint32(p + 38, true), flags: v.getUint16(p + 8, true), method: v.getUint16(p + 10, true), crc: v.getUint32(p + 16, true), packed: v.getUint32(p + 20, true), size: v.getUint32(p + 24, true), at: v.getUint32(p + 42, true) });
       p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
     }
     return list;
   }
-  async function readEntry(file, entry, name, sink, report) {
+  // The compressed bytes of one entry.
+  async function packed(file, entry, name = entry.name) {
     if (entry.flags & 1) fail('This ZIP is protected with a password.');
     if (entry.method !== 0 && entry.method !== 8) fail(name + ' uses a compression that is not supported.');
-    if (entry.size > LIMIT.size[name] || entry.size === 0xffffffff) fail(name + ' is too large to read here.');
+    if (entry.size > (LIMIT.size[name] || LIMIT.file) || entry.size === 0xffffffff) fail(name + ' is too large to read here.');
     const head = await view(file, entry.at, entry.at + 30);
     if (head.byteLength < 30 || head.getUint32(0, true) !== 0x04034b50) fail('This ZIP file is damaged.');
     const start = entry.at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
     if (start + entry.packed > file.size) fail('This ZIP file is damaged.');
-    const part = file.slice(start, start + entry.packed).stream();
-    return pump(entry.method === 8 ? part.pipeThrough(new DecompressionStream('deflate-raw')) : part, entry.size, entry.crc, name, sink, report);
+    return file.slice(start, start + entry.packed);
   }
-  async function pump(stream, size, crc, name, sink, report) {
-    const reader = stream.getReader(), text = new TextDecoder('utf-8', { fatal: true });
+  const unpack = (part, entry) => (entry.method === 8 ? part.stream().pipeThrough(new DecompressionStream('deflate-raw')) : part.stream());
+  async function readEntry(file, entry, name, sink, report) {
+    return pump(unpack(await packed(file, entry, name), entry), entry.size, entry.crc, name, sink, report);
+  }
+  // The same for rewriting: keeps a byte order mark, and waits after each piece until the text is written.
+  async function readRaw(file, entry, name, sink, ready, report) {
+    const out = await pump(unpack(await packed(file, entry, name), entry), entry.size, entry.crc, name, sink, report, ready);
+    await ready();
+    return out;
+  }
+  function crc(bytes, sum) {
+    for (let i = 0; i < bytes.length; i++) sum = crcTable[(sum ^ bytes[i]) & 255] ^ (sum >>> 8);
+    return sum;
+  }
+  async function pump(stream, size, want, name, sink, report, ready) {
+    const reader = stream.getReader(), text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: Boolean(ready) });
     let sum = 0xffffffff, got = 0, told = 0;
     const decode = (bytes, more) => { try { return text.decode(bytes, { stream: more }); } catch { return fail(name + ' is not UTF-8 text. Export the feed again as UTF-8.'); } };
     for (;;) {
@@ -126,11 +141,12 @@
       if (step.done) break;
       got += step.value.length;
       if (got > size) { await reader.cancel(); fail(name + ' is larger than the ZIP says.'); }
-      if (crc !== null) for (let i = 0; i < step.value.length; i++) sum = crcTable[(sum ^ step.value[i]) & 255] ^ (sum >>> 8);
+      if (want !== null) sum = crc(step.value, sum);
       sink.push(decode(step.value, true));
+      if (ready) await ready();
       if (report && got - told > 8 * MB) { told = got; report('Reading ' + name + ' · ' + Math.round(100 * got / size) + '%'); }
     }
-    if (got !== size || (crc !== null && (~sum >>> 0) !== crc)) fail(name + ' is damaged in this ZIP.');
+    if (got !== size || (want !== null && (~sum >>> 0) !== want)) fail(name + ' is damaged in this ZIP.');
     decode(new Uint8Array(), false);
     return sink.end();
   }
@@ -224,5 +240,5 @@
     return { summary, line };
   }
 
-  return Object.freeze({ open, csv, LIMIT });
+  return Object.freeze({ open, csv, LIMIT, directory, readEntry, readRaw, packed, table, clean, fail, crc });
 }));
