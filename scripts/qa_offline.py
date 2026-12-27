@@ -636,6 +636,9 @@ def stop_matching(page: Page, engine, out: Path) -> dict[str, bytes]:
     expect(card("Äijälä")).to_contain_text("another ID, 900")
     expect(card("Äijälä").locator(".match-tag")).to_have_text("Not matched")
     step_layout(page, "match", "#match-review")
+    small = page.evaluate("""() => [...document.querySelectorAll('#match-review :is(button, select, summary, label)')]
+      .filter(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.height < 24; }).map(e => e.textContent)""")
+    check(not small, f"Controls are too small to touch: {small}")
     review.screenshot(path=out / "match.png")
     page.locator('[data-key="apply"]').click()
     after = current()
