@@ -1,0 +1,47 @@
+"""Static checks for the published single-file page. scripts/qa_offline.py tests it in a browser."""
+
+import base64
+import hashlib
+import json
+import re
+import unittest
+from pathlib import Path
+
+OFFLINE = Path(__file__).resolve().parent / "offline"
+SHA256 = "674554816ef793bad6cb3351071fbf7dcb76b006927aae307b3f148edf627728"
+
+
+class OfflinePageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.raw = (OFFLINE / "index.html").read_bytes()
+        cls.page = cls.raw.decode("utf-8")
+
+    def test_is_the_reviewed_build(self):
+        self.assertEqual(hashlib.sha256(self.raw).hexdigest(), SHA256)
+
+    def test_has_no_network_or_storage_code(self):
+        for name in ("fetch", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "RTCPeerConnection",
+                     "importScripts", "serviceWorker", "localStorage", "sessionStorage", "indexedDB"):
+            self.assertEqual(re.findall(rf"\b{name}\b", self.page), [])
+        self.assertEqual(re.findall(r"document\.cookie|\beval\s*\(|new Function|\bimport\s*\(", self.page), [])
+
+    def test_loads_no_other_files(self):
+        self.assertEqual(re.findall(r"<(?:link|img|iframe|object|embed|base)\b|<script[^>]*\ssrc|@import|\burl\(", self.page), [])
+
+    def test_includes_the_sax_license(self):
+        text = (OFFLINE / "LICENSE-sax.md").read_text(encoding="utf-8").strip()
+        self.assertIn("Blue Oak Model License", text)
+        self.assertIn(text, self.page)
+
+    def test_embedded_downloads_match_their_hashes(self):
+        samples = json.loads(re.search(r"^const data=(\{.*\});?$", self.page, re.MULTILINE).group(1))
+        self.assertEqual(sorted(samples), ["Demo", "Example", "Network"])
+        archives = [state for states in samples.values() for state in states if state.get("z")]
+        self.assertEqual(len(archives), 6)
+        for state in archives:
+            self.assertEqual(hashlib.sha256(base64.b64decode(state["z"])).hexdigest(), state["hash"])
+
+
+if __name__ == "__main__":
+    unittest.main()
