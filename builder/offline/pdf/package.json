@@ -1,0 +1,7 @@
+{
+  "name": "transitlens-pdf-import",
+  "private": true,
+  "description": "Builds the PDF import part of builder/offline/index.html",
+  "scripts": { "build": "node build.mjs", "check": "node build.mjs --check", "test": "node --test" },
+  "devDependencies": { "esbuild": "0.28.2", "pdfjs-dist": "6.5.438" }
+}

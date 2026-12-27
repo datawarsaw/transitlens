@@ -9,6 +9,9 @@ match the Python engine. Writes the downloads, screenshots and ``manifest.json``
     uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offline-qa
     uv run --with playwright==1.64.0 python scripts/qa_offline.py --url https://host/builder/
 
+It also imports a synthetic Finnish PDF timetable, resolves every open question, adds details
+and exports it, and checks that scans and other unsupported PDFs are refused.
+
 Uses synthetic files only. Any failed check exits non-zero.
 """
 
@@ -27,6 +30,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from openpyxl import load_workbook
 from playwright.sync_api import Page, expect, sync_playwright
 from qa_builder import BUILDER, ROOT, VALIDATOR_SHA256, QAError, check, sha256, validate
 
@@ -37,6 +41,19 @@ CARRIER_TIMES = {
     ("R07", "ROB"): [[("001", "08:00:00"), ("002", "08:10:00"), ("003", "08:20:00")],
                      [("001", "09:00:00"), ("003", "09:20:00")]],
     ("R22", "SOB"): [[("001", "23:50:00"), ("002", "24:10:00"), ("003", "24:20:00")]],
+}
+# Worked out by hand from builder/offline/make_pdf_samples.py. "M-P" runs twice, "M-P+" and "L" once.
+PDF_TRIPS = {
+    "S1": ("1111100", "20260810", "20270606", [["06:05:00", "06:20:00", "06:45:00"], ["23:40:00", "23:55:00", "24:20:00"]]),
+    "S2": ("1111100", "20260812", "20260930", [["07:40:00", "08:05:00"]]),
+    "S3": ("0000010", "20260810", "20270606", [["09:30:00", "09:45:00", "10:10:00"]]),
+}
+PDF_REFUSALS = {
+    "scan": "This page has no text, only pictures or drawings",
+    "minutes": "This page lists minutes under each hour",
+    "too-much-text": "too much text to read safely",
+    "password": "protected with a password",
+    "damaged": "not a readable PDF",
 }
 # Stops 001, 002, 003, 002, 001 along the synthetic corridor road in the page's sample data.
 _TO_BETA = [(52.1, 21.1), (52.102, 21.105), (52.106, 21.108), (52.11, 21.11)]
@@ -376,6 +393,178 @@ def map_editor(page: Page, engine, out: Path) -> dict[str, bytes]:
     return {"network-roads": roads, "network-edited": edited}
 
 
+def load_module(path: Path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def step_layout(page: Page, step: str) -> None:
+    size = page.viewport_size
+    wide_font = page.add_style_tag(content="* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }")
+    for width in (1280, 820, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        no_overflow(page)
+        cut = page.evaluate("""() => { const box = document.querySelector('#pdf-review').getBoundingClientRect();
+          return [...document.querySelectorAll('#pdf-review :is(button, input, select, label)')].filter(e => !e.closest('.pdf-scroll'))
+            .filter(e => { const r = e.getBoundingClientRect(); return r.width > 1 && (r.right > box.right + 1 || r.left < box.left - 1); })
+            .map(e => e.textContent || e.dataset.key); }""")
+        check(not cut, f"PDF import, {step}, {width}px: controls are cut off: {cut}")
+    wide_font.evaluate("style => style.remove()")
+    page.set_viewport_size(size)
+
+
+def pdf_import(page: Page, engine, out: Path) -> dict[str, bytes]:
+    folder = out / "pdf"
+    folder.mkdir()
+    files = {}
+    for name, data in load_module(OFFLINE / "make_pdf_samples.py").samples().items():
+        files[name] = folder / f"{name}.pdf"
+        files[name].write_bytes(data)
+    title, notice, review = page.locator("#pdf-title"), page.locator("#notice"), page.locator("#pdf-review")
+
+    def press(name: str) -> None:
+        review.get_by_role("button", name=name, exact=True).first.click()
+
+    def cells() -> list[list[str]]:
+        rows = page.locator(".pdf-grid tbody tr")
+        return [[box.input_value() for box in rows.nth(i).locator("input").all()] for i in range(rows.count())]
+
+    for name, reason in PDF_REFUSALS.items():
+        page.locator("#pdf-picker").set_input_files(files[name])
+        expect(notice).to_contain_text(f"No usable timetable in {name}.pdf" if name in ("scan", "minutes", "too-much-text") else "PDF import failed")
+        expect(page.locator("body")).to_contain_text(reason)
+        expect(page.get_by_role("button", name="Check times")).to_have_count(0)
+    print("PASS refused PDFs: scan, minutes only, too much text, password and damaged file, each with its reason")
+
+    page.locator("#pdf-picker").set_input_files(files["timetable"])
+    expect(title).to_contain_text("Choose timetables")
+    expect(title).to_be_focused()
+    expect(page.locator(".pdf-tables li")).to_have_count(2)
+    step_layout(page, "choose")
+    # The whole choice works from the keyboard.
+    for _ in range(3):
+        page.keyboard.press("Tab")
+        if page.evaluate("document.activeElement.type") == "checkbox":
+            break
+    page.keyboard.press("Space")
+    expect(page.locator('[data-key="table 1.0"]')).to_be_focused()
+    press("Check times")
+    expect(title).to_be_focused()
+    check(cells() == [
+        ["Testilä matkakeskus", "06:05", "", "09:30", "23:40"], ["Järvelä", "I", "I", "I", "I"],
+        ["Äänekylä", "06:20", "07:40", "09:45", "23:55"], ["Yötie th", "06:45", "08:05", "10:10", "00:20"],
+    ], f"The PDF was read wrongly: {cells()}")
+    go_on = review.get_by_role("button", name="Add details")
+    issues = page.locator("#pdf-issues")
+    expect(issues).to_contain_text("To check: 4")
+    expect(issues).to_contain_text("I = ohittaa pysähtymättä")
+    expect(issues).to_contain_text("T = ajetaan tarvittaessa")
+    expect(issues).to_contain_text("“1)” at Trip 03. The PDF says: “1) = ei ajeta juhlapyhinä”")
+    expect(issues).to_contain_text("Trip 04, 23:55 then 00:20")
+    step_layout(page, "check")
+    page.locator("#pdf-review").screenshot(path=out / "pdf-check.png")
+
+    # Every open question blocks the next step. A wrong value and a backwards time are reported, not repaired.
+    for button in ("skip mark I", "skip blank", "night"):
+        expect(go_on).to_be_disabled()
+        page.locator(f'[data-key="{button}"]').click()
+    expect(page.locator('[data-key="cell 3.3"]')).to_have_value("24:20")
+    first = page.locator('[data-key="cell 2.0"]')
+    first.fill("6.2")
+    first.press("Tab")
+    expect(issues).to_contain_text("a value that is not a time")
+    first.fill("5.20")
+    first.press("Tab")
+    expect(issues).to_contain_text("Time goes backwards in 1 place")
+    expect(issues).to_contain_text("05:20 comes after 06:05")
+    press("Undo")
+    press("Undo")
+    expect(first).to_have_value("06:20")
+    expect(go_on).to_be_disabled()
+    page.locator('[data-key="notes"]').click()
+    expect(issues).to_contain_text("Nothing left to confirm")
+    go_on.click()
+
+    # Days and dates come from the PDF but need confirmation. Nothing else is filled in.
+    for label in ("Agency ID", "Agency name", "Website", "Time zone", "Line ID"):
+        expect(review.get_by_label(label, exact=True)).to_have_value("")
+    opened = review.get_by_role("button", name="Open in the editor")
+    expect(opened).to_be_disabled()
+    expect(review).to_contain_text("Trips marked “M-P+”")
+    expect(review).to_contain_text("+ = ajetaan 12.8. - 30.9.2026")
+    step_layout(page, "details")
+    details = folder / "details.xlsx"
+    download(page, "Download details file", details)
+    book = load_workbook(details)
+    check(book.sheetnames == ["Agency", "Stops", "Routes", "Services", "Trips"], f"Details file: {book.sheetnames}")
+    for column, value in enumerate(("TESTI", "Testiliikenne Oy", "https://example.com", "Europe/Helsinki"), 1):
+        book["Agency"].cell(2, column, value)
+    for row, place in enumerate((("0008", 61.5, 23.75), ("0029", 61.55, 23.8), ("0030", 61.6, 23.9), ("0031", 61.65, 24)), 2):
+        for column, value in zip((2, 4, 5), place):
+            book["Stops"].cell(row, column, value)
+    book["Routes"]["A2"], book["Routes"]["B2"] = "R7", "07"
+    for row in range(2, 6):
+        book["Trips"].cell(row, 3, "R7")
+    book.save(details)
+    page.locator("#pdf-details-file").set_input_files(details)
+    expect(notice).to_contain_text("4 stops matched")
+    expect(review.get_by_label("Time zone", exact=True)).to_have_value("Europe/Helsinki")
+    expect(opened).to_be_disabled()
+    review.get_by_label("I compared the lines, days and dates").check()
+    page.locator("#pdf-review").screenshot(path=out / "pdf-details.png")
+    opened.click()
+    expect(notice).to_contain_text("Opened the timetable from timetable.pdf")
+    feed = export(page, engine, "pdf-feed", out)
+    data = tables(feed)
+    check(data["agency.txt"][1] == ["TESTI", "Testiliikenne Oy", "https://example.com", "Europe/Helsinki"], str(data["agency.txt"]))
+    check([row[:2] for row in data["stops.txt"][1:]] == [["0008", "Testilä matkakeskus"], ["0029", "Järvelä"],
+                                                         ["0030", "Äänekylä"], ["0031", "Yötie th"]], str(data["stops.txt"]))
+    calendar = {row[0]: ("".join(row[1:8]), row[8], row[9]) for row in data["calendar.txt"][1:]}
+    trips: dict[str, list] = {}
+    for route, service, trip in data["trips.txt"][1:]:
+        check(route == "R7", f"Wrong line {route}")
+        trips.setdefault(service, []).append([row[1] for row in data["stop_times.txt"][1:] if row[0] == trip])
+    check({k: (*calendar[k], trips[k]) for k in calendar} == PDF_TRIPS, f"PDF trips are wrong: {calendar} {trips}")
+    print("PASS PDF timetable: every question resolved, details added in Excel, and the feed has the expected trips")
+
+    # Both directions together, then placed on the map, with temporary IDs instead of a stop list.
+    page.locator("#pdf-picker").set_input_files(files["timetable"])
+    page.locator('[data-key="table 1.0"]').check()
+    page.locator('[data-key="table 2.0"]').check()
+    press("Check times")
+    expect(page.locator(".pdf-grid tbody tr")).to_have_count(7)
+    for button in ("skip mark I", "skip blank", "night", "notes"):
+        page.locator(f'[data-key="{button}"]').click()
+    go_on.click()
+    review.get_by_label("Line ID", exact=True).fill("7")
+    press("Create temporary IDs where empty")
+    review.get_by_label("I compared the lines, days and dates").check()
+    opened.click()
+    expect(page.locator("#app")).to_contain_text("blocking errors")
+    expect(page.get_by_role("button", name="Download GTFS ZIP")).to_be_disabled()
+    if page.locator("#p6-dock-host").is_hidden():
+        page.locator("#p6-aside-open").click()
+    page.locator("#p6-tab-stops").click()
+    expect(page.locator("#p6-tab-stops")).to_contain_text("(4)")
+    expect(page.locator('[data-stop-card="TMP01"]')).to_contain_text("Testilä matkakeskus")
+    print("PASS PDF without a stop list: export stays blocked, and the map lists the stops to place")
+
+    # Leaving keeps nothing behind, and Excel import still works.
+    page.locator("#pdf-picker").set_input_files(files["timetable"])
+    expect(title).to_contain_text("Choose timetables")
+    press("Cancel")
+    expect(review).to_have_count(0)
+    expect(page.locator("#p6-dock")).to_be_visible()
+    import_workbook(page, BUILDER / "Example.xlsx")
+    blocked = page.evaluate("""() => new Promise(done => {
+      const url = URL.createObjectURL(new Blob(["fetch('https://example.com/').then(() => postMessage('sent'), () => postMessage('blocked'))"]));
+      new Worker(url).onmessage = e => done(e.data); })""")
+    check(blocked == "blocked", "A worker could reach the network")
+    return {"pdf-feed": feed}
+
+
 def rejected_file(page: Page, out: Path) -> None:
     bad = out / "not-a-workbook.xlsx"
     bad.write_bytes(b"This is not an Excel workbook.")
@@ -436,6 +625,8 @@ def main() -> int:
                 keyboard(page, workbook)
                 feeds[label]["carrier-feed"] = carrier(page, engine, workbook, folder)
                 feeds[label].update(map_editor(page, engine, folder))
+                feeds[label].update(pdf_import(page, engine, folder))
+                problems[:] = [p for p in problems if "https://example.com/" not in p]  # The blocked test request above.
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)
                 rejected_file(page, folder)
