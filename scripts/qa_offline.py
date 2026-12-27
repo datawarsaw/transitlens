@@ -62,9 +62,13 @@ FOCUS_VISIBLE = """() => {
 
 def serve(page_bytes: bytes) -> tuple[ThreadingHTTPServer, str]:
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def do_GET(self):
             found = self.path == "/builder/"
             self.send_response(200 if found else 404)
+            # Without a length, Chrome accepts a page that was cut short.
+            self.send_header("Content-Length", str(len(page_bytes) if found else 0))
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Security-Policy", CSP)
             self.end_headers()
