@@ -1,4 +1,4 @@
-// Puts the PDF import into ../index.html: node build.mjs, or node build.mjs --check to compare only.
+// Puts the PDF import and the stop matching (../match) into ../index.html: node build.mjs, or node build.mjs --check to compare only.
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -27,9 +27,24 @@ const block = [
 ].join('\n');
 
 const page = readFileSync(here('../index.html'), 'utf8');
-const at = page.indexOf(START), to = page.indexOf(END);
-const next = at < 0 ? page.replace(/\n<\/html>\n$/, () => `\n${block}\n</html>\n`) : page.slice(0, at) + block + page.slice(to + END.length);
-if (!next.includes(block)) throw Error('Could not place the PDF import in index.html.');
+const MATCH_START = '<!-- stop-match:start (built by builder/offline/pdf/build.mjs) -->', MATCH_END = '<!-- stop-match:end -->';
+const parts = ['feed-reader.js', 'stop-match.js', 'match-ui.js'].map((name) => read(`../match/${name}`).trim());
+for (const code of parts) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
+const match = [
+  MATCH_START,
+  `<style>\n${read('../match/match-ui.css').trim()}\n</style>`,
+  `<script type="text/plain" id="feed-worker">\n${parts[0]}\n</script>`,
+  `<script>\n${parts[1]}\n</script>`,
+  `<script>\n${parts[2]}\n</script>`,
+  MATCH_END,
+].join('\n');
+function place(text, start, end, content) {
+  const at = text.indexOf(start), to = text.indexOf(end);
+  const out = at < 0 ? text.replace(/\n<\/html>\n$/, () => `\n${content}\n</html>\n`) : text.slice(0, at) + content + text.slice(to + end.length);
+  if (!out.includes(content)) throw Error('Could not place a part in index.html.');
+  return out;
+}
+const next = place(place(page, START, END, block), MATCH_START, MATCH_END, match);
 if (process.argv.includes('--check')) {
   if (next !== page) { console.error('index.html does not match its sources. Run: node build.mjs'); process.exit(1); }
   console.log('index.html matches its sources.');

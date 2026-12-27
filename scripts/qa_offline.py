@@ -10,7 +10,8 @@ match the Python engine. Writes the downloads, screenshots and ``manifest.json``
     uv run --with playwright==1.64.0 python scripts/qa_offline.py --url https://host/builder/
 
 It also imports a synthetic Finnish PDF timetable, resolves every open question, adds details
-and exports it, and checks that scans and other unsupported PDFs are refused.
+and exports it, and checks that scans and other unsupported PDFs are refused. Stops of a PDF and of
+a workbook are matched to a synthetic GTFS feed.
 
 Uses synthetic files only. Any failed check exits non-zero.
 """
@@ -30,7 +31,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from playwright.sync_api import Page, expect, sync_playwright
 from qa_builder import BUILDER, ROOT, VALIDATOR_SHA256, QAError, check, sha256, validate
 
@@ -47,6 +48,20 @@ PDF_TRIPS = {
     "S1": ("1111100", "20260810", "20270606", [["06:05:00", "06:20:00", "06:45:00"], ["23:40:00", "23:55:00", "24:20:00"]]),
     "S2": ("1111100", "20260812", "20260930", [["07:40:00", "08:05:00"]]),
     "S3": ("0000010", "20260810", "20270606", [["09:30:00", "09:45:00", "10:10:00"]]),
+}
+# Both directions of the PDF. Each printed name stands for two stops, one on each side of the road.
+MATCHED_PDF_TRIPS = [["0008", "0029", "0031"]] * 4 + [["0032", "0030", "0009"]] * 2
+# An invented Finnish workbook. TMP IDs count as empty; 900 is the user's own ID and must survive.
+MATCH_BOOK = {
+    "Agency": [["agency_id", "agency_name", "agency_url", "agency_timezone"],
+               ["T", "Testiliikenne Oy", "https://example.com", "Europe/Helsinki"]],
+    "Stops": [["stop_id", "stop_name", "stop_lat", "stop_lon"], ["TMP01", "Linja-autoasema B", "", ""],
+              ["TMP02", "Tori C", "", ""], ["0300", "Satama", "", ""], ["900", "Äijälä", "61.7000", "23.2000"]],
+    "Routes": [["route_id", "route_short_name", "route_type"], ["R8", "8", "3"]],
+    "Service dates": [["service_id", "date"], ["S", "20270108"]],
+    "Times": [["Stop ID", "Stop", "Trip 01", "Trip 02"], ["TMP01", "Linja-autoasema B", "08:00", "09:00"],
+              ["TMP02", "Tori C", "08:05", "09:05"], ["0300", "Satama", "08:10", "09:10"],
+              ["900", "Äijälä", "08:15", "09:15"]],
 }
 PDF_REFUSALS = {
     "scan": "This page has no text, only pictures or drawings",
@@ -400,17 +415,17 @@ def load_module(path: Path):
     return module
 
 
-def step_layout(page: Page, step: str) -> None:
+def step_layout(page: Page, step: str, panel: str = "#pdf-review") -> None:
     size = page.viewport_size
     wide_font = page.add_style_tag(content="* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }")
     for width in (1280, 820, 390, 320):
         page.set_viewport_size({"width": width, "height": 900})
         no_overflow(page)
-        cut = page.evaluate("""() => { const box = document.querySelector('#pdf-review').getBoundingClientRect();
-          return [...document.querySelectorAll('#pdf-review :is(button, input, select, label)')].filter(e => !e.closest('.pdf-scroll'))
+        cut = page.evaluate("""panel => { const root = document.querySelector(panel), box = root.getBoundingClientRect();
+          return [...root.querySelectorAll('button, input, select, label')].filter(e => !e.closest('.pdf-scroll'))
             .filter(e => { const r = e.getBoundingClientRect(); return r.width > 1 && (r.right > box.right + 1 || r.left < box.left - 1); })
-            .map(e => e.textContent || e.dataset.key); }""")
-        check(not cut, f"PDF import, {step}, {width}px: controls are cut off: {cut}")
+            .map(e => e.textContent || e.dataset.key); }""", panel)
+        check(not cut, f"{panel}, {step}, {width}px: controls are cut off: {cut}")
     wide_font.evaluate("style => style.remove()")
     page.set_viewport_size(size)
 
@@ -565,6 +580,179 @@ def pdf_import(page: Page, engine, out: Path) -> dict[str, bytes]:
     return {"pdf-feed": feed}
 
 
+def stop_matching(page: Page, engine, out: Path) -> dict[str, bytes]:
+    folder = out / "match"
+    folder.mkdir()
+    sample = load_module(OFFLINE / "make_gtfs_sample.py")
+    feed = folder / "feed.zip"
+    feed.write_bytes(sample.feed())
+    review, notice, pdf = page.locator("#match-review"), page.locator("#notice"), page.locator("#pdf-review")
+
+    def card(name: str):
+        return page.locator(f'.match-card[data-stop="{name}"]')
+
+    def option(name: str, stop: str):
+        return card(name).locator(".match-option", has_text=f"{stop} ·").locator("input")
+
+    def current() -> dict:
+        return json.loads(page.evaluate("() => JSON.stringify(current)"))
+
+    # Excel: conflicts, protected values, undo and a second import.
+    book = Workbook()
+    book.remove(book.active)
+    for name, rows in MATCH_BOOK.items():
+        sheet = book.create_sheet(name)
+        for row in rows:
+            sheet.append(row)
+    source = folder / "matkat.xlsx"
+    book.save(source)
+    import_workbook(page, source)
+    before = current()
+    page.locator("#match-open").click()
+    expect(page.locator("#match-title")).to_be_focused()
+
+    stops = sample.files()["stops.txt"]
+    for name, data, reason in (("empty.zip", b"PK\x05\x06" + bytes(18), "no stops.txt"), ("cut.zip", feed.read_bytes()[:900], "not a complete ZIP"),
+                               ("latin.txt", stops.replace("\ufeff", "").encode("latin-1", "replace"), "not UTF-8"), ("photo.zip", b"GIF89a", "Choose a GTFS .zip")):
+        page.locator("#match-file").set_input_files({"name": name, "mimeType": "application/octet-stream", "buffer": data})
+        expect(review.get_by_role("alert")).to_contain_text(reason)
+        expect(page.locator(".match-card")).to_have_count(0)
+
+    # Names alone: nothing is chosen, and platforms cannot be chosen together.
+    page.locator("#match-file").set_input_files({"name": "stops.txt", "mimeType": "text/plain", "buffer": stops.encode()})
+    expect(card("Tori C")).to_be_visible()
+    expect(card("Linja-autoasema B").locator(".match-tag")).to_have_text("Not matched")
+    expect(page.locator('[data-key="unique"]')).to_have_count(0)
+
+    page.locator("#match-file").set_input_files(feed)
+    expect(notice).to_contain_text("2 matched, 2 for you to decide")
+    page.locator('details[data-group="sure"] > summary').click()
+    expect(option("Linja-autoasema B", "0101")).to_be_checked()
+    expect(option("Satama", "0300")).to_be_checked()
+    expect(card("Tori C")).to_contain_text("A stop with this name exists, but the line does not use it")
+    expect(card("Tori C").locator(".match-option").first).to_contain_text("0202 · Tori E")
+    expect(card("Tori C").locator(".match-option").first).to_contain_text("2 of 2 times agree")
+    expect(option("Tori C", "0201")).not_to_be_checked()
+    expect(card("Äijälä")).to_contain_text("another ID, 900")
+    expect(card("Äijälä").locator(".match-tag")).to_have_text("Not matched")
+    step_layout(page, "match", "#match-review")
+    review.screenshot(path=out / "match.png")
+    page.locator('[data-key="apply"]').click()
+    after = current()
+    check(after["Stops"][1:] == [["0101", "Linja-autoasema B", "61.7000", "23.1000"], ["TMP02", "Tori C", "", ""],
+                                 ["0300", "Satama", "61.7200", "23.1200"], ["900", "Äijälä", "61.7000", "23.2000"]], f"Stops: {after['Stops']}")
+    check([row[0] for row in after["Times"][1:]] == ["0101", "TMP02", "0300", "900"], "Times lost a stop reference")
+    check([row[1:] for row in after["Times"]] == [row[1:] for row in before["Times"]], "Matching changed names or times")
+    check({k: v for k, v in after.items() if k not in ("Stops", "Times")} == {k: v for k, v in before.items() if k not in ("Stops", "Times")}, "Matching changed another sheet")
+    expect(page.get_by_role("button", name="Download GTFS ZIP")).to_be_disabled()
+    page.get_by_role("button", name="Undo", exact=True).first.click()
+    check(current() == before, "Undo did not restore the workbook")
+
+    # The same feed is still loaded. Choose by keyboard, by search, and see a double choice refused.
+    page.locator("#match-open").click()
+    option("Tori C", "0202").focus()
+    page.keyboard.press("Space")
+    expect(option("Tori C", "0202")).to_be_focused()
+    card("Äijälä").locator("summary").click()
+    card("Äijälä").get_by_role("searchbox").fill("tori e")
+    card("Äijälä").get_by_role("button", name="0202 · Tori E").click()
+    expect(review.get_by_role("alert")).to_contain_text("Stop 0202 is chosen for “Tori C” and “Äijälä”")
+    expect(page.locator('[data-key="apply"]')).to_be_disabled()
+    card("Äijälä").get_by_text("Keep the current values").click()
+    page.locator('[data-key="names"]').check()
+    page.locator('[data-key="apply"]').click()
+    result = export(page, engine, "matched-excel", out)
+    data = tables(result)
+    check([row[:2] for row in data["stops.txt"][1:]] == [["0101", "Linja-autoasema B"], ["0202", "Tori E"], ["0300", "Satama"], ["900", "Äijälä"]], str(data["stops.txt"]))
+    import_workbook(page, out / "matched-excel-edited.xlsx")
+    page.locator("#match-open").click()
+    expect(notice).to_contain_text("3 already correct")
+    expect(page.locator('[data-key="apply"]')).to_be_disabled()
+    page.get_by_role("button", name="Back without changes").click()
+    expect(page.locator("#match-review")).to_have_count(0)
+    print("PASS stop matching for Excel: a stale platform is a conflict, own IDs survive, undo and second import work")
+
+    # PDF with both directions: one printed name becomes two stops, with the right one in each direction.
+    page.locator("#pdf-picker").set_input_files(out / "pdf" / "timetable.pdf")
+    page.locator('[data-key="table 1.0"]').check()
+    page.locator('[data-key="table 2.0"]').check()
+    pdf.get_by_role("button", name="Check times").click()
+    page.locator('[data-key="droprow 1"]').click()  # Järvelä, where no trip stops.
+    for button in ("skip blank", "night", "notes"):
+        page.locator(f'[data-key="{button}"]').click()
+    pdf.get_by_role("button", name="Add details").click()
+    for label, value in (("Agency ID", "T"), ("Agency name", "Testiliikenne Oy"), ("Website", "https://example.com"), ("Time zone", "Europe/Helsinki")):
+        pdf.get_by_label(label, exact=True).fill(value)
+    pdf.get_by_role("button", name="Match stops to a GTFS feed").click()
+    expect(review).to_contain_text("Choose the line to check stop order and times")
+    expect(page.locator(".match-tag.yes")).to_have_count(0)
+    review.get_by_label("Line in the feed for this timetable").select_option(label="7 · Testilä - Yötie [L7]")
+    expect(notice).to_contain_text("3 matched, 0 for you to decide")
+    page.locator('[data-key="apply"]').click()
+    expect(pdf.get_by_label("Stop ID for Äänekylä (2)", exact=True)).to_have_value("0030")
+    pdf.get_by_role("button", name="Undo matching").click()
+
+    # The same by hand: separate the rows, leave one open, and keep it empty.
+    pdf.get_by_role("button", name="Match stops to a GTFS feed").click()
+    review.get_by_label("Line in the feed for this timetable").select_option(label="7 · Testilä - Yötie [L7]")
+    expect(notice).to_contain_text("3 matched")
+    if not card("Äänekylä").is_visible():
+        page.locator('details[data-group="sure"] > summary').click()
+    card("Äänekylä").get_by_role("button", name="Choose for each of the 2 rows").click()
+    row = lambda n: page.locator(f'.match-card[data-stop="Äänekylä"][data-row="{n}"]')  # noqa: E731
+    expect(row(1).locator(".match-option", has_text="0029 ·").locator("input")).to_be_checked()
+    expect(row(4).locator(".match-option", has_text="0030 ·").locator("input")).to_be_checked()
+    expect(row(4)).to_contain_text("Times: 07:35, 15:35")
+    row(1).get_by_text("Leave empty for now").click()
+    page.locator('[data-key="apply"]').click()
+    expect(pdf.get_by_label("Stop ID for Äänekylä", exact=True)).to_have_value("")
+    expect(pdf.get_by_label("Stop ID for Äänekylä (2)", exact=True)).to_have_value("0030")
+    pdf.get_by_role("button", name="Undo matching").click()
+    expect(pdf.get_by_label("Stop ID for Äänekylä", exact=True)).to_have_value("")
+    expect(pdf.get_by_label("Stop ID for Äänekylä (2)", exact=True)).to_have_count(0)
+    pdf.get_by_role("button", name="Match stops to a GTFS feed").click()
+    review.get_by_label("Line in the feed for this timetable").select_option(label="7 · Testilä - Yötie [L7]")
+    page.locator('[data-key="apply"]').click()
+    pdf.get_by_label("Line ID", exact=True).fill("7")
+    pdf.get_by_label("Line number for passengers", exact=True).fill("7")
+    pdf.get_by_label("I compared the lines, days and dates").check()
+    pdf.get_by_role("button", name="Open in the editor").click()
+    both = export(page, engine, "matched-pdf", out)
+    data = tables(both)
+    served: dict[str, list] = {}
+    for trip, _, _, stop, _ in data["stop_times.txt"][1:]:
+        served.setdefault(trip, []).append(stop)
+    check([served[t] for t in sorted(served)] == [[s for s in want if (s, t) != ("0008", "trip_02")] for t, want in zip(sorted(served), MATCHED_PDF_TRIPS)],
+          f"Wrong stops: {served}")
+    if page.locator("#p6-dock-host").is_hidden():
+        page.locator("#p6-aside-open").click()
+    expect(page.locator(".p6-stop-marker")).to_have_count(6)
+    # The same split in an open workbook adds one Stops row for each second stop, and Undo removes them.
+    joined = load_workbook(out / "matched-pdf-edited.xlsx")
+    for i in range(joined["Stops"].max_row, 1, -1):
+        if joined["Stops"].cell(i, 1).value in ("0009", "0030", "0032"):
+            joined["Stops"].delete_rows(i)
+        else:
+            joined["Stops"].cell(i, 1).value, joined["Stops"].cell(i, 3).value, joined["Stops"].cell(i, 4).value = f"TMP{i:02d}", None, None
+    ids = {joined["Stops"].cell(i, 2).value: joined["Stops"].cell(i, 1).value for i in range(2, joined["Stops"].max_row + 1)}
+    for i in range(2, joined["Times"].max_row + 1):
+        joined["Times"].cell(i, 1).value = ids[joined["Times"].cell(i, 2).value]
+    joined.save(folder / "joined.xlsx")
+    import_workbook(page, folder / "joined.xlsx")
+    before = current()
+    page.locator("#match-open").click()
+    expect(notice).to_contain_text("3 matched, 0 for you to decide")
+    page.locator('[data-key="apply"]').click()
+    after = current()
+    check(sorted(row[0] for row in after["Stops"][1:]) == ["0008", "0009", "0029", "0030", "0031", "0032"], f"Split stops: {after['Stops']}")
+    check([row[0] for row in after["Times"][1:]] == ["0008", "0029", "0031", "0032", "0030", "0009"], f"Split rows: {after['Times']}")
+    check(tables(export(page, engine, "matched-split", out))["stop_times.txt"] == data["stop_times.txt"], "The split workbook exports other trips")
+    page.get_by_role("button", name="Undo", exact=True).first.click()
+    check(current() == before, "Undo did not remove the split stops")
+    print("PASS stop matching for PDF: the line must be chosen, and each direction gets its own stop")
+    return {"matched-excel": result, "matched-pdf": both}
+
+
 def rejected_file(page: Page, out: Path) -> None:
     bad = out / "not-a-workbook.xlsx"
     bad.write_bytes(b"This is not an Excel workbook.")
@@ -626,6 +814,7 @@ def main() -> int:
                 feeds[label]["carrier-feed"] = carrier(page, engine, workbook, folder)
                 feeds[label].update(map_editor(page, engine, folder))
                 feeds[label].update(pdf_import(page, engine, folder))
+                feeds[label].update(stop_matching(page, engine, folder))
                 problems[:] = [p for p in problems if "https://example.com/" not in p]  # The blocked test request above.
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)
