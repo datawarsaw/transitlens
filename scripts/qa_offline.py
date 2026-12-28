@@ -120,7 +120,7 @@ LAYOUT_PROBLEMS = """() => {
 CONNECTOR = """() => {
   const map = document.querySelector('.update-mapbox svg.update-map'), at = e => e.getBoundingClientRect(), frame = at(map);
   const hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5;
-  const markers = [...map.querySelectorAll('.stop')], texts = [...map.querySelectorAll('text:not(.scale)')], scale = map.viewBox.baseVal.width / frame.width;
+  const markers = [...map.querySelectorAll('.stop')], texts = [...map.querySelectorAll('text')], scale = map.viewBox.baseVal.width / frame.width;
   let dots = 0;
   for (const line of map.querySelectorAll('.straight')) for (let d = 0; d <= line.getTotalLength(); d += 8.1) {
     const p = line.getPointAtLength(d), x = frame.left + p.x / scale, y = frame.top + p.y / scale;
@@ -129,7 +129,7 @@ CONNECTOR = """() => {
   const rings = [...map.querySelectorAll('.ring:not(.under)')], stop = at(map.querySelector('.stop.new')), notes = texts.filter(t => t.textContent.includes('straight line, not a road'));
   return { dots, rings: rings.length, ring: rings.length ? at(rings[0]).width - stop.width : 0, notes: notes.length,
     bad: texts.filter((a, i) => at(a).left < frame.left || at(a).right > frame.right || at(a).top < frame.top || at(a).bottom > frame.bottom
-      || texts.slice(i + 1).some(b => hit(at(a), at(b))) || markers.some(m => hit(at(a), at(m)))).map(t => t.textContent) };
+      || texts.slice(i + 1).some(b => hit(at(a), at(b))) || [...markers, ...rings].some(m => hit(at(a), at(m)))).map(t => t.textContent) };
 }"""
 FOCUS_NAME = "() => { const e = document.activeElement; return (e.id + ' ' + e.textContent).trim(); }"
 FOCUS_VISIBLE = """() => {
@@ -1062,10 +1062,10 @@ def new_stops(page: Page, out: Path) -> dict[str, bytes]:
         page.set_viewport_size({"width": width, "height": 844})
         for zoom, dots in (("whole", 0), ("near", 0), ("stop 0310", 5)):
             page.locator(f'[data-key="map {zoom}"]').click()
+            page.locator(".update-mapbox").screenshot(path=out / f"one-detour-{width}-{zoom.replace(' ', '-')}.png")
             seen = page.evaluate(CONNECTOR)
             check(seen["rings"] == 1 and seen["ring"] >= 8 and seen["notes"] == 1 and not seen["bad"], f"{width}px, {zoom}: {seen}")
             check(seen["dots"] >= dots, f"{width}px, {zoom}: only {seen['dots']} dots of the straight line are visible")
-        page.locator(".update-mapbox").screenshot(path=out / f"short-detour-{width}.png")
     page.set_viewport_size(size)
 
     # Two detours far apart: both are marked on the whole route, and each has its own zoom, also by keyboard.
@@ -1076,18 +1076,19 @@ def new_stops(page: Page, out: Path) -> dict[str, bytes]:
                              "Times": [*NEW_STOP_BOOK["Times"][:2], times, *NEW_STOP_BOOK["Times"][2:]]})
     for stop in ("0310", "0311"):
         page.locator(f'[data-key="new {stop}"]').check()
-    for width in (1280, 390):
+    for width in (1280, 390, 320):
         page.set_viewport_size({"width": width, "height": 844})
         page.locator('[data-key="map whole"]').click()
+        page.locator(".update-mapbox").screenshot(path=out / f"two-detours-{width}-whole.png")
         seen = page.evaluate(CONNECTOR)
         check(seen["rings"] == seen["notes"] == 2 and not seen["bad"], f"{width}px, two detours: {seen}")
-        page.locator(".update-mapbox").screenshot(path=out / f"two-detours-{width}.png")
         for stop in ("0310", "0311"):
             zoom = page.locator(f'[data-key="map stop {stop}"]')
             zoom.focus()
             page.keyboard.press("Enter")
             expect(zoom).to_be_focused()
             expect(zoom).to_have_attribute("aria-pressed", "true")
+            page.locator(".update-mapbox").screenshot(path=out / f"two-detours-{width}-stop-{stop}.png")
             seen = page.evaluate(CONNECTOR)
             check(seen["dots"] >= 5 and seen["rings"] == seen["notes"] == 1 and not seen["bad"], f"{width}px, {stop}: {seen}")
             expect(page.locator(f'.update-map .stop.new[data-stop="{stop}"]')).to_have_count(1)

@@ -36,13 +36,16 @@ window.UpdateView = (function () {
   /* ---------- map ---------- */
   const round = (x) => Math.round(x * 10) / 10;
   // zoom: 'whole', 'near' for the changed part, or the position of a new stop, to see the straight way to it.
-  function picture({ route, stops, zoom, direct, width, label }) {
+  // Widths of the texts on the map, in the fonts of update-ui.css.
+  const pen = document.createElement('canvas').getContext('2d'), long = (text, size) => { pen.font = `600 ${size}px "Segoe UI",Arial,sans-serif`; return pen.measureText(text).width + 4; };
+  function picture(all) {
+    const { route, stops, zoom, direct, width, label, extra = 0 } = all;
     const near = zoom !== 'whole', edges = direct.flatMap((x) => x.points.slice(1).map((p, i) => [x.points[i], p]).filter((_, i) => x.straight[i]));
     const changed = route.segments.filter((x) => x.state !== 'kept'), fresh = route.stops.filter((x) => x.state === 'new');
     const one = typeof zoom === 'number', box = one ? direct.flatMap((x) => (x.to === zoom && x.straight.at(-1) ? x.points.slice(-2) : x.from === zoom && x.straight[0] ? x.points.slice(0, 2) : [])) : (near && (changed.length || fresh.length) ? changed : route.segments).flatMap((x) => x.points), least = one ? 0.0006 : 0.002;
     for (const x of one ? fresh.filter((x) => x.stop === zoom) : near ? fresh : route.stops) if (stops[x.stop].lat) box.push([+stops[x.stop].lat, +stops[x.stop].lon]);
     if (!box.length) return null;
-    const W = Math.max(260, Math.min(1100, Math.round(width))), H = Math.round(Math.min(470, W * 0.8)), pad = 34;
+    const W = Math.max(260, Math.min(1100, Math.round(width))), H = Math.round(Math.min(470, W * 0.8)) + extra, pad = 34;
     const lat = box.map((p) => p[0]), lon = box.map((p) => p[1]), low = lat.reduce((a, b) => Math.min(a, b)), high = lat.reduce((a, b) => Math.max(a, b)), west = lon.reduce((a, b) => Math.min(a, b)), east = lon.reduce((a, b) => Math.max(a, b));
     const shrink = Math.cos((low + high) / 2 * Math.PI / 180), scale = Math.min((W - 2 * pad) / Math.max((east - west) * shrink, least), (H - 2 * pad) / Math.max(high - low, least));
     const at = ([a, b]) => [round(W / 2 + (b - (west + east) / 2) * shrink * scale), round(H / 2 - (a - (low + high) / 2) * scale)];
@@ -66,33 +69,43 @@ window.UpdateView = (function () {
     }
     // On a large map the straight way can be shorter than the marker. The ring and the caption do not depend on the scale.
     const linked = new Set(direct.flatMap((x) => [x.from, x.to])), ringed = shown.filter((x) => x.state === 'new' && linked.has(x.stop)), room = [];
-    for (const x of ringed) { svg.append(s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring under' }), s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring' })); room.push([x.at[0] - RING, x.at[1] - RING, x.at[0] + RING, x.at[1] + RING]); }
+    for (const x of ringed) { svg.append(s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring under' }), s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring' })); room.push([x.at[0] - RING - 4, x.at[1] - RING - 4, x.at[0] + RING + 4, x.at[1] + RING + 4]); }
     // Captions must not hide the dots.
     for (const [p, q] of edges.map((e) => e.map(at))) { const n = Math.min(400, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8)); for (let i = 1; i < n; i++) { const x = p[0] + (q[0] - p[0]) * i / n, y = p[1] + (q[1] - p[1]) * i / n; if (n > 4) room.push([x - 4, y - 4, x + 4, y + 4]); } }
+    // The scale bar has its place too.
+    const metre = scale / 111320, step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].filter((m) => m * metre <= W / 3).pop() || 10;
+    room.push([8, H - 34, Math.max(64, 16 + step * metre), H - 6]);
     // Names: changed stops and the ends of the line first, and only where there is room. The list below has all of them.
     const ends = new Set(), beside = new Set(changed.flatMap((x) => [x.from, x.to])), taken = [...shown.map(({ at: [x, y] }) => [x - 12, y - 12, x + 12, y + 12]), ...room];
     for (const x of route.stops) if (!route.segments.some((g) => g.to === x.stop) || !route.segments.some((g) => g.from === x.stop)) ends.add(x.stop);
-    const free = (a, b, long, rows) => a > 2 && a + long < W - 2 && b > 14 && b + 18 * (rows - 1) < H - 26 && !taken.some((t) => a < t[2] && a + long > t[0] && b - 13 < t[3] && b + 18 * (rows - 1) + 5 > t[1]);
+    const free = (a, b, wide, rows) => a > 2 && a + wide < W - 2 && b > 16 && b + 18 * (rows - 1) < H - 8 && !taken.some((t) => a < t[2] && a + wide > t[0] && b - 15 < t[3] && b + 18 * (rows - 1) + 6 > t[1]);
     const short = (x) => (stops[x.stop].name.length > 28 ? stops[x.stop].name.slice(0, 27) + '…' : stops[x.stop].name);
-    // These captions are always written, further away with a line to the stop if there is no room beside it.
+    // These captions are always written: beside the stop, else at the nearest free place with a line to the stop, in two or three
+    // rows. If a narrow map has no such place, it gets higher.
     for (const x of ringed) {
-      const long = Math.max(short(x).length * 7.8, NOTE.length * 7) + 6, [cx, cy] = x.at, places = [[cx + RING + 5, cy], [cx - RING - 5 - long, cy], [cx - long / 2, cy - RING - 26], [cx - long / 2, cy + RING + 17]].map(([a, b]) => [a, b, 0]), rest = [];
-      for (let b = 16; b < H - 46; b += 5) for (let a = 4; a < W - long - 4; a += 6) rest.push([a, b, Math.hypot(Math.max(a - cx, cx - a - long, 0), Math.max(b - 13 - cy, cy - b - 23, 0))]);
-      const [a, b, far] = [...places, ...rest.sort((a, b) => a[2] - b[2])].find(([a, b]) => free(a, b, long, 2)) || rest[0] || places[0];
-      const end = [Math.max(a, Math.min(a + long, cx)), Math.max(b - 13, Math.min(b + 23, cy))], cut = RING / Math.max(RING, Math.hypot(end[0] - cx, end[1] - cy)); // From the edge of the ring.
+      const [cx, cy] = x.at;
+      let found = null;
+      for (const note of [[NOTE], NOTE.split(/(?<=,) /)]) {
+        const rows = note.length + 1, down = 18 * (rows - 1) + 6, wide = Math.max(long(short(x), 13), ...note.map((t) => long(t, 12))), places = [];
+        for (const [a, b] of [[cx + RING + 5, cy - 5], [cx - RING - 5 - wide, cy - 5], [cx - wide / 2, cy - RING - down - 5], [cx - wide / 2, cy + RING + 20]]) places.push([a, b, 0]);
+        for (let b = 17; b < H - 8; b += 5) for (let a = 3; a < W - wide - 2; a += 5) places.push([a, b, Math.hypot(Math.max(a - cx, cx - a - wide, 0), Math.max(b - 15 - cy, cy - b - down, 0))]);
+        const place = places.sort((p, q) => p[2] - q[2]).find(([a, b]) => free(a, b, wide, rows));
+        if (place && (!found || place[2] + 20 < found.far)) found = { a: place[0], b: place[1], far: place[2], wide, down, note };
+      }
+      if (!found) { if (extra < 400) return picture({ ...all, extra: extra + 40 }); continue; }
+      const { a, b, far, wide, down, note } = found, end = [Math.max(a, Math.min(a + wide, cx)), Math.max(b - 15, Math.min(b + down, cy))], cut = RING / Math.max(RING, Math.hypot(end[0] - cx, end[1] - cy)); // From the edge of the ring.
       if (far > RING + 12) svg.append(s('path', { d: `M${round(cx + (end[0] - cx) * cut)} ${round(cy + (end[1] - cy) * cut)}L${round(end[0])} ${round(end[1])}`, class: 'lead' }));
-      taken.push([a, b - 13, a + long, b + 23]);
-      svg.append(s('text', { x: round(a), y: round(b), class: 'new' }, short(x)), s('text', { x: round(a), y: round(b + 18), class: 'note' }, NOTE));
+      taken.push([a, b - 15, a + wide, b + down]);
+      svg.append(s('text', { x: round(a), y: round(b), class: 'new' }, short(x)), s('text', { x: round(a), y: round(b + 18), class: 'note' }, ...note.map((t, i) => s('tspan', { x: round(a), dy: i ? 18 : 0 }, i < note.length - 1 ? t + ' ' : t))));
     }
     const rank = (x) => (x.state === 'new' || x.state === 'dropped' ? 0 : beside.has(x.stop) ? 1 : ends.has(x.stop) ? 2 : 3);
     for (const x of shown.filter((x) => !ringed.includes(x)).sort((a, b) => rank(a) - rank(b))) {
-      const name = short(x), long = name.length * 7.8 + 6, [cx, cy] = x.at;
-      const place = [[cx + 13, cy + 4], [cx - 13 - long, cy + 4], [cx - long / 2, cy - 18], [cx - long / 2, cy + 26]].find(([a, b]) => free(a, b, long, 1));
+      const name = short(x), wide = long(name, 13), [cx, cy] = x.at;
+      const place = [[cx + 13, cy + 4], [cx - 13 - wide, cy + 4], [cx - wide / 2, cy - 19], [cx - wide / 2, cy + 28]].find(([a, b]) => free(a, b, wide, 1));
       if (!place) continue;
-      taken.push([place[0], place[1] - 13, place[0] + long, place[1] + 5]);
+      taken.push([place[0], place[1] - 15, place[0] + wide, place[1] + 6]);
       svg.append(s('text', { x: round(place[0]), y: round(place[1]), class: x.state }, name));
     }
-    const metre = scale / 111320, step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].filter((m) => m * metre <= W / 3).pop() || 10;
     svg.append(s('path', { d: `M12 ${H - 16}v6h${round(step * metre)}v-6`, class: 'scale' }), s('text', { x: 14, y: H - 18, class: 'scale' }, step < 1000 ? step + ' m' : step / 1000 + ' km'));
     return svg;
   }
