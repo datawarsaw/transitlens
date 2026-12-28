@@ -548,7 +548,12 @@ window.TimetableStudio = (function () {
       h('div', { class: 'studio-steps' }, fold('add', 'Add departures', adder), fold('change', 'Move or copy selected departures (' + M.picked.size + ')', bulk), fold('rules', 'Journey time and dwell', rules), fold('check', 'Intervals', intervals)),
       h('fieldset', { class: 'studio-reach' }, h('legend', null, 'A changed time moves'), Object.entries(reaches).map(([k, t]) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-reach', checked: M.reach === k, 'data-key': 'reach ' + k, onchange: () => { M.reach = k; } }), t))),
       M.runs.length ? [matrix(), h('p', { class: 'update-hint', id: 'studio-matrix-help' }, many(M.runs.length, 'departure') + ' on ' + dateText(M.day) + '. Arrow keys move, Enter or a digit types a time, + and − move it by one minute, Space selects a departure.' + (M.hidden ? ' ' + M.hidden + ' more are not shown. Choose a shorter period.' : '')), one(), diagram()] : h('p', { class: 'update-empty' }, 'No departure runs on the chosen dates in this period.'),
-      h('h3', null, 'Conflicts'), conflicts(), approval()];
+      h('h3', null, 'Conflicts'), conflicts(), approval(), elsewhere()];
+  }
+  // Only the direction that is shown is saved. Changes in another one must not get lost unnoticed.
+  function elsewhere() {
+    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && s.list[s.now] !== (s.saved || s.list[0]); });
+    return left.length > 0 && h('div', { class: 'pdf-box must', id: 'studio-elsewhere' }, h('p', null, 'There are also unsaved changes in another direction: ' + left.map((g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1))).join('; ') + '. They are not part of this file. To have both in one file, save this direction, select “Edit the saved feed further”, and make the other changes there.'));
   }
 
   /* ---------- entry point ---------- */

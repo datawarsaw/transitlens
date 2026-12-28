@@ -96,7 +96,8 @@
     if (old === null) return edit; // The feed has no time here, and it stays so.
     const by = time - old, last = k === v.arr.length - 1;
     if (!by) return edit;
-    if (reach === 'trip') return shift(edit, group, [id], by);
+    // The typed time counts as typed, also if the whole departure moves with it.
+    if (reach === 'trip') return put(edit, group, id, { arr: add(v.arr, by), dep: add(v.dep, by), how: mark(v.how, v.made ? Infinity : 0, k) });
     const arr = [...v.arr], dep = [...v.dep];
     if (part === 'arr' && reach === 'stop') arr[k] = time; else if (part === 'dep') dep[k] = time; else { if (arr[k] !== null) arr[k] += by; if (dep[k] !== null) dep[k] += by; }
     const later = reach === 'later' && !last;
@@ -146,10 +147,11 @@
 
   /* ---------- new departures ---------- */
   const daysOf = (trip, days, scope) => new Set([...(days.get(trip.service) || [])].filter((d) => !scope || scope.has(d)));
-  // Puts copies at the given first times. A time at which the same stops are already served on a shared date is left out.
+  // Puts copies at the given first times. A minute in which a departure with the same stops already starts on a shared date is left
+  // out. A copy has the rules of its original, not their result as a new start, so a journey time is never used on top of another.
   function copies(edit, group, id, times, { days, scope, plan = null }) {
     const from = get(edit, group, id), mine = daysOf(from.trip, days, scope), made = [], skipped = [], key = from.trip.stops.join();
-    const taken = new Map(), take = (t, set) => taken.set(t, [...(taken.get(t) || []), set]);
+    const own = typed(from), taken = new Map(), minute = (t) => Math.floor(t / 60), take = (t, set) => taken.set(minute(t), [...(taken.get(minute(t)) || []), set]);
     if (!mine.size) return { edit, made, skipped, days: 0 };
     for (const t of group.trips) {
       if (t.stops.join() !== key) continue;
@@ -158,8 +160,8 @@
     }
     for (const m of edit.made) if (group.byId.get(m.like).stops.join() === key) take(begin(m), daysOf(group.byId.get(m.like), days, scope));
     for (const t of times) {
-      if ((taken.get(t) || []).some((set) => [...mine].some((d) => set.has(d)))) { skipped.push(t); continue; }
-      const count = edit.count + 1, by = t - begin(from), base = { arr: add(from.arr, by), dep: add(from.dep, by) }, m = { id: '+' + count, like: from.trip.id, base, ...plain(base) };
+      if ((taken.get(minute(t)) || []).some((set) => [...mine].some((d) => set.has(d)))) { skipped.push(t); continue; }
+      const count = edit.count + 1, at0 = (v) => ({ arr: add(v.arr, t - begin(v)), dep: add(v.dep, t - begin(v)) }), times = at0(from), m = { id: '+' + count, like: from.trip.id, ...(own ? { base: times, ...plain(times) } : { base: at0(from.base), ...times, how: from.how.map((h) => (h === 'rule' ? h : '')), pct: from.pct, dwell: from.dwell }) };
       edit = { ...edit, count, made: [...edit.made, m] };
       if (plan) edit = profile(edit, group, [m.id], plan).edit;
       made.push(m.id); take(t, mine);

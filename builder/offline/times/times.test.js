@@ -101,7 +101,25 @@ test('typed times are not overwritten by rules unless the user says so', async (
   assert.deepEqual([hard.skipped, times(o, hard.edit, 'b')], [[], ['07:30', '07:38', '07:46', '07:54']]);
 });
 
+test('a time that was typed while the whole departure moves is typed too', async () => {
+  const o = await open(), e = T.setTime(o.edit, o.g, 'b', 2, 'stop', sec('07:40'), 'trip'), plan = { bands: [], other: 200 };
+  assert.deepEqual([times(o, e, 'b'), T.get(e, o.g, 'b').how], [['07:32', '07:36', '07:40', '07:44'], ['moved', 'moved', 'hand', 'moved']]);
+  assert.deepEqual([T.profile(e, o.g, ['b'], plan).skipped, T.dwell(e, o.g, ['b'], 1, 60).skipped, T.profile(e, o.g, ['b'], plan, true).skipped], [['b'], ['b'], []]);
+  const { edit, made } = T.copies(o.edit, o.g, 'b', [sec('09:00')], { days: o.days, scope: null });
+  assert.deepEqual(T.profile(T.setTime(edit, o.g, made[0], 2, 'stop', sec('09:10'), 'trip'), o.g, made, plan).skipped, made);
+});
+
 /* ---------- new departures ---------- */
+test('a copy of a departure with a journey time does not stretch it twice', async () => {
+  const o = await open(), opt = { days: o.days, scope: null }, plan = { bands: [], other: 150 }, long = T.dwell(T.profile(o.edit, o.g, ['b'], plan).edit, o.g, ['b'], 1, 60).edit, at = (more) => { const { edit, made } = T.copies(long, o.g, 'b', [sec('09:00')], { ...opt, ...more }); return [times(o, edit, made[0]), T.get(edit, o.g, made[0]).pct]; };
+  const want = [['09:00', '09:06/09:07', '09:13', '09:19'], 150];
+  assert.deepEqual([at({}), at({ plan })], [want, want]);
+  assert.deepEqual(at({ plan: { bands: [], other: 100 } }), [['09:00', '09:04/09:05', '09:09', '09:13'], 100]);
+});
+test('a departure in the same minute counts as already there', async () => {
+  const o = await open(FEED({ 'stop_times.txt': FEED()['stop_times.txt'].replaceAll(/^(b,.*?:.*?:)00(,.*?:.*?:)00/gm, '$120$220') })), got = T.generate(o.edit, o.g, 'b', { from: sec('07:30'), to: sec('07:45'), every: min(15) }, { days: o.days, scope: null });
+  assert.deepEqual([times(o, o.edit, 'b')[0], got.skipped.map(T.hm), got.made.length], ['07:30:20', ['07:30'], 1]);
+});
 test('departures every 15, 30 and 60 minutes, without putting one on top of another', async () => {
   const o = await open(), opt = { days: o.days, scope: null }, at = (every, to = '08:30') => T.generate(o.edit, o.g, 'b', { from: sec('07:00'), to: sec(to), every: min(every) }, opt);
   const got = at(15);

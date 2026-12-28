@@ -157,7 +157,7 @@ Select **Open Timetable Studio**, choose the GTFS ZIP, the line and a direction.
 **Several departures.** Select them in the first row of the table or by time.
 
 - **Move or copy** them by a number of minutes.
-- **Add departures** every 15, 30, 60 or any other number of minutes. They copy the times that are shown for one departure, also its stops, route shape, headsign and trip number, but not its vehicle block. If a departure with the same stops already starts at that time, it is left out.
+- **Add departures** every 15, 30, 60 or any other number of minutes. They copy the times that are shown for one departure, also its stops, route shape, headsign and trip number, but not its vehicle block. If a departure with the same stops already starts in that minute, it is left out. A journey time replaces that of the copied departure; only typed or dragged times are taken over as they are.
 - **Journey time by time of day:** for example 120% for departures from 07:00 to 09:00 and 100% for all others. You set the periods and the percent; nothing is assumed about peak hours.
 - **Dwell:** the time at one stop, or at all stops between the first and the last.
 
@@ -180,6 +180,8 @@ Journey time and dwell always start from the times of the feed, so using them tw
 Conflicts that the feed already has are listed apart. If the approved departures cause new ones, you must confirm that you have checked them before you can save. Times that run backwards, more than 100 km/h for buses, a second copy of the same departure, and trips in `frequencies.txt` cannot be approved at all.
 
 **Approval, writing and the check of the new ZIP** work as in an update. **Save change report** says for each time whether it was typed or dragged, moved, calculated or copied, and lists the remaining conflicts.
+
+Save one direction at a time. **Edit the saved feed further** continues with the result, for example with the other direction.
 
 Not included: taking departures out that the feed already has (use an [update](#update-an-existing-feed)), new or removed stops (use the [route editor](#edit-a-route)), vehicle and driver planning. The table shows up to 150 departures at once; choose a shorter period for more.
 

@@ -1546,6 +1546,16 @@ def timetable_studio(page: Page, out: Path) -> dict[str, bytes]:
     check(shown("arki-420")[3] == "07:19:20" and shown("arki-480")[3] == "08:22:50" and shown("arki-600")[3] == "10:21:50", "Journey time in a period")
     key("undo").click()
 
+    # Also if the whole departure moved with the typed time.
+    key("reach trip").check()
+    cell("arki-480", 1).click()
+    key("nudge 60").click()
+    key("use profile").click()
+    expect(notice).to_contain_text("2 departures with typed or dragged times were left alone")
+    check(shown("arki-480") == ["08:01:20", "08:05:20", "08:10:20", "08:16:20"], f"A rule replaced a typed time: {shown('arki-480')}")
+    key("undo").click()
+    key("undo").click()
+
     # Conflicts: the same vehicle on another line, overtaking, and times that cannot be.
     key("pick none").click()
     page.locator('#studio-matrix [data-key="cell arki-360 -1"] input').check()
@@ -1569,6 +1579,12 @@ def timetable_studio(page: Page, out: Path) -> dict[str, bytes]:
     page.locator("#studio-review").screenshot(path=out / "studio-conflicts.png")
     key("undo").click()
     key("undo").click()
+
+    # The other direction is saved apart, and the page says so.
+    key("direction").select_option(index=1)
+    expect(page.locator("#studio-elsewhere")).to_contain_text("unsaved changes in another direction: Satamatie → Äijälä")
+    key("direction").select_option(index=0)
+    expect(page.locator("#studio-elsewhere")).to_have_count(0)
 
     # Only on some dates. A trip that transfers.txt refers to cannot be split.
     key("scope some").check()
