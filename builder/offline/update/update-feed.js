@@ -18,7 +18,7 @@
 
   const { directory, readEntry, table, clean, fail } = FeedReader;
   const KNOWN = new Set(['agency.txt', 'stops.txt', 'routes.txt', 'trips.txt', 'stop_times.txt', 'calendar.txt', 'calendar_dates.txt', 'shapes.txt', 'fare_attributes.txt', 'fare_rules.txt', 'levels.txt', 'pathways.txt', 'feed_info.txt']);
-  const LIMIT = { trips: 20000, mates: 100000, times: 1500000, span: 3700, other: 300 * 1048576, output: 4000 * 1048576 };
+  const LIMIT = { trips: 20000, mates: 100000, times: 1500000, span: 3700, points: 1000000, other: 300 * 1048576, output: 4000 * 1048576 };
   const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const seconds = (s) => { const m = /^\s*(\d{1,3}):([0-5]\d):([0-5]\d)\s*$/.exec(s); return m ? m[1] * 3600 + m[2] * 60 + +m[3] : null; };
   const pad = (n) => String(n).padStart(2, '0');
@@ -102,8 +102,25 @@
         await read(name, [...cols, ...record], [], (r) => { for (const id of new Set(r)) if (trips.has(id)) count.set(id, (count.get(id) || 0) + 1); });
         for (const [id, n] of count) if (name === 'frequencies.txt') trips.get(id).frequency = true; else trips.get(id).refs.push(name + ': ' + n);
       }
-      loaded = { trips, mates, all, routes: chosen };
-      return { trips: [...trips.values()].map(({ seq, ...t }) => t), days: [...days].map(([id, set]) => [id, Core.sorted(set)]), weekly: [...weekly], mates: [...[...mates.values()].filter((m) => m.span[0] < Infinity), ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, span: Core.span(t) }))] };
+      const shapes = await readShapes(new Set([...trips.values()].map((t) => t.shape).filter(Boolean)));
+      loaded = { trips, mates, all, routes: chosen, shapes };
+      return { shapes: [...shapes], trips: [...trips.values()].map(({ seq, ...t }) => t), days: [...days].map(([id, set]) => [id, Core.sorted(set)]), weekly: [...weekly], mates: [...[...mates.values()].filter((m) => m.span[0] < Infinity), ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, span: Core.span(t) }))] };
+    }
+    // The shapes of these trips, as text. Only the map and new stops need them, so a damaged shapes.txt is no reason to stop.
+    async function readShapes(wanted) {
+      const out = new Map();
+      let count = 0;
+      if (!wanted.size || !at('shapes.txt')) return out;
+      try {
+        await read('shapes.txt', ['shape_id', 'shape_pt_lat', 'shape_pt_lon', 'shape_pt_sequence'], ['shape_dist_traveled'], ([id, lat, lon, order, dist]) => {
+          if (!wanted.has(id)) return;
+          if (++count > LIMIT.points || !/^\s*\d+\s*$/.test(order) || [lat, lon].some((x) => !/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*$/.test(x))) fail('shapes.txt cannot be used.');
+          if (!out.has(id)) out.set(id, []);
+          out.get(id).push({ lat: lat.trim(), lon: lon.trim(), dist: dist.trim(), order: +order });
+        }, wanted);
+      } catch (e) { if (!e.shown) throw e; return new Map(); }
+      for (const [id, l] of out) out.set(id, l.sort((a, b) => a.order - b.order).map(({ order, ...p }) => p));
+      return out;
     }
     async function firstRow(entry, name) {
       let row = null;
@@ -132,7 +149,8 @@
     }
     const join = (cells) => cells.map(({ v, q }) => (q || /[",\r\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v)).join(',');
 
-    // edit(cells, columns) returns true to keep the row text, null to drop it, or changed cells. extra() returns new rows.
+    // edit(cells, columns) returns true to keep the row text, null to drop it, changed cells, or {before, cells, after} with new
+    // rows around it. extra() returns new rows for the end. stats.same says that all old text is there, unchanged and first.
     async function rewrite(entry, name, key, wanted, edit, extra, tell) {
       const packer = new CompressionStream('deflate-raw'), writer = packer.writable.getWriter(), encoder = new TextEncoder(), parts = [];
       let crc = 0xffffffff, size = 0, packed = 0;
@@ -159,7 +177,10 @@
         if (done === true) { stats.kept++; return record; }
         if (done === null) { stats.dropped++; return ''; }
         stats.changed++;
-        return join(done) + (/(\r?\n)$/.exec(record) || [''])[0];
+        const end = (/(\r?\n)$/.exec(record) || [''])[0];
+        if (!done.cells) return join(done) + end;
+        stats.added += done.before.length + done.after.length;
+        return [...done.before, done.cells, ...done.after].map(join).join(end || eol) + end;
       }
       const sink = {
         push(text) {
@@ -178,6 +199,7 @@
         },
         end() {
           if (rest) { put(handle(rest)); ended = false; }
+          stats.same = ~crc >>> 0 === entry.crc && size === entry.size;
           const rows = extra ? extra(columns, style) : [];
           if (rows.length && !ended) put(eol);
           for (const r of rows) { put(join(r) + eol); stats.added++; }
@@ -204,6 +226,10 @@
 
       // New IDs are built from the original ones and never repeat an existing ID.
       const unique = (base, taken) => { for (let n = 1; ; n++) { const id = base + '_u' + n; if (!taken.has(id)) { taken.add(id); return id; } } };
+      const fresh = plan.stops || [], drawn = plan.shapes || [], count = summary.stops.length;
+      for (const s of fresh) { const { problems } = Core.checkStop(s, summary.stops); if (problems.length || fresh.some((x) => x !== s && x.id === s.id)) fail('The new stop ' + s.id + ' cannot be added. ' + problems.join(' ')); }
+      const place = new Map(fresh.map((s, i) => [s.stop, count + i])), positions = (list) => list.map((i) => (i < count ? i : place.get(i))), stopId = (i) => (i < count ? summary.stops[i].id : fresh[place.get(i) - count].id);
+      const shapeIds = new Map(), usedShapes = new Set();
       const service = new Map(), serviceId = (k) => service.get(k) || k;
       for (const s of plan.services) service.set(s.key, unique(s.from, names));
       const added = plan.added.map((a) => ({ ...a, id: unique(a.like, all), service: serviceId(a.service) })), edits = new Map(Object.entries(plan.trips));
@@ -211,32 +237,66 @@
       for (const a of added) copies.set(a.like, [...(copies.get(a.like) || []), a]);
       const wanted = new Set([...edits.keys(), ...copies.keys()]), files = new Map(), later = [];
       const set = (cells, columns, name, v) => { if (columns[name] !== undefined && cells[columns[name]]) cells[columns[name]] = { ...cells[columns[name]], v }; };
-      const copy = (cells) => cells.map((c) => ({ ...c }));
+      const copy = (cells) => cells.map((c) => ({ ...c })), blank = (style, columns, values) => { const n = style.map((c) => ({ v: '', q: c.q })); for (const [k, v] of Object.entries(values)) if (columns[k] !== undefined) n[columns[k]].v = v; return n; };
+      let empty = [];
+
+      if (fresh.length) files.set('stops.txt', await rewrite(at('stops.txt'), 'stops.txt', 'stop_id', new Set(), () => true, (col, style) => {
+        const rows = fresh.map((s) => blank(style, col, { stop_id: s.id, stop_name: clean(s.name), stop_lat: s.lat, stop_lon: s.lon }));
+        empty = Object.keys(col).filter((c) => !['stop_id', 'stop_name', 'stop_lat', 'stop_lon'].includes(c));
+        return rows;
+      }, tell));
+      if (drawn.length) {
+        await read('shapes.txt', ['shape_id'], [], ([id]) => usedShapes.add(id));
+        for (const s of drawn) shapeIds.set(s.key, unique(s.from, usedShapes));
+        files.set('shapes.txt', await rewrite(at('shapes.txt'), 'shapes.txt', 'shape_id', new Set(), () => true, (col, style) => drawn.flatMap((s) => s.points.map((p, i) => blank(style, col, { shape_id: shapeIds.get(s.key), shape_pt_lat: p.lat, shape_pt_lon: p.lon, shape_pt_sequence: String(i + 1), shape_dist_traveled: p.dist }))), tell));
+      }
 
       if (wanted.size) {
         files.set('trips.txt', await rewrite(at('trips.txt'), 'trips.txt', 'trip_id', wanted, (cells, col) => {
           const id = cells[col.trip_id].v, e = edits.get(id);
-          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.noBlock) set(n, col, 'block_id', ''); later.push(n); }
+          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.noBlock) set(n, col, 'block_id', ''); if (a.shape) set(n, col, 'shape_id', shapeIds.get(a.shape)); later.push(n); }
           if (!e) return true;
           if (e.drop) return null;
           const next = serviceId(e.service);
-          if (next === cells[col.service_id].v && !(e.noBlock && col.block_id !== undefined && cells[col.block_id].v)) return true;
-          set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', '');
+          if (next === cells[col.service_id].v && !e.shape && !(e.noBlock && col.block_id !== undefined && cells[col.block_id].v)) return true;
+          set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', ''); if (e.shape) set(cells, col, 'shape_id', shapeIds.get(e.shape));
           return cells;
         }, () => later.splice(0), tell));
-        const place = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
+        const spot = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
         files.set('stop_times.txt', await rewrite(at('stop_times.txt'), 'stop_times.txt', 'trip_id', wanted, (cells, col) => {
-          const id = cells[col.trip_id].v, e = edits.get(id), i = place.get(id).get(+cells[col.stop_sequence].v);
-          const time = (c, t) => { if (t.arr[i] !== null) set(c, col, 'arrival_time', clock(t.arr[i])); if (t.dep[i] !== null) set(c, col, 'departure_time', clock(t.dep[i])); };
-          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); time(n, a); rows.get(a.id).push([i, n]); }
+          const id = cells[col.trip_id].v, e = edits.get(id), i = spot.get(id).get(+cells[col.stop_sequence].v);
+          for (const a of copies.get(id) || []) for (const [j, n] of versionRows(cells, col, trips.get(id), a, i)) { set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); rows.get(a.id).push([j, n]); }
           if (!e) return true;
           if (e.drop) return null;
           const next = serviceId(e.service), other = col.service_id !== undefined && cells[col.service_id].v !== next;
           if (!e.arr && !other) return true;
-          if (e.arr) time(cells, e);
-          set(cells, col, 'service_id', next);
-          return cells;
+          if (!e.arr) { set(cells, col, 'service_id', next); return cells; }
+          const list = versionRows(cells, col, trips.get(id), e, i), own = list.findIndex(([j]) => !e.from || e.from[j] === i);
+          for (const [, n] of list) set(n, col, 'service_id', next);
+          return { before: list.slice(0, own).map((r) => r[1]), cells: list[own][1], after: list.slice(own + 1).map((r) => r[1]) };
         }, () => [...rows.values()].flatMap((l) => l.sort((a, b) => a[0] - b[0]).map((r) => r[1])), tell));
+      }
+      // One old row in its new version, with the rows of new stops that follow it. New stops at the start come before the first row.
+      function versionRows(cells, col, trip, v, i) {
+        const row = copy(cells), order = v.from || trip.stops.map((_, k) => k), at = order.indexOf(i), out = [[at, row]];
+        const time = (c, j) => { if (v.arr[j] !== null) set(c, col, 'arrival_time', clock(v.arr[j])); if (v.dep[j] !== null) set(c, col, 'departure_time', clock(v.dep[j])); if (v.est[j]) set(c, col, 'timepoint', '0'); };
+        time(row, at);
+        if (!v.from) return out;
+        // Numbers stay as they are where there is room; otherwise the following ones move up.
+        const numbers = [], start = Math.max(0, trip.seq[0] - order.findIndex((k) => k >= 0));
+        for (const k of order) numbers.push(Math.max(k >= 0 ? trip.seq[k] : 0, numbers.length ? numbers.at(-1) + 1 : start));
+        if (numbers[at] !== trip.seq[i]) set(row, col, 'stop_sequence', String(numbers[at]));
+        const far = v.along && v.along[at], old = col.shape_dist_traveled !== undefined && cells[col.shape_dist_traveled].v.trim();
+        if (far && far.add && /^\d+(?:\.\d+)?$/.test(old)) set(row, col, 'shape_dist_traveled', (+old + far.add).toFixed(Math.max(far.digits, (old.split('.')[1] || '').length)));
+        const add = (j) => {
+          const n = blank(cells, col, { trip_id: trip.id, stop_id: stopId(v.stops[j]), stop_sequence: String(numbers[j]), timepoint: '1', shape_dist_traveled: v.along ? v.along[j].at : '' });
+          // The bus still shows the sign of the stop before.
+          if (col.stop_headsign !== undefined) n[col.stop_headsign].v = cells[col.stop_headsign].v;
+          time(n, j); out.push([j, n]);
+        };
+        for (let j = at + 1; j < order.length && order[j] < 0; j++) add(j);
+        if (order.slice(0, at).every((k) => k < 0)) for (let j = 0; j < at; j++) add(j);
+        return out.sort((a, b) => a[0] - b[0]);
       }
       // New services. "minus" copies a weekly service with its exceptions and takes days out; otherwise the days are listed.
       const minus = new Map();
@@ -262,10 +322,21 @@
 
       tell('Writing the ZIP');
       const blob = await assemble(files);
-      const check = await verify(blob, files, approved, added, tell);
-      return { blob, check, files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
+      const seen = approved.map((it) => (it.next ? { ...it, next: { ...it.next, stops: positions(it.next.stops) } } : it));
+      const { check, got } = await verify(blob, files, seen, added, shapeIds, tell);
+      // What the finished ZIP really contains for each approved change.
+      const running = new Map(got.days), applied = approved.map((it) => {
+        const now = it.kind === 'missing' ? null : added.find((a) => a.item === it.id) || { id: it.trip.id }, t = now && got.trips.find((x) => x.id === now.id), old = it.trip && (!now || now.id !== it.trip.id) && got.trips.find((x) => x.id === it.trip.id);
+        return { item: it.id, trip: t ? t.id : null, service: t ? t.service : null, shape: t ? t.shape : null, days: t ? running.get(t.service) : [], stops: t ? t.stops.map((i) => got.stops[i].id) : [], arr: t ? t.arr : [], dep: t ? t.dep : [], rest: old ? running.get(old.service) : [] };
+      });
+      return { blob, check, applied, source: await hash(file), sha256: await hash(blob), stops: fresh.map(({ id, name, lat, lon }) => ({ id, name: clean(name), lat, lon, empty })), shapes: drawn.map((s) => ({ id: shapeIds.get(s.key), from: s.from })), files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
     }
 
+    // Pages without a secure address have no crypto.subtle. The report then has no hash.
+    async function hash(blob) {
+      if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
     async function assemble(files) {
       const parts = [], central = [], list = [...entries], utf8 = new TextEncoder();
       for (const name of files.keys()) if (!at(name)) list.push({ name: top + name, created: true, time: at('trips.txt').time });
@@ -287,7 +358,7 @@
       return new Blob([...parts, ...central, end], { type: 'application/zip' });
     }
 
-    async function verify(blob, files, approved, added, tell) {
+    async function verify(blob, files, approved, added, shapeIds, tell) {
       tell('Checking the updated feed');
       const wrong = (what) => fail('The check of the updated feed failed (' + what + '), so nothing was saved. Please report this.');
       const now = new Map((await directory(blob)).map((e) => [e.name, e]));
@@ -298,13 +369,22 @@
       }
       const before = { trips: [...loaded.trips.values()], days };
       const copyOf = await open(blob, 'updated.zip', () => {}), got = await copyOf.load(loaded.routes, tell);
-      const result = Core.verify(approved, before, { trips: got.trips, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])) });
+      for (const name of ['stops.txt', 'shapes.txt', 'calendar.txt', 'calendar_dates.txt']) if (files.has(name) && at(name) && !files.get(name).stats.same) wrong(name + ' lost or changed old rows');
+      // Old stops are the same, and only stops of approved departures are new.
+      const stopText = (s) => JSON.stringify([s.id, clean(s.name), s.lat, s.lon]), stops = copyOf.summary.stops, allowed = new Set(approved.flatMap((it) => (it.next ? it.next.added.map(stopText) : [])));
+      if (JSON.stringify(stops.slice(0, summary.stops.length)) !== JSON.stringify(summary.stops)) wrong('old stops');
+      const extra = stops.slice(summary.stops.length).map(stopText);
+      if (extra.length !== allowed.size || extra.some((s) => !allowed.has(s))) wrong('new stops');
+      const shapes = new Map(got.shapes), keys = new Map([...shapeIds].map(([key, id]) => [id, key]));
+      for (const [id, points] of loaded.shapes) if (shapes.has(id) && JSON.stringify(shapes.get(id)) !== JSON.stringify(points)) wrong('shape ' + id);
+      for (const it of approved) if (it.next && it.next.shape && JSON.stringify(shapes.get(shapeIds.get(it.next.shape.key))) !== JSON.stringify(it.next.shape.points)) wrong('a new route shape');
+      const result = Core.verify(approved, before, { trips: got.trips.map((t) => ({ ...t, shape: keys.get(t.shape) || t.shape })), days: new Map(got.days.map(([id, l]) => [id, new Set(l)])) });
       if (result.wrong.length) wrong('service on ' + Core.fromDay(result.wrong[0]));
       // Services that existed before must run on the same days as before.
       const after = new Map(got.days);
       for (const [id, set] of days) if (JSON.stringify(after.get(id)) !== JSON.stringify(Core.sorted(set))) wrong('service ' + id);
       if (got.trips.length !== before.trips.length + added.length - approvedDrops(files)) wrong('number of trips');
-      return { days: result.days, trips: got.trips.length, untouched: entries.length - [...files.keys()].filter((n) => at(n)).length };
+      return { check: { days: result.days, trips: got.trips.length, untouched: entries.length - [...files.keys()].filter((n) => at(n)).length }, got: { trips: got.trips, days: got.days, stops } };
     }
     const approvedDrops = (files) => (files.has('trips.txt') ? files.get('trips.txt').stats.dropped : 0);
 
