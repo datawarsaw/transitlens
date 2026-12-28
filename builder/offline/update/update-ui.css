@@ -61,6 +61,8 @@
 .update-map .seg.retimed{stroke:#1d5c9e;stroke-width:4}
 .update-map .seg.dropped{stroke:#cf6a52;stroke-width:10;stroke-dasharray:3 13}
 .update-map .seg.new{stroke:#1b7a4b;stroke-width:4.5}
+.update-map .seg:not(.dropped) .straight{stroke-dasharray:.1 8}
+.update-map .seg.link{stroke:#192f32}
 .update-map .stop{stroke-width:2.5}
 .update-map .stop.kept{fill:#fff;stroke:#4c5f60}
 .update-map .stop.retimed{fill:#fff;stroke:#1d5c9e}

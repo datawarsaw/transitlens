@@ -1002,6 +1002,16 @@ def new_stops(page: Page, out: Path) -> dict[str, bytes]:
     expect(compare.locator('.seg.new[data-from="0303"][data-to="0310"]')).to_have_count(1)
     expect(compare.locator('.seg.new[data-from="0310"][data-to="0304"]')).to_have_count(1)
     expect(compare).to_contain_text("New segments: Koulu, piha → Uusi ranta; Uusi ranta → Äijälä")
+    # The way to the stop is a straight connector and must look different from the shape of the feed.
+    connector = compare.locator('.seg.new[data-from="0303"] .straight')
+    expect(connector).to_have_count(1)
+    # Out and back is one line. Drawn twice, the dots of one could fill the gaps of the other.
+    expect(compare.locator(".seg[data-from] .straight")).to_have_count(1)
+    solid = compare.locator('.seg.new[data-from="0303"] polyline:not(.straight)')
+    dash = [part.evaluate("e => getComputedStyle(e).strokeDasharray") for part in (connector, solid)]
+    check(dash[0] != "none" and dash[1] == "none", f"The connector looks like a road: {dash}")
+    expect(compare.locator(".update-key")).to_contain_text("Straight line, not a road")
+    expect(compare.locator(".update-facts")).to_contain_text("Straight line, not a road: Koulu, piha → Uusi ranta; Uusi ranta → Äijälä")
     page.locator('[data-key="map near"]').click()
     expect(page.locator('[data-key="map near"]')).to_be_focused()
     compare.screenshot(path=out / "compare.png")

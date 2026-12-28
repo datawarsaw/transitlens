@@ -170,6 +170,21 @@ test('the route view names new, dropped and kept segments', async () => {
   assert.deepEqual(states(C.route(later.items, () => true, { stops, shapes })), ['0 kept', '1 retimed', '2 retimed', '3 retimed']);
 });
 
+test('straight connectors are told apart from the shape of the feed', async () => {
+  const { compare, stops, shapes } = await open(), r = compare([want('T1', ALL, '4:00 4:03 4:04 4:06')]), items = r.items.filter((i) => i.kind === 'changed');
+  const straight = (v) => v.segments.map((s) => s.from + ' ' + s.to + ' ' + s.state + ' ' + s.straight.map(Number).join('')).sort();
+  const view = C.route(items, () => true, { stops, shapes });
+  assert.deepEqual(straight(view), ['0 1 kept 0', '1 2 kept 00', '2 3 dropped 0', '2 4 new 01', '4 3 new 10']);
+  for (const s of view.segments) assert.equal(s.straight.length, s.points.length - 1);
+  // Without a shape, every line between two stops is only a connector.
+  const none = C.route(items, () => false, { stops, shapes: new Map() });
+  assert.ok(none.segments.every((s) => s.straight.every(Boolean)));
+  const near = await open(FEED(), [NEAR]), close = C.route([one(near.compare([want('T1', ALL, '4:00 4:03 4:04 4:06')]), 'changed')], () => true, near);
+  assert.ok(close.segments.every((s) => !s.straight.some(Boolean)), 'no detour, no connector');
+  const end = await open(FEED(), [{ ...UUSI, lat: '61.5000', lon: '23.7350' }]), last = C.route([one(end.compare([want('T1', ALL, '4:00 4:03 4:06 4:08', [0, 2, 3, 'n'])]), 'changed')], () => true, end);
+  assert.deepEqual(last.segments.find((s) => s.to === 4).straight, [true]);
+});
+
 /* ---------- whole feeds ---------- */
 test('one date: the trip is split, and only the new version gets the stop and the new shape', async () => {
   const before = FEED(), { files, done } = await update(before, [want('T1', ['20270106'], '4:00 4:03 4:04 4:06'), same('T2', ['20270106'])]);

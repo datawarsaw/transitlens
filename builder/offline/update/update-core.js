@@ -191,10 +191,11 @@
       if (how === 'near' || how === 'side') low = { k: best.k, t: best.t };
       edits.push({ i, place, how, far, k: best.k, t: best.t });
     });
+    const straight = [], link = (a, b) => straight.push([a, b].map((p) => ({ lat: +p.lat, lon: +p.lon }))); // Lines to new stops. They are not roads.
     const out = [], put = (lat, lon, d) => out.push({ lat: String(lat), lon: String(lon), dist: text(d) }), ahead = edits.filter((e) => e.how === 'first'), tail = edits.filter((e) => e.how === 'last'), inside = edits.filter((e) => e.how === 'near' || e.how === 'side');
     const point = (p) => ({ lat: p[0], lon: p[1] }), short = (x) => String(+x.toFixed(6));
     let gain = 0, run = dist[0];
-    ahead.forEach((e, i) => { put(e.place.lat, e.place.lon, run); next[e.i] = run; const step = metres(e.place, i + 1 < ahead.length ? ahead[i + 1].place : points[0]) * unit; e.gain = step; run += step; e.long = step; });
+    ahead.forEach((e, i) => { put(e.place.lat, e.place.lon, run); next[e.i] = run; const to = i + 1 < ahead.length ? ahead[i + 1].place : points[0], step = metres(e.place, to) * unit; link(e.place, to); e.gain = step; run += step; e.long = step; });
     gain = run - dist[0];
     for (let p = 0; p < n; p++) {
       put(points[p].lat, points[p].lon, dist[p] + gain);
@@ -206,17 +207,17 @@
         const prev = out.at(-1), leave = start ? dist[p] : end ? dist[p + 1] : base;
         if (prev.lat !== lat || prev.lon !== lon) put(lat, lon, leave + gain);
         next[e.i] = leave + gain + way * unit;
-        put(e.place.lat, e.place.lon, next[e.i]);
+        put(e.place.lat, e.place.lon, next[e.i]); link({ lat, lon }, e.place);
         e.gain = 2 * way * unit; gain += e.gain;
         if (!end) put(lat, lon, leave + gain);
       }
     }
     run = dist[n - 1] + gain;
-    tail.forEach((e, i) => { run += metres(i ? tail[i - 1].place : points[n - 1], e.place) * unit; put(e.place.lat, e.place.lon, run); next[e.i] = run; });
+    tail.forEach((e, i) => { const back = i ? tail[i - 1].place : points[n - 1]; link(back, e.place); run += metres(back, e.place) * unit; put(e.place.lat, e.place.lon, run); next[e.i] = run; });
     // For stop_times.txt: the distance at new stops, and what old stops have to add.
     const distance = list.map((x, i) => (x.fresh ? { at: text(next[i]) } : { add: edits.reduce((sum, e) => sum + (e.i < i && e.gain ? e.gain : 0), 0), digits }));
     const away = edits.filter((e) => e.how !== 'near');
-    return { distance, shape: away.length ? { key: 'new ' + JSON.stringify([from, edits.map((e) => [e.how, e.k, +e.t.toFixed(6), e.place.lat, e.place.lon])]), from, points: out } : null, far: Math.max(0, ...away.map((e) => e.far)) };
+    return { distance, shape: away.length ? { key: 'new ' + JSON.stringify([from, edits.map((e) => [e.how, e.k, +e.t.toFixed(6), e.place.lat, e.place.lon])]), from, points: out, straight } : null, far: Math.max(0, ...away.map((e) => e.far)) };
   }
 
   /* ---------- new stops in a trip ---------- */
@@ -502,22 +503,25 @@
     const segments = new Map(), seen = new Map(), known = new Map();
     const legs = (list, shape, points) => {
       const key = shape + '\n' + list.join();
-      if (!known.has(key)) { const at = along(points, list.map((s) => stops[s])); known.set(key, list.slice(1).map((s, i) => (at ? cut(points, at[i], at[i + 1]) : [list[i], s].filter((x) => placed(stops[x])).map((x) => [+stops[x].lat, +stops[x].lon])))); }
+      if (!known.has(key)) { const at = along(points, list.map((s) => stops[s])); known.set(key, list.slice(1).map((s, i) => (at ? cut(points, at[i], at[i + 1]) : /* no shape */ [list[i], s].filter((x) => placed(stops[x])).map((x) => [+stops[x].lat, +stops[x].lon])))); }
       return known.get(key);
     };
-    const walk = (list, shape, points, side) => {
+    // Which parts of a line are only straight connectors: all of it without a shape, or the way to a new stop.
+    const links = (line, points, lines) => line.slice(1).map((p, i) => !points || lines.some((l) => { const near = foot(l); return [line[i], p].every(([lat, lon]) => near(0, { lat, lon })[1] < 1); }));
+    const walk = (list, shape, points, side, lines = []) => {
+      const routed = points && along(points, list.map((s) => stops[s])) ? points : null;
       legs(list, shape, points).forEach((line, i) => {
         const key = list[i] + '|' + list[i + 1];
-        if (!segments.has(key)) segments.set(key, { from: list[i], to: list[i + 1], points: line, before: false, after: false, retimed: false });
+        if (!segments.has(key)) segments.set(key, { from: list[i], to: list[i + 1], points: line, straight: links(line, routed, lines), before: false, after: false, retimed: false });
         const s = segments.get(key);
-        s[side] = true; if (side === 'after') s.points = line;
+        s[side] = true; if (side === 'after') { s.points = line; s.straight = links(line, routed, lines); }
       });
       for (const s of list) { if (!seen.has(s)) seen.set(s, { stop: s, before: false, after: false, retimed: false }); seen.get(s)[side] = true; }
     };
     for (const v of versions(items, use)) {
       const t = v.item.trip || v.item.like;
       if (v.before) walk(v.before.stops, v.before.shape, shapes.get(v.before.shape), 'before');
-      if (v.after) { const made = v.after !== v.before && v.after.shape; walk(v.after.stops, made ? made.key : t.shape, made ? made.points : shapes.get(t.shape), 'after'); }
+      if (v.after) { const made = v.after !== v.before && v.after.shape; walk(v.after.stops, made ? made.key : t.shape, made ? made.points : shapes.get(t.shape), 'after', made ? made.straight : []); }
       const cells = lined(v);
       cells.forEach((c, j) => {
         if (c.state === 'changed') seen.get(c.stop).retimed = true;
@@ -526,7 +530,7 @@
       });
     }
     const state = (x) => (!x.before ? 'new' : !x.after ? 'dropped' : 'kept');
-    return { segments: [...segments.values()].map(({ from, to, points, retimed, ...x }) => ({ from, to, points, retimed, state: state(x) })), stops: [...seen.values()].map((x) => ({ stop: x.stop, state: state(x) === 'kept' && x.retimed ? 'retimed' : state(x) })) };
+    return { segments: [...segments.values()].map(({ from, to, points, straight, retimed, ...x }) => ({ from, to, points, straight, retimed, state: state(x) })), stops: [...seen.values()].map((x) => ({ stop: x.stop, state: state(x) === 'kept' && x.retimed ? 'retimed' : state(x) })) };
   }
 
   /* ---------- report ---------- */
