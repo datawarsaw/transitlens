@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 OFFLINE = Path(__file__).resolve().parent / "offline"
-SHA256 = "3cc02986e7314e2b16e17c075cbbbaf00f555941117daf628417231b6157ea38"
+SHA256 = "c86cc14b72783e893c6ec06f4aa5cf5b41b781655f0eef3cb10fbf7c50094c57"
 
 
 class OfflinePageTest(unittest.TestCase):
@@ -61,8 +61,10 @@ class OfflinePageTest(unittest.TestCase):
             self.assertIn((OFFLINE / "pdf" / name).read_text(encoding="utf-8").strip(), self.page, name)
         for name in ("feed-reader.js", "stop-match.js", "match-ui.js", "match-ui.css"):
             self.assertIn((OFFLINE / "match" / name).read_text(encoding="utf-8").strip(), self.page, name)
-        for name in ("update-core.js", "update-feed.js", "update-view.js", "update-ui.js", "update-ui.css"):
+        for name in ("update-core.js", "update-feed.js", "feed-client.js", "update-view.js", "update-ui.js", "update-ui.css"):
             self.assertIn((OFFLINE / "update" / name).read_text(encoding="utf-8").strip(), self.page, name)
+        for name in ("roads.js", "route-core.js", "route-view.js", "route-ui.js", "route-ui.css"):
+            self.assertIn((OFFLINE / "route" / name).read_text(encoding="utf-8").strip(), self.page, name)
 
     def test_embedded_downloads_match_their_hashes(self):
         samples = json.loads(re.search(r"^const data=(\{.*\});?$", self.page, re.MULTILINE).group(1))

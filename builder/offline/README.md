@@ -13,6 +13,8 @@ It is separate from the local Python app in the parent folder. That app has its 
 5. Optionally open the map editor to move stops, reorder them and add route shapes.
 6. Download the GTFS ZIP or an edited Excel copy, or [update a GTFS feed](#update-an-existing-feed) that you already have.
 
+You can also [edit a route](#edit-a-route) of a GTFS feed directly, without a timetable file.
+
 The built-in checks cover the Builder format only. Run a full GTFS validator before you publish a feed.
 
 ## PDF timetables
@@ -102,7 +104,7 @@ A stop whose ID is not in the feed is listed under **New stops**. Nothing uses i
 
 ### Not supported, and never applied
 
-- Existing stops of the feed that the line does not serve yet, removed stops, and new stop orders.
+- Existing stops of the feed that the line does not serve yet, removed stops, and new stop orders. Use the [route editor](#edit-a-route) for these.
 - New stops in a trip that `translations.txt` refers to, or whose shape cannot be read.
 - Trips that repeat by `frequencies.txt`.
 - Removing a trip that another file refers to, such as `transfers.txt`, or changing it on only some of its dates.
@@ -110,6 +112,36 @@ A stop whose ID is not in the feed is listed under **New stops**. Nothing uses i
 - Feeds with repeated IDs, invalid times or rows with a wrong number of columns.
 
 `feed_info.txt` is not changed, so update its version and dates yourself. Run a full GTFS validator before you publish the feed. **Save change report** gives a JSON file. For approved changes, trips, services, shapes, dates and stop times are read from the finished ZIP. It also lists what was not approved, new stops, estimates, and the SHA-256 of both feeds.
+
+## Edit a route
+
+Select **Edit a route in a GTFS feed**, choose the GTFS ZIP, the line and a trip pattern. A pattern is all trips with the same stops, route shape and direction. Everything happens on your device, and you get a new ZIP.
+
+**Stops.** Add a stop that the feed already has, by name, ID or on the map. Take a stop out, or move it earlier or later. **Undo**, **Redo** and **Put back** restore earlier states. A stop that you take out stays in `stops.txt` and on all other patterns. New stops still come from a [timetable](#new-stops).
+
+**The way between two stops** is one of these. Select the line between two stops in the list to change it.
+
+| Way | Meaning |
+|---|---|
+| Route shape of the feed | The part of the old shape. Used where the stops lie within 50 m of it |
+| Along roads | The shortest way in your road file. Add points that the bus must pass to describe a detour |
+| Straight line, not a road | Only if you accept it. Dotted and captioned on the map, named in the report |
+| Way not known | No road file, no road within 50 m, or roads that do not connect. Nothing is drawn, and no departure can be approved |
+
+**Road file.** Load a GeoJSON file with lines in longitude and latitude, up to 60 MiB, for example an extract of OpenStreetMap. Roads connect only where lines share a point. The tags `oneway`, `junction=roundabout`, `access`, `bus` and `psv` are used if present, and footpaths and cycle paths are left out. Turn restrictions, heights and weights are not known. If the bus would have to turn round, the page says so. Only bus lines can follow roads.
+
+**Times** are calculated from the length of the way. Unchanged parts keep their travel time; a longer way adds time at the average speed of the trip, or at a speed that you set. Extra time for stopping is not included. You choose what happens to later stops:
+
+- **Later stops move, timing points keep their times** (default if the feed marks exact times with `timepoint=1`). If the bus would have to drive much faster to keep one, the change is refused.
+- **All later stops move**, or **all other stops keep their times**.
+
+Every calculated time is marked as an estimate, also with `timepoint=0` if the feed has that column. Correct a time for one departure, or the travel time between two stops for all departures. Times after midnight stay on their service day, such as `24:10`.
+
+**Dates and approval** work as in an update: all dates of a departure or only some, nothing approved in advance, and an approval is dropped if anything about the change becomes different. Trips that change on some dates get their own service. Old shapes, calendar rows, IDs and all other trips stay as they are. The new ZIP is read again and checked before it is saved, and **Save change report** describes it.
+
+**Refused:** trips in `frequencies.txt`; new stop orders for trips that `translations.txt` refers to; taking out or moving stops of trips that another file refers to, or changing them on only some dates; the same stop twice in a row; more than 100 km/h; times that run backwards or start before the service day; and shapes that cannot be read. If the feed has no shape for the trips, none is written.
+
+Save one pattern at a time. **Edit the saved feed further** continues with the result, for example with the other direction.
 
 ## Map editor and route shapes
 
@@ -142,10 +174,10 @@ It also embeds the XML parser [sax](https://github.com/isaacs/sax-js) 1.6.1, und
 
 ## Checks
 
-The PDF import, the stop matching and the feed update are built from [pdf/](pdf), [match/](match) and [update/](update): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
+The PDF import, the stop matching, the feed update and the route editor are built from [pdf/](pdf), [match/](match), [update/](update) and [route/](route): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
 
 ```powershell
 uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offline-qa
 ```
 
-This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. In a third feed it adds a new stop, and compares the ZIP with the change report. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
+This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. In a third feed it adds a new stop, and compares the ZIP with the change report. In a fourth feed it changes a route along synthetic roads. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.

@@ -13,7 +13,8 @@ It also imports a synthetic Finnish PDF timetable, resolves every open question,
 and exports it, and checks that scans and other unsupported PDFs are refused. Stops of a PDF and of
 a workbook are matched to a synthetic GTFS feed. A second synthetic feed is updated with a workbook,
 and the result is compared with the original by separate Python code for every service day. A third
-feed gets a new stop; the ZIP, the change report and the before and after views must agree.
+feed gets a new stop; the ZIP, the change report and the before and after views must agree. In a
+fourth feed the route editor changes stops, the way and times along synthetic roads.
 
 Uses synthetic files only. Any failed check exits non-zero.
 """
@@ -1138,6 +1139,255 @@ def new_stops(page: Page, out: Path) -> dict[str, bytes]:
     return {"new-stop": result}
 
 
+def straight_line_captions(page: Page) -> list[str]:
+    return [t for t in page.locator(".route-map text").all_text_contents() if "not a road" in t]
+
+
+def route_editor(page: Page, out: Path) -> dict[str, bytes]:
+    folder = out / "route"
+    folder.mkdir()
+    sample = load_module(OFFLINE / "make_gtfs_sample.py")
+    source, base, roads = sample.route_files(), folder / "linja5.zip", folder / "tiet.geojson"
+    base.write_bytes(sample.feed(source))
+    roads.write_bytes(sample.roads())
+    review, notice, write = page.locator("#route-review"), page.locator("#notice"), page.locator('#route-review [data-key="write"]')
+
+    def key(name: str):
+        return page.locator(f'#route-review [data-key="{name}"]')
+
+    def way(start: str, end: str):
+        return page.get_by_role("button", name=re.compile(f"^Way from {start} to {end}:"))
+
+    def order() -> list[str]:
+        return page.locator(".route-stop").evaluate_all("l => l.map(e => e.dataset.row)")
+
+    def new_times() -> list[str]:
+        return page.locator("#route-times input").evaluate_all("l => l.map(e => e.value)")
+
+    page.locator("#route-open").click()
+    expect(page.locator("#route-title")).to_be_focused()
+    page.locator("#route-file").set_input_files({"name": "rikki.zip", "mimeType": "application/zip", "buffer": base.read_bytes()[:900]})
+    expect(review.get_by_role("alert")).to_contain_text("not a complete ZIP")
+    page.locator("#route-file").set_input_files(base)
+    key("line").select_option(label="5 · Satamatie - Äijälä [L5]")
+    expect(key("pattern")).to_contain_text("Satamatie → Äijälä · 8 departures · 4 stops")
+    check(order() == ["0301", "0302", "0303", "0304"], f"Pattern: {order()}")
+    expect(write).to_have_count(0)
+
+    # Without roads there is no way to a stop beside the line, and nothing can be approved.
+    key("search").fill("rantak")
+    key("found 0321").click()
+    expect(key("place")).to_be_focused()
+    expect(key("place")).to_have_value("3")
+    key("add").click()
+    check(order() == ["0301", "0302", "0303", "0321", "0304"], f"After adding: {order()}")
+    expect(notice).to_contain_text("8 departures would change, 8 of them cannot be applied yet")
+    expect(page.locator("#route-blocked")).to_contain_text("The way from Koulu, piha to Rantakatu is not known. No road file is loaded.")
+    expect(page.locator('.route-map [data-way="open"]')).to_have_count(0)
+    expect(write).to_be_disabled()
+    for name, data, reason in (("kartta.geojson", b"{", "not a GeoJSON file"), ("tm35.geojson", json.dumps({"type": "LineString", "coordinates": [[327000, 6822000], [327100, 6822000]]}).encode(), "longitude and latitude")):
+        page.locator("#route-roads").set_input_files({"name": name, "mimeType": "application/json", "buffer": data})
+        expect(review.get_by_role("alert")).to_contain_text(reason)
+    page.locator("#route-roads").set_input_files(roads)
+    expect(page.locator("#route-roads-state")).to_contain_text("4 roads, 1 path not for buses left out · with one-way streets")
+    expect(page.locator('.route-map [data-way="road"]')).to_have_count(2)
+    expect(page.locator(".route-map .straight")).to_have_count(0)
+
+    # The end is a timing point. It is not moved silently.
+    expect(page.locator("#route-blocked")).to_contain_text("Äijälä must stay at 06:15, because it is a timing point of the feed")
+    key("later all").check()
+    expect(page.locator("#route-blocked")).to_have_count(0)
+    expect(page.locator('#route-times tr[data-stop="0321"]')).to_contain_text("estimate")
+    estimated = new_times()
+    check(estimated[:3] == ["06:00:20", "06:04:20", "06:09:20"] and "06:12:00" < estimated[3] < "06:15:00" and estimated[4] > "06:18:00", f"Estimates: {estimated}")
+    page.locator(".route-mapbox").screenshot(path=out / "route-map.png")
+
+    # A straight line only if the user accepts it, and always with its name.
+    way("Koulu, piha", "Rantakatu").click()
+    page.get_by_role("radio", name=re.compile("Accept a straight line")).check()
+    check(straight_line_captions(page) == ["straight line, not a road"], f"Captions: {straight_line_captions(page)}")
+    expect(page.locator("#route-facts")).to_contain_text("Straight line, not a road: Koulu, piha → Rantakatu")
+    dash = page.locator('.route-map [data-way="straight"] .straight').evaluate("e => getComputedStyle(e).strokeDasharray")
+    check(dash != "none", "The straight line looks like a road")
+    page.locator(".route-mapbox").screenshot(path=out / "route-straight.png")
+    key("undo").click()
+    expect(page.locator(".route-map .straight")).to_have_count(0)
+
+    # A stop on an unconnected road: a reason, but no line. Undo by keyboard.
+    key("search").fill("0322")
+    key("found 0322").click()
+    key("add").click()
+    expect(page.locator("#route-blocked")).to_contain_text("The roads near these stops are not connected in the file")
+    key("undo").focus()
+    page.keyboard.press("Enter")
+    check(order() == ["0301", "0302", "0303", "0321", "0304"], f"After undo: {order()}")
+    key("redo").click()
+    check("0322" in order(), "Redo did not bring the stop back")
+    key("undo").click()
+
+    # Take a stop out, move one and put both back.
+    key("remove o1").click()
+    expect(notice).to_contain_text("Välipysäkki taken out of this pattern. The stop stays in the feed.")
+    expect(page.locator('.route-map .stop.dropped[data-stop="0302"]')).to_have_count(1)
+    key("back 1").click()
+    key("later n1").click()
+    check(order() == ["0301", "0302", "0303", "0304", "0321"], f"After moving: {order()}")
+    expect(key("row n1")).to_be_focused()
+    key("undo").click()
+
+    # A detour through a chosen point: by typing, and on the map.
+    way("Satamatie", "Välipysäkki").click()
+    page.get_by_role("radio", name=re.compile("Follow roads")).check()
+    old_way = way("Satamatie", "Välipysäkki").text_content()
+    key("spot o0>o1").fill("61.0, 20")
+    key("add spot").click()
+    expect(notice).to_contain_text("There is no road within 50 m of this point")
+    key("on map").click()
+    expect(page.locator(".route-map.adding")).to_have_count(1)
+    where = page.evaluate("""() => { const svg = document.querySelector('.route-map'), r = svg.getBoundingClientRect(), roads = svg.querySelector('path.roads'), box = svg.viewBox.baseVal;
+      // The bend of the one-way street at 61.705, 23.115: the point of the roads that is farthest to the right of the old way.
+      const lines = roads.getAttribute('d').split('M').filter(Boolean).map(l => l.split('L').map(p => p.split(' ').map(Number))), bend = lines.find(l => l.length === 3)[1];
+      svg.scrollIntoView({block: 'center'}); const s = svg.getBoundingClientRect(); return [s.left + bend[0] * s.width / box.width, s.top + bend[1] * s.height / box.height]; }""")
+    page.mouse.click(*where)
+    expect(notice).to_contain_text("The way passes the chosen point")
+    detour = way("Satamatie", "Välipysäkki").text_content()
+    check(detour != old_way and "along roads" in detour, f"Detour: {old_way} -> {detour}")
+    expect(page.locator(".route-map .via")).to_have_count(1)
+    page.locator(".route-mapbox").screenshot(path=out / "route-detour.png")
+    key("undo").click()
+    key("undo").click()
+    expect(way("Satamatie", "Välipysäkki")).to_contain_text("route shape of the feed")
+
+    # Only two dates. Trips of the shared service get their own copies.
+    key("scope some").check()
+    key("from").fill("2027-01-07")
+    key("from").dispatch_event("change")
+    key("to").fill("2027-01-10")
+    key("to").dispatch_event("change")
+    expect(notice).to_contain_text("8 departures would change, 1 of them cannot be applied yet")
+    expect(page.locator("#route-blocked")).to_contain_text("Other files refer to this trip (transfers.txt: 1)")
+
+    # Dates on which the departure that is shown does not run.
+    key("from").fill("2027-01-10")
+    key("from").dispatch_event("change")
+    expect(key("trip")).to_have_value("su-600")
+    key("trip").select_option("arki-360")
+    expect(review).to_contain_text("This departure does not run on the chosen dates")
+    expect(page.locator("#route-times input")).to_have_count(0)
+    key("from").fill("2027-01-07")
+    key("from").dispatch_event("change")
+    key("trip").select_option("arki-360")
+
+    # Correct a time by hand. It is not an estimate any more.
+    time = key("time n1")
+    time.fill("6.99")
+    time.press("Tab")
+    expect(notice).to_contain_text("Write the time as HH:MM")
+    time.fill("06:13")
+    time.press("Tab")
+    expect(page.locator('#route-times tr[data-stop="0321"]')).to_contain_text("set by hand")
+    expect(page.locator('#route-times tr[data-stop="0321"]')).not_to_contain_text("estimate")
+
+    page.locator('[data-key="fold items"]').click()
+    expect(review.locator(".match-tag.yes", has_text="Approved")).to_have_count(0)
+    page.locator('[data-key="fold grid"]').click()
+    grid = page.locator("#route-review .update-grid")
+    expect(grid.locator('tr[data-stop="0321"] td').first).to_contain_text("New: 06:13")
+    key("compare approved").check()
+    expect(grid.locator('tr[data-stop="0321"]')).to_have_count(0)
+    key("approve all").click()
+    expect(grid.locator('tr[data-stop="0321"] td').first).to_contain_text("New: 06:13")
+    expect(write).to_be_enabled()
+    # Any other change takes the approvals back.
+    key("speed").fill("30")
+    key("speed").press("Tab")
+    expect(notice).to_contain_text("approvals were removed because the changes are different now")
+    key("undo").click()
+    key("approve all").click()
+    page.locator('.match-card[data-trip="arki-600"] input[type=checkbox]').uncheck()
+    step_layout(page, "route editor", "#route-review")
+    small = page.evaluate("""() => [...document.querySelectorAll('#route-review :is(button, select, summary, input:not([hidden]))')]
+      .filter(e => { const r = e.getBoundingClientRect(); return r.height > 0 && !e.matches('[type=radio],[type=checkbox]') && (r.height < 24 || r.width < 24); }).map(e => e.dataset.key)""")
+    check(not small, f"Controls are too small to touch: {small}")
+    result = download(page, "Save edited GTFS", out / "route-edited.zip")
+    expect(page.locator("#route-done")).to_contain_text("exactly the approved changes")
+    review.screenshot(path=out / "route.png")
+    log = json.loads(download(page, "Save change report", out / "route-edited-report.json"))
+
+    # The ZIP and the report, read without any code of the page.
+    with zipfile.ZipFile(io.BytesIO(result)) as archive:
+        content = {name: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    check(list(content) == list(source), "The edited ZIP has other files")
+    for name in source:
+        if name in ("agency.txt", "stops.txt", "routes.txt", "transfers.txt", "feed_info.txt", "oma_tieto.txt"):
+            check(content[name] == source[name], f"{name} changed")
+        elif name != "trips.txt":
+            check(content[name].startswith(source[name]), f"{name} lost or changed old rows")
+    before, after, weekend = service_runs(base.read_bytes()), service_runs(result), datetime.date(2027, 1, 10)
+    changed = sorted(d for d in before.keys() | after.keys() if before[d] != after[d])
+    check(changed == [datetime.date(2027, 1, d) for d in (7, 8, 9, 10)], f"Changed dates: {changed}")
+
+    def served(runs):
+        return sorted(run[3][0][3][:5] for run in runs.elements() if any(stop[1] == "0321" for stop in run[3]))
+
+    for date in changed:
+        want = ["10:00"] if date == weekend else ["06:00", "07:00", "12:00", "12:10", "23:50"]
+        check(served(after[date]) == want and not served(before[date]), f"{date}: Rantakatu is served at {served(after[date])}")
+        rest = [Counter({k: n for k, n in runs[date].items() if k[0] != "L5" or k[2] != "0"}) for runs in (before, after)]
+        check(rest[0] == rest[1], f"{date}: another line or direction changed")
+    files = tables(result)
+
+    def records(name):
+        return [dict(zip(files[name][0], line)) for line in files[name][1:]]
+
+    shapes, times, trips = defaultdict(list), defaultdict(list), {t["trip_id"]: t for t in records("trips.txt")}
+    for p in records("shapes.txt"):
+        shapes[p["shape_id"]].append((float(p["shape_pt_lat"]), float(p["shape_pt_lon"])))
+    check(sorted(shapes) == ["R5", "R5_u1"], f"Shapes: {sorted(shapes)}")
+    # Worked out by hand: the old way to Koulu, then Rantakatu round to Äijälä.
+    check(shapes["R5_u1"] == [(61.7, 23.1), (61.71, 23.11), (61.72, 23.12), (61.72, 23.135), (61.73, 23.135), (61.73, 23.13)], f"New shape: {shapes['R5_u1']}")
+    for t in records("stop_times.txt"):
+        times[t["trip_id"]].append((int(t["stop_sequence"]), t["stop_id"], t["arrival_time"], t["departure_time"], t["timepoint"]))
+    check(len(log["approved"]) == 6, f"Report: {len(log['approved'])} approved")
+    for a in log["approved"]:
+        written, rows = a["written"], sorted(times[a["written"]["trip_id"]])
+        check((written["service_id"], written["shape_id"]) == tuple(trips[written["trip_id"]][k] for k in ("service_id", "shape_id")), str(written))
+        check([(s["stop_id"], s["after"]["arrival"], s["after"]["departure"]) for s in a["stop_times"]] == [r[1:4] for r in rows], f"Report times differ from the ZIP: {written}")
+        check(all(r[4] == "0" for s, r in zip(a["stop_times"], rows) if s["estimated"]), f"Estimates are not marked in the ZIP: {rows}")
+        check(rows[3][3] == "06:13:00" if a["feed_trip"] == "arki-360" else a["stop_times"][3]["estimated"], f"{a['feed_trip']}: {rows[3]}")
+        check(all(x[2] <= x[3] and (not i or rows[i - 1][3] <= x[2]) for i, x in enumerate(rows)), f"Times run backwards: {rows}")
+    night = next(a for a in log["approved"] if a["feed_trip"] == "arki-1430")
+    check(night["stop_times"][-1]["after"]["arrival"] > "24:07:00", f"Night trip: {night['stop_times'][-1]}")
+    check([s["source"] for s in log["route_edit"]["segments"]] == ["route shape of the feed"] * 2 + ["road file"] * 2, f"{log['route_edit']['segments']}")
+    check(log["updated_feed_sha256"] == sha256(result) and log["feed_sha256"] == sha256(base.read_bytes()), "Report hashes")
+    check(sorted(n["feed_trip"] for n in log["not_approved"]) == ["arki-480", "arki-600"], f"Not approved: {log['not_approved']}")
+
+    # On all dates: a stop on the way keeps the shape, and rows are edited in place. Then go on with the saved feed.
+    key("reset").click()
+    key("scope all").check()
+    key("later timing").check()
+    page.locator('.route-map [data-other="0320"]').scroll_into_view_if_needed()
+    page.locator('.route-map [data-other="0320"] circle.grip').click(force=True)
+    expect(page.locator("#route-candidate")).to_contain_text("Kirkonmäki [0320]")
+    key("add").click()
+    key("approve all").click()
+    whole = download(page, "Save edited GTFS", out / "route-on-the-way.zip")
+    with zipfile.ZipFile(io.BytesIO(whole)) as archive:
+        inside = {n: archive.read(n).decode("utf-8") for n in archive.namelist()}
+    check([n for n in source if inside[n] != source[n]] == ["stop_times.txt"], "A stop on the way changed another file")
+    rows = [r.split(",") for r in inside["stop_times.txt"].splitlines() if r.startswith("arki-360,")]
+    check([(r[3], r[4], r[5]) for r in rows] == [("0301", "10", "1"), ("0302", "20", "0"), ("0320", "21", "0"), ("0303", "30", "0"), ("0304", "40", "1")], f"In place: {rows}")
+    check([r[1] for r in rows if r[3] != "0320"] == ["06:00:20", "06:04:20", "06:09:20", "06:15:20"], f"Other times changed: {rows}")
+    page.get_by_role("button", name="Edit the saved feed further").click()
+    expect(notice).to_contain_text("Choose a line of linja5-edited.zip")
+    key("line").select_option(label="5 · Satamatie - Äijälä [L5]")
+    expect(key("pattern")).to_contain_text("5 stops")
+    page.get_by_role("button", name="Close").click()
+    expect(review).to_have_count(0)
+    print("PASS route editor: stops added, taken out and moved, roads and straight lines told apart, and the report equals the ZIP")
+    return {"route-edited": result, "route-on-the-way": whole}
+
+
 def rejected_file(page: Page, out: Path) -> None:
     bad = out / "not-a-workbook.xlsx"
     bad.write_bytes(b"This is not an Excel workbook.")
@@ -1202,6 +1452,7 @@ def main() -> int:
                 feeds[label].update(stop_matching(page, engine, folder))
                 feeds[label].update(feed_update(page, engine, folder))
                 feeds[label].update(new_stops(page, folder))
+                feeds[label].update(route_editor(page, folder))
                 problems[:] = [p for p in problems if "https://example.com/" not in p]  # The blocked test request above.
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)

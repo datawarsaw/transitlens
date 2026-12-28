@@ -1,0 +1,60 @@
+/* The rest comes from ../update/update-ui.css, which covers both screens. */
+#route-review section{display:block}
+#route-review #route-times :is(th,td){font:13px "Segoe UI",Arial,sans-serif;white-space:normal;letter-spacing:0;text-transform:none}
+#route-review #route-times{width:100%}
+#route-review #route-times td:nth-child(2){white-space:nowrap}
+.route-work{display:grid;gap:16px;margin-top:10px}
+.route-work>*{min-width:0}
+@media(min-width:1001px){.route-work{grid-template-columns:minmax(0,52fr) minmax(0,46fr)}.route-mapbox{position:sticky;top:8px;align-self:start}#route-review .route-list{max-height:640px;overflow:auto}}
+.route-map{touch-action:pan-y;cursor:grab}
+.route-map.adding{cursor:crosshair}
+.route-map .grip{fill:none;stroke:none;pointer-events:all}
+.route-map path.grip{stroke:transparent;stroke-width:18;pointer-events:stroke}
+.route-map :is(.stop,.other,path.grip){cursor:pointer}
+.route-map.adding :is(.stop,.other,path.grip){cursor:crosshair}
+.update-map .roads{fill:none;stroke:#cdd5cb;stroke-width:1.6}
+.update-map .seg .halo{stroke:#f2c14e;stroke-width:12;stroke-dasharray:none;opacity:.75}
+.update-map .stop .chosen{fill:none;stroke:#b87a00;stroke-width:3}
+.update-map .other{fill:#8a978d;stroke:#f7f8f3;stroke-width:1}
+.update-map .other.on{fill:#b87a00}
+.update-map .via{fill:#192f32;stroke:#fff;stroke-width:1.5}
+#route-review .route-tools{margin-bottom:8px}
+#route-review .route-tools button{min-width:36px;min-height:36px;padding:6px 10px}
+#route-review :is(input[type=text],input[type=search],input[type=date]){font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
+#route-review input[aria-invalid=true]{border:2px solid #a8371f;background:#fff3ee}
+#route-review .route-add label{display:block}
+#route-review .route-add{margin-bottom:12px}
+#route-review .route-found{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;max-height:230px;overflow:auto}
+#route-review .route-found button{width:100%;text-align:left;overflow-wrap:anywhere}
+#route-review .route-list{list-style:none;margin:0;padding:3px}
+#route-review .route-stop{display:flex;align-items:center;gap:8px;border:1px solid #deded3;border-radius:10px;background:#fff;padding:5px 6px 5px 10px}
+#route-review .route-stop.on{border-color:#b87a00;box-shadow:0 0 0 2px #f2c14e}
+.route-number{flex:none;min-width:20px;font-weight:700;color:#496162}
+#route-review .route-name{flex:1;min-width:0;border:0;background:none;text-align:left;padding:7px 2px;font-weight:400;overflow-wrap:anywhere;color:#192f32}
+#route-review .route-name b{font-size:14px}
+#route-review .route-name small{font:12px "Segoe UI",Arial,sans-serif;letter-spacing:0;text-transform:none;color:#496162}
+#route-review .route-name .match-tag{margin-left:6px}
+.route-buttons{flex:none;display:flex;gap:4px}
+#route-review .route-buttons button{width:36px;min-width:36px;min-height:36px;padding:0;font-size:15px}
+#route-review .route-way{border-left:3px solid #8a978d;margin:2px 0 2px 19px;padding:0 0 0 8px}
+#route-review .route-way.changed{border-left-color:#1b7a4b}
+#route-review .route-way.must{border-left:3px dotted #6b4600}
+#route-review .route-way.wrong{border-left:3px dashed #a8371f}
+#route-review .route-way>button{border:0;background:none;text-align:left;padding:6px 4px;min-height:32px;font-size:12.5px;font-weight:400;color:#3f5557;text-decoration:underline dotted;text-underline-offset:3px}
+#route-review .route-way.changed>button{color:#17613b;font-weight:600}
+#route-review .route-way.must>button{color:#6b4600;font-weight:600}
+#route-review .route-way.wrong>button{color:#8c2f1b;font-weight:700}
+.route-panel{border:1px solid #deded3;border-radius:10px;background:#fff;padding:8px 12px;margin:2px 0 8px}
+#route-review .route-panel legend{font-weight:700;margin-bottom:2px}
+#route-review .route-panel .match-option:has(:disabled){cursor:default;color:#59676a}
+.route-via ol{margin:4px 0 8px;padding-left:22px;font-size:13px}
+#route-review .route-via button{min-height:32px}
+.route-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0 4px}
+.route-row label{flex:1 1 170px}
+#route-review .route-lost{margin-top:10px;font-size:13px}
+.route-lost ul{margin:4px 0;padding-left:18px}
+.route-lost li{margin:4px 0}
+#route-review input.route-time[type=text]{width:96px;display:inline-block;padding:6px;font-variant-numeric:tabular-nums}
+#route-review input.route-time.hand[type=text]{border:2px solid #1d5c9e;background:#f2f7fd}
+#route-review #route-times button{padding:4px 9px;min-height:30px;margin-left:4px}
+#route-review .pdf-days label{min-height:32px}

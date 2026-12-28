@@ -1,7 +1,7 @@
 {
   "name": "transitlens-pdf-import",
   "private": true,
-  "description": "Builds the PDF import, stop matching and feed update parts of builder/offline/index.html",
-  "scripts": { "build": "node build.mjs", "check": "node build.mjs --check", "test": "node --test pdf-table.test.js ../match/match.test.js ../update/update.test.js ../update/new-stops.test.js" },
+  "description": "Builds the PDF import, stop matching, feed update and route editor parts of builder/offline/index.html",
+  "scripts": { "build": "node build.mjs", "check": "node build.mjs --check", "test": "node --test pdf-table.test.js ../match/match.test.js ../update/update.test.js ../update/new-stops.test.js ../route/roads.test.js ../route/route.test.js" },
   "devDependencies": { "esbuild": "0.28.2", "pdfjs-dist": "6.5.438" }
 }

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import sys
 import unicodedata
 import zipfile
@@ -107,6 +108,37 @@ def shaped_files() -> dict[str, str]:
     points = ("61.70,23.10", "61.71,23.11", "61.72,23.12", "61.725,23.1262", "61.73,23.13")
     content["shapes.txt"] = "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n" + "".join(f"R5,{p},{i}\n" for i, p in enumerate(points, 1))
     return content
+
+
+def route_files() -> dict[str, str]:
+    """The feed with a route shape, for the route editor: exact times at both ends, and three stops that no line serves.
+
+    Kirkonmäki lies on the way, Rantakatu on another road, Saari on a road that is not connected to the others.
+    """
+    content = shaped_files()
+    content["stops.txt"] += ('"0320","Kirkonmäki",61.7151,23.1150,""\n"0321","Rantakatu",61.7200,23.1350,""\n'
+                             '"0322","Saari",61.7400,23.1500,""\n')
+    header, *rows = content["stop_times.txt"].splitlines()
+    ends = {}
+    for row in rows:
+        ends.setdefault(row.split(",")[0], []).append(row)
+    exact = {row for trip in ends.values() for row in (trip[0], trip[-1])}
+    content["stop_times.txt"] = "\n".join([header + ",timepoint", *(r + (",1" if r in exact else ",0") for r in rows)]) + "\n"
+    return content
+
+
+def roads() -> bytes:
+    """Invented roads for route_files(). The old way, a loop by Rantakatu, a footpath, a one-way street and an island."""
+    lines = [
+        ({"highway": "secondary", "name": "Päätie"}, [(61.70, 23.10), (61.71, 23.11), (61.72, 23.12), (61.725, 23.1262), (61.73, 23.13)]),
+        ({"highway": "residential", "name": "Rantakatu"}, [(61.72, 23.12), (61.72, 23.135), (61.73, 23.135), (61.73, 23.13)]),
+        ({"highway": "footway"}, [(61.72, 23.135), (61.73, 23.13)]),
+        ({"highway": "tertiary", "name": "Kiertotie", "oneway": "yes"}, [(61.70, 23.10), (61.705, 23.115), (61.72, 23.12)]),
+        ({"highway": "residential", "name": "Saarentie"}, [(61.74, 23.148), (61.74, 23.152)]),
+    ]
+    features = [{"type": "Feature", "properties": p, "geometry": {"type": "LineString", "coordinates": [[lon, lat] for lat, lon in points]}}
+                for p, points in lines]
+    return json.dumps({"type": "FeatureCollection", "attribution": "Synthetic roads (CC0-1.0)", "features": features}, ensure_ascii=False).encode()
 
 
 def update_feed() -> bytes:
