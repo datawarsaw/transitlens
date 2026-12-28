@@ -1,4 +1,4 @@
-// Puts the PDF import, the stop matching (../match), the feed update (../update) and the route editor (../route) into ../index.html: node build.mjs, or node build.mjs --check to compare only.
+// Puts the PDF import, the stop matching (../match), the feed update (../update), the route editor (../route) and the Timetable Studio (../times) into ../index.html: node build.mjs, or node build.mjs --check to compare only.
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -55,13 +55,17 @@ const ROUTE_START = '<!-- route-editor:start (built by builder/offline/pdf/build
 const editor = ['roads.js', 'route-core.js', 'route-view.js', 'route-ui.js'].map((name) => read(`../route/${name}`).trim());
 for (const code of editor) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
 const route = [ROUTE_START, `<style>\n${read('../route/route-ui.css').trim()}\n</style>`, ...editor.map((code) => `<script>\n${code}\n</script>`), ROUTE_END].join('\n');
+const TIMES_START = '<!-- timetable-studio:start (built by builder/offline/pdf/build.mjs) -->', TIMES_END = '<!-- timetable-studio:end -->';
+const studio = ['times-core.js', 'times-view.js', 'times-ui.js'].map((name) => read(`../times/${name}`).trim());
+for (const code of studio) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
+const times = [TIMES_START, `<style>\n${read('../times/times-ui.css').trim()}\n</style>`, ...studio.map((code) => `<script>\n${code}\n</script>`), TIMES_END].join('\n');
 function place(text, start, end, content) {
   const at = text.indexOf(start), to = text.indexOf(end);
   const out = at < 0 ? text.replace(/\n<\/html>\n$/, () => `\n${content}\n</html>\n`) : text.slice(0, at) + content + text.slice(to + end.length);
   if (!out.includes(content)) throw Error('Could not place a part in index.html.');
   return out;
 }
-const next = [[START, END, block], [MATCH_START, MATCH_END, match], [UPDATE_START, UPDATE_END, update], [ROUTE_START, ROUTE_END, route]].reduce((text, part) => place(text, ...part), page);
+const next = [[START, END, block], [MATCH_START, MATCH_END, match], [UPDATE_START, UPDATE_END, update], [ROUTE_START, ROUTE_END, route], [TIMES_START, TIMES_END, times]].reduce((text, part) => place(text, ...part), page);
 if (process.argv.includes('--check')) {
   if (next !== page) { console.error('index.html does not match its sources. Run: node build.mjs'); process.exit(1); }
   console.log('index.html matches its sources.');

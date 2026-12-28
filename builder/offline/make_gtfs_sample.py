@@ -127,6 +127,16 @@ def route_files() -> dict[str, str]:
     return content
 
 
+def times_files() -> dict[str, str]:
+    """The feed for the route editor, for the Timetable Studio: arki-600 waits two minutes at Koulu, arki-660 skips Välipysäkki,
+    and arki-720 has no times at Välipysäkki."""
+    content = route_files()
+    content["stop_times.txt"] = content["stop_times.txt"].replace("arki-600,10:09:20,10:09:20,", "arki-600,10:07:20,10:09:20,").replace("arki-720,12:04:20,12:04:20,", "arki-720,,,")
+    content["trips.txt"] += 'L5,ARKI,arki-660,"Äijälä",0,,1,R5\n'
+    content["stop_times.txt"] += "".join(f"arki-660,{t},{t},{stop},{n},{exact}\n" for t, stop, n, exact in (("11:00:20", "0301", 10, 1), ("11:08:20", "0303", 20, 0), ("11:14:20", "0304", 30, 1)))
+    return content
+
+
 def roads() -> bytes:
     """Invented roads for route_files(). The old way, a loop by Rantakatu, a footpath, a one-way street and an island."""
     lines = [

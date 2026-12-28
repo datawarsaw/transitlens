@@ -282,6 +282,7 @@
           if (!e.arr) { set(cells, col, 'service_id', next); return cells; }
           const list = versionRows(cells, col, trips.get(id), e, i), own = list.findIndex(([j]) => !e.from || e.from[j] === i);
           for (const [, n] of list) set(n, col, 'service_id', next);
+          if (e.exact && JSON.stringify(list[own][1]) === JSON.stringify(cells)) return true;
           return { before: list.slice(0, own).map((r) => r[1]), cells: list[own][1], after: list.slice(own + 1).map((r) => r[1]) };
         }, () => [...rows.values()].flatMap((l) => l.sort((a, b) => a[0] - b[0]).map((r) => r[1])), tell));
       }
@@ -312,7 +313,8 @@
       // One old row in its new version, with the rows of new stops that follow it. New stops at the start come before the first row.
       function versionRows(cells, col, trip, v, i) {
         const row = copy(cells), order = v.from || trip.stops.map((_, k) => k), at = order.indexOf(i), out = [[at, row]];
-        const time = (c, j) => { if (v.arr[j] !== null) set(c, col, 'arrival_time', clock(v.arr[j])); if (v.dep[j] !== null) set(c, col, 'departure_time', clock(v.dep[j])); if (v.est[j]) set(c, col, 'timepoint', '0'); };
+        const same = (mine, old, j) => v.exact && mine[j] === old[i]; // Keeps the text of ../times, such as 7:05:00, where the time stays.
+        const time = (c, j) => { if (v.arr[j] !== null && !same(v.arr, trip.arr, j)) set(c, col, 'arrival_time', clock(v.arr[j])); if (v.dep[j] !== null && !same(v.dep, trip.dep, j)) set(c, col, 'departure_time', clock(v.dep[j])); if (v.est[j]) set(c, col, 'timepoint', '0'); };
         time(row, at);
         if (!v.from) return out;
         // Numbers stay as they are where there is room; otherwise the following ones move up.

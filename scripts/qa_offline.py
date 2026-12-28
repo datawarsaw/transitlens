@@ -1392,6 +1392,269 @@ def route_editor(page: Page, out: Path) -> dict[str, bytes]:
     return {"route-edited": result, "route-on-the-way": whole}
 
 
+def studio_times(page: Page) -> dict[str, tuple[list[str], list[str]]]:
+    """For each departure: the times in the table and the times of its points in the diagram, as the page shows them."""
+    return page.evaluate("""() => { const out = {}, text = (n) => { const c = n.cloneNode(true); c.querySelectorAll('del, .update-quiet, .studio-sign, small').forEach(x => x.remove()); return c.textContent.trim(); };
+      for (const id of [...document.querySelectorAll('#studio-matrix thead [data-id]')].map(n => n.dataset.id)) {
+        document.querySelector(`#studio-matrix thead [data-id="${CSS.escape(id)}"] b`).click();
+        out[id] = [[...document.querySelectorAll(`#studio-matrix tbody [data-id="${CSS.escape(id)}"]`)].map(text).filter(t => /\\d/.test(t)),
+          [...document.querySelectorAll('.studio-plot .grip')].map(g => g.getAttribute('aria-valuetext').split(',')[0])]; }
+      return out; }""")
+
+
+def timetable_studio(page: Page, out: Path) -> dict[str, bytes]:
+    folder = out / "studio"
+    folder.mkdir()
+    sample = load_module(OFFLINE / "make_gtfs_sample.py")
+    source, base = sample.times_files(), folder / "linja5.zip"
+    base.write_bytes(sample.feed(source))
+    review, notice, write = page.locator("#studio-review"), page.locator("#notice"), page.locator('#studio-review [data-key="write"]')
+
+    def key(name: str):
+        return page.locator(f'#studio-review [data-key="{name}"]')
+
+    def cell(trip: str, row: int):
+        return key(f"cell {trip} {row}")
+
+    def shown(trip: str) -> list[str]:
+        table, diagram = studio_times(page)[trip]
+        check(table == diagram, f"{trip}: the table has {table}, the diagram {diagram}")
+        return table
+
+    def drag(trip: str, row: int, minutes: float, finger: bool = False) -> None:
+        cell(trip, row).click()
+        for _ in range(2):
+            key("zoom Zoom in").click()
+        grip = page.locator(".studio-plot .grip.here .knob")
+        grip.scroll_into_view_if_needed()
+        box, scale = grip.bounding_box(), page.evaluate("""() => { const p = document.querySelector('.studio-plot'), l = [...p.querySelectorAll('.hour')], t = (n) => { const [h, m] = n.textContent.split(':'); return h * 60 + +m; };
+          return (l[1].getAttribute('x') - l[0].getAttribute('x')) / (t(l[1]) - t(l[0])); }""")
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        if finger:
+            touch = page.context.new_cdp_session(page)
+            touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            for part in (0.3, 0.7, 1):
+                touch.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + minutes * scale * part, "y": y}]})
+            touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            return
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for part in (0.3, 0.7, 1):
+            page.mouse.move(x + minutes * scale * part, y + 3)
+
+    page.locator("#studio-open").click()
+    expect(page.locator("#studio-title")).to_be_focused()
+    page.locator("#studio-file").set_input_files({"name": "rikki.zip", "mimeType": "application/zip", "buffer": base.read_bytes()[:900]})
+    expect(review.get_by_role("alert")).to_contain_text("not a complete ZIP")
+    page.locator("#studio-file").set_input_files(base)
+    key("line").select_option(label="5 · Satamatie - Äijälä [L5]")
+    expect(key("direction")).to_contain_text("Satamatie → Äijälä · 9 departures · 2 stop patterns")
+    expect(write).to_have_count(0)
+    # A skipped stop, a stop without a time, and different arrival and departure.
+    expect(cell("arki-660", 1)).to_contain_text("Does not stop")
+    expect(cell("arki-720", 1)).to_contain_text("No time in the feed")
+    expect(cell("arki-600", 2)).to_have_text("arr 10:07:2010:09:20")
+    check(shown("arki-1430") == ["23:50:20", "23:54:20", "23:59:20", "24:05:20"], "Night trip")
+    check(all(a == b for a, b in studio_times(page).values()), "The table and the diagram differ")
+
+    # Only with the keyboard: move, type, a slip over midnight, cancel, undo.
+    cell("arki-360", 0).click()
+    page.keyboard.press("ArrowDown")
+    expect(cell("arki-360", 1)).to_be_focused()
+    page.keyboard.type("06:05")
+    page.keyboard.press("Enter")
+    expect(cell("arki-360", 2)).to_be_focused()
+    expect(notice).to_contain_text("Välipysäkki, trip arki-360 06:00:20: 06:05. 1 departure is new or changed")
+    check(shown("arki-360") == ["06:00:20", "06:05", "06:09:20", "06:15:20"], "Typed time")
+    expect(page.locator('.studio-plot .run[data-trip="arki-360"] .was')).to_have_count(1)
+    cell("arki-1430", 3).click()
+    page.keyboard.press("Enter")
+    page.keyboard.type("00:06")
+    page.keyboard.press("Enter")
+    expect(notice).to_contain_text("Write 24:06 instead of 00:06")
+    page.keyboard.press("Escape")
+    expect(cell("arki-1430", 3)).to_have_text("24:05:20")
+    expect(page.locator("#studio-one")).to_contain_text("24:05:20 is 00:05:20 on the next calendar day")
+    page.keyboard.press("Control+z")
+    check(shown("arki-360")[1] == "06:04:20", "Undo with the keyboard")
+    expect(notice).to_contain_text("Undone. No departure changes.")
+
+    # Dragging a point: both views show the time before it is let go, Escape cancels, and one step undoes it.
+    key("reach later").check()
+    drag("arki-420", 2, 4)
+    expect(cell("arki-420", 2)).to_contain_text("Now: 07:13:20")
+    expect(page.locator(".studio-plot .grip.here")).to_have_attribute("aria-valuetext", "07:13:20, in the feed 07:09:20")
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    expect(notice).to_contain_text("Moving was cancelled")
+    check(shown("arki-420") == ["07:00:20", "07:04:20", "07:09:20", "07:15:20"], "A cancelled drag changed something")
+    # A finger moves the point and does not scroll the diagram.
+    drag("arki-480", 1, 3, finger=True)
+    check(shown("arki-480") == ["08:00:20", "08:07:20", "08:12:20", "08:18:20"], f"Drag with a finger: {shown('arki-480')}")
+    key("undo").click()
+    drag("arki-420", 2, 4)
+    page.mouse.up()
+    check(shown("arki-420") == ["07:00:20", "07:04:20", "07:13:20", "07:19:20"], "Drag with later stops")
+    key("undo").click()
+    check(shown("arki-420")[2] == "07:09:20", "Undo of a drag")
+    key("redo").click()
+    # The same with the arrow keys on the point.
+    cell("arki-600", 2).click()
+    page.locator(".studio-plot .grip.here").focus()
+    for name in ("ArrowRight", "ArrowRight", "Shift+ArrowLeft"):
+        page.keyboard.press(name)
+    expect(page.locator(".studio-plot .grip.here")).to_be_focused()
+    expect(page.locator("#studio-one")).to_contain_text("stays 2 min")
+    check(shown("arki-600") == ["10:00:20", "10:04:20", "10:06:20", "10:12:20"], "Arrow keys keep the time at the stop")
+    key("undo").click()
+    check(shown("arki-600")[2] == "10:09:20", "Several presses are one step")
+
+    # New departures every 15 minutes with a longer journey in the peak. One is already there.
+    cell("arki-730", 0).click()
+    key("fold add").click()
+    key("form first").fill("12:10:20")
+    key("form last").fill("13:20")
+    expect(page.locator("#studio-plan")).to_have_text("Adds 4 departures: 12:25:20, 12:40:20, 12:55:20, 13:10:20, each on 20 dates. Leaves out 12:10:20, because a departure with the same stops is already there.")
+    key("every 30").check()
+    expect(page.locator("#studio-plan")).to_contain_text("Adds 2 departures: 12:40:20, 13:10:20")
+    key("fold rules").click()
+    key("band 0 from").fill("13:00")
+    key("band 0 to").fill("16:00")
+    key("band 0 pct").fill("150")
+    key("form profile").check()
+    key("generate").click()
+    expect(notice).to_contain_text("Two periods overlap")
+    expect(key("band 1 from")).to_be_focused()
+    key("drop band 1").click()
+    key("generate").click()
+    expect(notice).to_contain_text("2 new departures added and selected. 1 left out")
+    check([shown(t) for t in ("+1", "+2")] == [["12:40:20", "12:44:20", "12:49:20", "12:55:20"], ["13:10:20", "13:16:20", "13:23:50", "13:32:50"]], f"New: {shown('+1')} {shown('+2')}")
+    expect(page.locator("#studio-legend")).to_contain_text("New departure")
+    # A longer time at one stop, only for the selected ones, and not twice.
+    key("form row").select_option(label="Koulu, piha [0303]")
+    key("form dwell").fill("1:30")
+    key("use dwell").click()
+    key("use dwell").click()
+    expect(notice).to_contain_text("Nothing is different")
+    check(shown("+1")[2:] == ["12:50:50", "12:56:50"], f"Dwell: {shown('+1')}")
+    # Rules leave typed and dragged times alone.
+    key("fold change").click()
+    key("pick all").click()
+    key("band 0 from").fill("06:30")
+    key("use profile").click()
+    expect(notice).to_contain_text("1 departure with typed or dragged times was left alone")
+    check(shown("arki-420")[3] == "07:19:20" and shown("arki-480")[3] == "08:22:50" and shown("arki-600")[3] == "10:21:50", "Journey time in a period")
+    key("undo").click()
+
+    # Conflicts: the same vehicle on another line, overtaking, and times that cannot be.
+    key("pick none").click()
+    page.locator('#studio-matrix [data-key="cell arki-360 -1"] input').check()
+    key("form by").fill("10")
+    key("shift 1").click()
+    expect(page.locator("#studio-fresh")).to_contain_text("The same vehicle (block A1) would be on two trips at once: trip arki-360 06:10:20 and trip kuusi-380")
+    key("reach stop").check()
+    cell("arki-720", 3).click()
+    page.keyboard.press("Enter")
+    page.keyboard.type("12:30")
+    page.keyboard.press("Enter")
+    expect(page.locator("#studio-fresh")).to_contain_text("One overtakes the other before Äijälä, 12:25:20: trip arki-720 12:00:20 and trip arki-730 12:10:20")
+    expect(page.locator(".studio-plot .clash")).not_to_have_count(0)
+    page.locator("#studio-fresh li", has_text="overtakes").get_by_role("button").click()
+    expect(cell("arki-720", 3)).to_be_focused()
+    page.keyboard.press("Enter")
+    page.keyboard.type("12:05")
+    page.keyboard.press("Tab")
+    expect(page.locator("#studio-blocked")).to_contain_text("Time would run backwards from Koulu, piha 12:09:20 to Äijälä 12:05.")
+    expect(cell("arki-720", 3)).to_contain_text("Not possible")
+    page.locator("#studio-review").screenshot(path=out / "studio-conflicts.png")
+    key("undo").click()
+    key("undo").click()
+
+    # Only on some dates. A trip that transfers.txt refers to cannot be split.
+    key("scope some").check()
+    key("from").fill("2027-01-07")
+    key("from").dispatch_event("change")
+    key("to").fill("2027-01-08")
+    key("to").dispatch_event("change")
+    expect(key("date").locator("option")).to_have_count(2)
+    cell("arki-480", 0).click()
+    key("nudge 60").click()
+    expect(page.locator("#studio-blocked")).to_contain_text("Other files refer to this trip (transfers.txt: 1)")
+    key("undo").click()
+
+    # Approval belongs to what is shown. A conflict in the saved file must be confirmed.
+    expect(write).to_be_disabled()
+    key("approve all").click()
+    expect(page.locator("#studio-risk")).to_contain_text("The approved departures cause 1 conflict in the saved file")
+    expect(write).to_be_disabled()
+    key("ack").check()
+    expect(write).to_be_enabled()
+    cell("arki-360", 0).click()
+    key("nudge 60").click()
+    expect(notice).to_contain_text("1 approval was removed because the changes are different now")
+    key("undo").click()
+    key("approve all").click()
+    expect(key("ack")).not_to_be_checked()
+    key("ack").check()
+    key("fold items").click()
+    page.locator('.match-card[data-trip="+2"] input[type=checkbox]').uncheck()
+    key("fold grid").click()
+    key("compare approved").check()
+    expect(review.locator(".update-grid thead th")).to_have_count(4)
+    step_layout(page, "Timetable Studio", "#studio-review")
+    small = page.evaluate("""() => [...document.querySelectorAll('#studio-review :is(button, select, summary, input:not([hidden]))')]
+      .filter(e => { const r = e.getBoundingClientRect(); return r.height > 0 && !e.matches('[type=radio],[type=checkbox]') && (r.height < 24 || r.width < 24); }).map(e => e.dataset.key)""")
+    check(not small, f"Controls are too small to touch: {small}")
+    result = download(page, "Save new timetable", out / "studio-timetable.zip")
+    expect(page.locator("#studio-done")).to_contain_text("exactly the approved changes")
+    review.screenshot(path=out / "studio.png")
+    log = json.loads(download(page, "Save change report", out / "studio-timetable-report.json"))
+
+    # The ZIP and the report, read without any code of the page. The expected times are worked out by hand.
+    with zipfile.ZipFile(io.BytesIO(result)) as archive:
+        content = {name: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    check(list(content) == list(source), "The ZIP has other files")
+    for name in source:
+        if name != "trips.txt":  # There, trips that change on two dates get another service.
+            check(content[name].startswith(source[name]) if name in ("stop_times.txt", "calendar.txt", "calendar_dates.txt") else content[name] == source[name], f"{name} lost or changed old rows")
+    before, after = service_runs(base.read_bytes()), service_runs(result)
+    check([d for d in sorted(before.keys() | after.keys()) if before[d] != after[d]] == [datetime.date(2027, 1, d) for d in (7, 8)], "Other dates changed")
+
+    def line5(*times):
+        return ("L5", "Äijälä", "0", tuple((10 * n, stop, *(t if isinstance(t, tuple) else (t, t))) for n, (stop, t) in enumerate(zip(("0301", "0302", "0303", "0304"), times), 1)))
+
+    gone = [line5("06:00:20", "06:04:20", "06:09:20", "06:15:20"), line5("07:00:20", "07:04:20", "07:09:20", "07:15:20")]
+    there = [line5("06:10:20", "06:14:20", "06:19:20", "06:25:20"), line5("07:00:20", "07:04:20", "07:13:20", "07:19:20"), line5("12:40:20", "12:44:20", ("12:49:20", "12:50:50"), "12:56:50")]
+    for d in (7, 8):
+        day = datetime.date(2027, 1, d)
+        check((before[day] - after[day], after[day] - before[day]) == (Counter(gone), Counter(there)), f"{day}: {before[day] - after[day]} -> {after[day] - before[day]}")
+    files = tables(result)
+    trips, times = {r[2]: dict(zip(files["trips.txt"][0], r)) for r in files["trips.txt"][1:]}, defaultdict(list)
+    for r in files["stop_times.txt"][1:]:
+        times[r[0]].append((r[3], r[1], r[2], r[5]))
+    check(len(log["approved"]) == 3 and [n["based_on"] for n in log["not_approved"]] == ["arki-730"], f"Report: {log['approved']}")
+    for a in log["approved"]:
+        trip = a["written"]["trip_id"]
+        check([(x["stop_id"], x["after"]["arrival"], x["after"]["departure"]) for x in a["stop_times"]] == [r[:3] for r in times[trip]], f"{trip}: the report differs from the ZIP")
+        check([r[3] for r in times[trip]] == ["1", "0", "0", "1"], f"{trip}: timepoint changed")
+        check(trips[trip]["block_id"] == ("A1" if a["feed_trip"] == "arki-420" else ""), f"{trip}: vehicle block {trips[trip]['block_id']}")
+    check([x["set_by"] for a in log["approved"] if a["feed_trip"] == "arki-420" for x in a["stop_times"]] == ["feed", "feed", "hand", "moved"], "Who set the times")
+    check([c["type"] for c in log["timetable_edit"]["conflicts"] if c["type"] != "irregular interval"] == ["same vehicle on two trips"], f"{log['timetable_edit']['conflicts']}")
+    check(log["updated_feed_sha256"] == sha256(result) and log["feed_sha256"] == sha256(base.read_bytes()), "Report hashes")
+
+    # Go on with the saved feed: the new times are its times now, and nothing is changed.
+    page.get_by_role("button", name="Edit the saved feed further").click()
+    expect(notice).to_contain_text("Choose a line of linja5-timetable.zip")
+    key("line").select_option(label="5 · Satamatie - Äijälä [L5]")
+    key("date").select_option(label="Thu 7 Jan 2027")
+    check(sorted(t[0] for t, _ in studio_times(page).values()) == ["06:10:20", "07:00:20", "08:00:20", "10:00:20", "11:00:20", "12:00:20", "12:10:20", "12:40:20", "23:50:20"], "Round trip")
+    expect(write).to_have_count(0)
+    page.get_by_role("button", name="Close").click()
+    expect(review).to_have_count(0)
+    print("PASS Timetable Studio: typed, dragged and generated times agree in table, diagram, report and ZIP; conflicts and dates hold")
+    return {"studio-timetable": result}
+
+
 def rejected_file(page: Page, out: Path) -> None:
     bad = out / "not-a-workbook.xlsx"
     bad.write_bytes(b"This is not an Excel workbook.")
@@ -1457,6 +1720,7 @@ def main() -> int:
                 feeds[label].update(feed_update(page, engine, folder))
                 feeds[label].update(new_stops(page, folder))
                 feeds[label].update(route_editor(page, folder))
+                feeds[label].update(timetable_studio(page, folder))
                 problems[:] = [p for p in problems if "https://example.com/" not in p]  # The blocked test request above.
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)

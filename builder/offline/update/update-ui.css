@@ -1,59 +1,59 @@
 /* Shares .match-card, .match-option and the .pdf-* parts with the other screens. */
-:is(#update-review,#route-review){display:block;background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;margin-top:4px;overflow-wrap:anywhere}
-:is(#update-review,#route-review) h2:focus{outline:none}
-:is(#update-review,#route-review) h2:focus-visible,:is(#update-review,#route-review) :is(input,select,summary):focus-visible{outline:3px solid #357fbc;outline-offset:1px}
-:is(#update-review,#route-review) h3{font-size:17px;margin:18px 0 6px}
-:is(#update-review,#route-review) p{margin:6px 0 10px}
-:is(#update-review,#route-review) label,:is(#update-review,#route-review) legend{font:600 13px/1.4 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
-:is(#update-review,#route-review) select{font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
-:is(#update-review,#route-review) :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:0;flex:none;accent-color:#19393a}
-:is(#update-review,#route-review) button{padding:9px 13px;font-size:13px}
-:is(#update-review,#route-review) button:disabled{width:auto;opacity:1;background:#e9e8df;color:#59676a;border-color:#ccd2c9;cursor:not-allowed}
-:is(#update-review,#route-review) button.primary:not(:disabled){background:#19393a;color:#fff;border-color:#19393a}
-:is(#update-review,#route-review) .pdf-box p{margin:0 0 8px;color:inherit}
-:is(#update-review,#route-review) .pdf-box label{color:inherit}
-:is(#update-review,#route-review) .pdf-foot p{flex:1 1 240px;margin:0;font-size:13px}
-:is(#update-review,#route-review) .pdf-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0;min-height:32px;cursor:pointer}
-:is(#update-review,#route-review) summary{padding:7px 0;min-height:32px;cursor:pointer;font-size:13px}
-:is(#update-review,#route-review)>details>summary{font-weight:700;font-size:16px;padding:8px 0}
-:is(#update-review,#route-review) fieldset{border:0;margin:6px 0 0;padding:0;min-width:0}
-:is(#update-review,#route-review) .match-card legend,:is(#update-review,#route-review) .update-scope legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-:is(#update-review,#route-review) .match-card p{font-size:13px;margin:4px 0}
-:is(#update-review,#route-review) .match-note{color:#6b4600}
-:is(#update-review,#route-review) .match-option{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-radius:7px;cursor:pointer}
-:is(#update-review,#route-review) .match-option:has(:checked){background:#eef4f0}
+:is(#update-review,#route-review,#studio-review){display:block;background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;margin-top:4px;overflow-wrap:anywhere}
+:is(#update-review,#route-review,#studio-review) h2:focus{outline:none}
+:is(#update-review,#route-review,#studio-review) h2:focus-visible,:is(#update-review,#route-review,#studio-review) :is(input,select,summary):focus-visible{outline:3px solid #357fbc;outline-offset:1px}
+:is(#update-review,#route-review,#studio-review) h3{font-size:17px;margin:18px 0 6px}
+:is(#update-review,#route-review,#studio-review) p{margin:6px 0 10px}
+:is(#update-review,#route-review,#studio-review) label,:is(#update-review,#route-review,#studio-review) legend{font:600 13px/1.4 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
+:is(#update-review,#route-review,#studio-review) select{font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
+:is(#update-review,#route-review,#studio-review) :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:0;flex:none;accent-color:#19393a}
+:is(#update-review,#route-review,#studio-review) button{padding:9px 13px;font-size:13px}
+:is(#update-review,#route-review,#studio-review) button:disabled{width:auto;opacity:1;background:#e9e8df;color:#59676a;border-color:#ccd2c9;cursor:not-allowed}
+:is(#update-review,#route-review,#studio-review) button.primary:not(:disabled){background:#19393a;color:#fff;border-color:#19393a}
+:is(#update-review,#route-review,#studio-review) .pdf-box p{margin:0 0 8px;color:inherit}
+:is(#update-review,#route-review,#studio-review) .pdf-box label{color:inherit}
+:is(#update-review,#route-review,#studio-review) .pdf-foot p{flex:1 1 240px;margin:0;font-size:13px}
+:is(#update-review,#route-review,#studio-review) .pdf-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0;min-height:32px;cursor:pointer}
+:is(#update-review,#route-review,#studio-review) summary{padding:7px 0;min-height:32px;cursor:pointer;font-size:13px}
+:is(#update-review,#route-review,#studio-review)>details>summary{font-weight:700;font-size:16px;padding:8px 0}
+:is(#update-review,#route-review,#studio-review) fieldset{border:0;margin:6px 0 0;padding:0;min-width:0}
+:is(#update-review,#route-review,#studio-review) .match-card legend,:is(#update-review,#route-review,#studio-review) .update-scope legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:is(#update-review,#route-review,#studio-review) .match-card p{font-size:13px;margin:4px 0}
+:is(#update-review,#route-review,#studio-review) .match-note{color:#6b4600}
+:is(#update-review,#route-review,#studio-review) .match-option{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-radius:7px;cursor:pointer}
+:is(#update-review,#route-review,#studio-review) .match-option:has(:checked){background:#eef4f0}
 .update-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:14px 0}
 .update-counts div{border:1px solid #deded3;border-radius:10px;padding:9px 11px;background:#fff}
 .update-counts b{display:block;font-size:22px;line-height:1.2}
 .update-counts span{font-size:12.5px;color:#496162}
-@media(max-width:820px){:is(#update-review,#route-review){padding:14px}:is(#update-review,#route-review) .pdf-foot .pdf-actions{width:100%}:is(#update-review,#route-review) .pdf-foot .pdf-actions button{flex:1 1 130px}}
+@media(max-width:820px){:is(#update-review,#route-review,#studio-review){padding:14px}:is(#update-review,#route-review,#studio-review) .pdf-foot .pdf-actions{width:100%}:is(#update-review,#route-review,#studio-review) .pdf-foot .pdf-actions button{flex:1 1 130px}}
 #update-review #update-compare{display:block;margin-top:18px}
-:is(#update-review,#route-review) h4{font-size:14px;margin:14px 0 6px}
-:is(#update-review,#route-review) .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
-:is(#update-review,#route-review) .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-:is(#update-review,#route-review) .update-hint{font-size:12.5px;color:#496162}
-:is(#update-review,#route-review) .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
-:is(#update-review,#route-review) .update-differs td{background:#eaf1f8}
+:is(#update-review,#route-review,#studio-review) h4{font-size:14px;margin:14px 0 6px}
+:is(#update-review,#route-review,#studio-review) .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
+:is(#update-review,#route-review,#studio-review) .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(#update-review,#route-review,#studio-review) .update-hint{font-size:12.5px;color:#496162}
+:is(#update-review,#route-review,#studio-review) .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
+:is(#update-review,#route-review,#studio-review) .update-differs td{background:#eaf1f8}
 .update-grid{position:relative;max-height:70vh}
-:is(#update-review,#route-review) .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
-:is(#update-review,#route-review) .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
-:is(#update-review,#route-review) .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
-:is(#update-review,#route-review) .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
-:is(#update-review,#route-review) .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
-:is(#update-review,#route-review) .update-grid thead b{font-size:15px}
-:is(#update-review,#route-review) .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
-:is(#update-review,#route-review) .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
-:is(#update-review,#route-review) .update-grid thead th:first-child{left:0;z-index:2}
-:is(#update-review,#route-review) .update-grid tbody th small{display:block;font-weight:400;color:#496162}
-:is(#update-review,#route-review) .update-grid tbody th .match-tag{margin-left:6px}
-:is(#update-review,#route-review) .update-grid tr.new :is(th,td){background:#edf6ef}
-:is(#update-review,#route-review) .update-grid del{color:#8c2f1b}
-:is(#update-review,#route-review) .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
-:is(#update-review,#route-review) .update-grid td.new ins{color:#17613b}
-:is(#update-review,#route-review) .update-grid td.changed{background:#eaf1f8}
-:is(#update-review,#route-review) .update-grid td.gone{background:#faeeea}
-:is(#update-review,#route-review) .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
-:is(#update-review,#route-review) .update-grid .none{color:#59676a}
+:is(#update-review,#route-review,#studio-review) .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
+:is(#update-review,#route-review,#studio-review) .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
+:is(#update-review,#route-review,#studio-review) .update-grid thead b{font-size:15px}
+:is(#update-review,#route-review,#studio-review) .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
+:is(#update-review,#route-review,#studio-review) .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th:first-child{left:0;z-index:2}
+:is(#update-review,#route-review,#studio-review) .update-grid tbody th small{display:block;font-weight:400;color:#496162}
+:is(#update-review,#route-review,#studio-review) .update-grid tbody th .match-tag{margin-left:6px}
+:is(#update-review,#route-review,#studio-review) .update-grid tr.new :is(th,td){background:#edf6ef}
+:is(#update-review,#route-review,#studio-review) .update-grid del{color:#8c2f1b}
+:is(#update-review,#route-review,#studio-review) .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
+:is(#update-review,#route-review,#studio-review) .update-grid td.new ins{color:#17613b}
+:is(#update-review,#route-review,#studio-review) .update-grid td.changed{background:#eaf1f8}
+:is(#update-review,#route-review,#studio-review) .update-grid td.gone{background:#faeeea}
+:is(#update-review,#route-review,#studio-review) .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
+:is(#update-review,#route-review,#studio-review) .update-grid .none{color:#59676a}
 .update-map{display:block;width:100%;height:auto;background:#f7f8f3;border:1px solid #deded3;border-radius:10px}
 .update-map.key{display:inline-block;width:24px;height:16px;border:0;background:none;vertical-align:-3px;margin-right:6px}
 .update-map .seg{fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -76,8 +76,8 @@
 .update-map text.new{fill:#17613b}
 .update-map .scale{fill:none;stroke:#3f5557;stroke-width:1.5}
 .update-map text.scale{fill:#3f5557;stroke:none;font-size:12px}
-:is(#update-review,#route-review) .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
-:is(#update-review,#route-review) .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
-:is(#update-review,#route-review) button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
-:is(#update-review,#route-review) :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
-:is(#update-review,#route-review) .match-tag{white-space:nowrap}
+:is(#update-review,#route-review,#studio-review) .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
+:is(#update-review,#route-review,#studio-review) .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
+:is(#update-review,#route-review,#studio-review) button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
+:is(#update-review,#route-review,#studio-review) :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
+:is(#update-review,#route-review,#studio-review) .match-tag{white-space:nowrap}
