@@ -116,6 +116,21 @@ LAYOUT_PROBLEMS = """() => {
   }
   return found;
 }"""
+# What a person can see of a straight way to a new stop: dots outside every marker, the ring and the caption.
+CONNECTOR = """() => {
+  const map = document.querySelector('.update-mapbox svg.update-map'), at = e => e.getBoundingClientRect(), frame = at(map);
+  const hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5;
+  const markers = [...map.querySelectorAll('.stop')], texts = [...map.querySelectorAll('text:not(.scale)')], scale = map.viewBox.baseVal.width / frame.width;
+  let dots = 0;
+  for (const line of map.querySelectorAll('.straight')) for (let d = 0; d <= line.getTotalLength(); d += 8.1) {
+    const p = line.getPointAtLength(d), x = frame.left + p.x / scale, y = frame.top + p.y / scale;
+    if (x > frame.left && x < frame.right && y > frame.top && y < frame.bottom && !markers.some(m => { const r = at(m); return Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2) < r.width / 2 + 2; })) dots++;
+  }
+  const rings = [...map.querySelectorAll('.ring:not(.under)')], stop = at(map.querySelector('.stop.new')), notes = texts.filter(t => t.textContent.includes('straight line, not a road'));
+  return { dots, rings: rings.length, ring: rings.length ? at(rings[0]).width - stop.width : 0, notes: notes.length,
+    bad: texts.filter((a, i) => at(a).left < frame.left || at(a).right > frame.right || at(a).top < frame.top || at(a).bottom > frame.bottom
+      || texts.slice(i + 1).some(b => hit(at(a), at(b))) || markers.some(m => hit(at(a), at(m)))).map(t => t.textContent) };
+}"""
 FOCUS_NAME = "() => { const e = document.activeElement; return (e.id + ' ' + e.textContent).trim(); }"
 FOCUS_VISIBLE = """() => {
   const e = document.activeElement, css = getComputedStyle(e), r = e.getBoundingClientRect();
@@ -1036,6 +1051,49 @@ def new_stops(page: Page, out: Path) -> dict[str, bytes]:
     expect(page.locator("#update-done")).to_contain_text("Added to stops.txt: Uusi ranta [0310]")
     review.screenshot(path=out / "new-stop.png")
     log = json.loads(download(page, "Save change report", out / "new-stop-report.json"))
+
+    # A detour of 75 m is shorter than its marker on the whole route. It must still not pass for a road.
+    page.get_by_role("button", name="Back to the timetable").click()
+    short = [["0310", "Uusi ranta", "61.7252", "23.1276"] if r[0] == "0310" else r for r in NEW_STOP_BOOK["Stops"]]
+    open_book("lyhyt.xlsx", {"Stops": short})
+    page.locator('[data-key="new 0310"]').check()
+    size = page.viewport_size
+    for width in (1280, 390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        for zoom, dots in (("whole", 0), ("near", 0), ("stop 0310", 5)):
+            page.locator(f'[data-key="map {zoom}"]').click()
+            seen = page.evaluate(CONNECTOR)
+            check(seen["rings"] == 1 and seen["ring"] >= 8 and seen["notes"] == 1 and not seen["bad"], f"{width}px, {zoom}: {seen}")
+            check(seen["dots"] >= dots, f"{width}px, {zoom}: only {seen['dots']} dots of the straight line are visible")
+        page.locator(".update-mapbox").screenshot(path=out / f"short-detour-{width}.png")
+    page.set_viewport_size(size)
+
+    # Two detours far apart: both are marked on the whole route, and each has its own zoom, also by keyboard.
+    page.get_by_role("button", name="Back to the timetable").click()
+    second = ["0311", "Toinen ranta", "61.7053", "23.1070"]
+    times = [second[0], second[1], "06:07", "07:02", "08:02", "09:02", "12:07", "23:52"]
+    open_book("kaksi.xlsx", {"Stops": [short[0], second, *short[1:]],
+                             "Times": [*NEW_STOP_BOOK["Times"][:2], times, *NEW_STOP_BOOK["Times"][2:]]})
+    for stop in ("0310", "0311"):
+        page.locator(f'[data-key="new {stop}"]').check()
+    for width in (1280, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.locator('[data-key="map whole"]').click()
+        seen = page.evaluate(CONNECTOR)
+        check(seen["rings"] == seen["notes"] == 2 and not seen["bad"], f"{width}px, two detours: {seen}")
+        page.locator(".update-mapbox").screenshot(path=out / f"two-detours-{width}.png")
+        for stop in ("0310", "0311"):
+            zoom = page.locator(f'[data-key="map stop {stop}"]')
+            zoom.focus()
+            page.keyboard.press("Enter")
+            expect(zoom).to_be_focused()
+            expect(zoom).to_have_attribute("aria-pressed", "true")
+            seen = page.evaluate(CONNECTOR)
+            check(seen["dots"] >= 5 and seen["rings"] == seen["notes"] == 1 and not seen["bad"], f"{width}px, {stop}: {seen}")
+            expect(page.locator(f'.update-map .stop.new[data-stop="{stop}"]')).to_have_count(1)
+            box = zoom.bounding_box()
+            check(box["height"] >= 24 and box["x"] >= 0 and box["x"] + box["width"] <= width, f"{width}px: the zoom button is {box}")
+    page.set_viewport_size(size)
 
     # The ZIP and the report, read without any code of the page.
     with zipfile.ZipFile(io.BytesIO(result)) as archive:

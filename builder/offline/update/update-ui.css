@@ -63,6 +63,10 @@
 .update-map .seg.new{stroke:#1b7a4b;stroke-width:4.5}
 .update-map .seg:not(.dropped) .straight{stroke-dasharray:.1 8}
 .update-map .seg.link{stroke:#192f32}
+.update-map .ring{fill:none;stroke:#192f32;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 5.93}
+.update-map .ring.under{stroke:#f7f8f3;stroke-width:6;stroke-dasharray:none}
+.update-map .lead{fill:none;stroke:#192f32;stroke-width:1.2}
+.update-map text.note{font-size:12px;fill:#192f32}
 .update-map .stop{stroke-width:2.5}
 .update-map .stop.kept{fill:#fff;stroke:#4c5f60}
 .update-map .stop.retimed{fill:#fff;stroke:#1d5c9e}

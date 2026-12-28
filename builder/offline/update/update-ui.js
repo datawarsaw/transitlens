@@ -89,7 +89,7 @@ window.FeedUpdater = (function () {
   /* ---------- flow ---------- */
   function start() {
     if (validate(current).some((p) => !p.w)) { statusText('Correct the blocking errors in the timetable first. Then update the feed.'); return; }
-    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', view: 'proposed', near: false, opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
+    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', view: 'proposed', zoom: 'whole', opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
     show(true);
   }
   function leave() { stop('stopped'); M = null; render(); }
@@ -228,7 +228,7 @@ window.FeedUpdater = (function () {
       h('h4', null, 'Timetable'), UpdateView.timetable({ h, hm, grid: UpdateCore.grid(list, use), stops: M.all, isNew: (i) => i >= M.feed.stops.length, head, label: 'Timetable before and after' }),
       h('p', { class: 'update-hint' }, 'Struck times are in the feed now. “estimate” marks a time that neither the timetable nor the feed gives; it is calculated from the neighbouring stops.' + (saved ? '' : ' Departures that are only in the feed are shown as removed here, but they stay unless you approve removing them.')),
       conflicts > 0 && h('p', null, many(conflicts, 'departure') + ' that ' + (conflicts > 1 ? 'need' : 'needs') + ' a decision ' + (conflicts > 1 ? 'are' : 'is') + ' not shown here.'),
-      h('h4', null, 'Route'), UpdateView.map({ h, route, stops: M.all, near: M.near, setNear: (on) => { M.near = on; show(); }, width: app.clientWidth - (innerWidth > 820 ? 46 : 30), many, btn }));
+      h('h4', null, 'Route'), UpdateView.map({ h, route, stops: M.all, zoom: M.zoom, setZoom: (zoom) => { M.zoom = zoom; show(); }, width: app.clientWidth - (innerWidth > 820 ? 46 : 30), many, btn }));
   }
   const begin = (it) => (it.trip ? UpdateCore.refTime(it.trip, 0, false) : it.next.dep[0] ?? it.next.arr[0]);
 

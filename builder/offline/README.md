@@ -77,7 +77,7 @@ Open and check the new timetable from Excel or PDF first. Its stop IDs must be t
 
 **Dates.** By default only the dates on which the timetable itself runs are changed. You can add the dates on which the feed has exactly the same trips of the line. Dates outside the period of the feed cannot be updated.
 
-**Before and after.** The timetable view has one column for each departure and shows both times where they differ. The map shows new and dropped segments, new stops, and stops with new times. Dotted lines are straight connectors, not roads; the same facts are listed as text below it. Switch between all proposed changes and only what is approved, which is what will be saved. **Look at one date** limits both views. The map has no background, because the page has no network access.
+**Before and after.** The timetable view has one column for each departure and shows both times where they differ. The map shows new and dropped segments, new stops, and stops with new times. Dotted lines are straight connectors, not roads. A new stop that is reached by one has a dotted ring and a caption at every zoom level, because the line can be shorter than the marker; the same facts are listed as text below it. Switch between all proposed changes and only what is approved, which is what will be saved. **Look at one date** limits both views. The map has no background, because the page has no network access.
 
 **Approval.** Nothing is approved in advance. **Approve all** covers changed and new departures, never removals. Removing departures needs an approval for each one and a final confirmation. If the timetable, the dates, the line or a decision changes, approvals of everything that looks different are dropped.
 

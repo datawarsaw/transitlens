@@ -10296,6 +10296,10 @@ window.StopMatcher = (function () {
 .update-map .seg.new{stroke:#1b7a4b;stroke-width:4.5}
 .update-map .seg:not(.dropped) .straight{stroke-dasharray:.1 8}
 .update-map .seg.link{stroke:#192f32}
+.update-map .ring{fill:none;stroke:#192f32;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 5.93}
+.update-map .ring.under{stroke:#f7f8f3;stroke-width:6;stroke-dasharray:none}
+.update-map .lead{fill:none;stroke:#192f32;stroke-width:1.2}
+.update-map text.note{font-size:12px;fill:#192f32}
 .update-map .stop{stroke-width:2.5}
 .update-map .stop.kept{fill:#fff;stroke:#4c5f60}
 .update-map .stop.retimed{fill:#fff;stroke:#1d5c9e}
@@ -11282,7 +11286,7 @@ window.StopMatcher = (function () {
 window.UpdateView = (function () {
   'use strict';
 
-  const COLUMNS = 60;
+  const COLUMNS = 60, RING = 16, NOTE = 'straight line, not a road';
   function s(tag, props, ...kids) {
     const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [k, v] of Object.entries(props || {})) n.setAttribute(k, v);
@@ -11314,14 +11318,16 @@ window.UpdateView = (function () {
 
   /* ---------- map ---------- */
   const round = (x) => Math.round(x * 10) / 10;
-  function picture({ route, stops, near, width, label }) {
+  // zoom: 'whole', 'near' for the changed part, or the position of a new stop, to see the straight way to it.
+  function picture({ route, stops, zoom, direct, width, label }) {
+    const near = zoom !== 'whole', edges = direct.flatMap((x) => x.points.slice(1).map((p, i) => [x.points[i], p]).filter((_, i) => x.straight[i]));
     const changed = route.segments.filter((x) => x.state !== 'kept'), fresh = route.stops.filter((x) => x.state === 'new');
-    const box = (near && (changed.length || fresh.length) ? changed : route.segments).flatMap((x) => x.points);
-    for (const x of near ? fresh : route.stops) if (stops[x.stop].lat) box.push([+stops[x.stop].lat, +stops[x.stop].lon]);
+    const one = typeof zoom === 'number', box = one ? direct.flatMap((x) => (x.to === zoom && x.straight.at(-1) ? x.points.slice(-2) : x.from === zoom && x.straight[0] ? x.points.slice(0, 2) : [])) : (near && (changed.length || fresh.length) ? changed : route.segments).flatMap((x) => x.points), least = one ? 0.0006 : 0.002;
+    for (const x of one ? fresh.filter((x) => x.stop === zoom) : near ? fresh : route.stops) if (stops[x.stop].lat) box.push([+stops[x.stop].lat, +stops[x.stop].lon]);
     if (!box.length) return null;
     const W = Math.max(260, Math.min(1100, Math.round(width))), H = Math.round(Math.min(470, W * 0.8)), pad = 34;
     const lat = box.map((p) => p[0]), lon = box.map((p) => p[1]), low = lat.reduce((a, b) => Math.min(a, b)), high = lat.reduce((a, b) => Math.max(a, b)), west = lon.reduce((a, b) => Math.min(a, b)), east = lon.reduce((a, b) => Math.max(a, b));
-    const shrink = Math.cos((low + high) / 2 * Math.PI / 180), scale = Math.min((W - 2 * pad) / Math.max((east - west) * shrink, 0.002), (H - 2 * pad) / Math.max(high - low, 0.002));
+    const shrink = Math.cos((low + high) / 2 * Math.PI / 180), scale = Math.min((W - 2 * pad) / Math.max((east - west) * shrink, least), (H - 2 * pad) / Math.max(high - low, least));
     const at = ([a, b]) => [round(W / 2 + (b - (west + east) / 2) * shrink * scale), round(H / 2 - (a - (low + high) / 2) * scale)];
     // Straight connectors are dotted, so that they cannot be taken for a road. The way back is not drawn again: two dotted lines can look solid.
     const drawn = new Set(), line = (x, kind) => {
@@ -11341,34 +11347,51 @@ window.UpdateView = (function () {
       else g.append(s('circle', { cx, cy, r: x.state === 'retimed' ? 6 : 4.5 }));
       svg.append(g);
     }
+    // On a large map the straight way can be shorter than the marker. The ring and the caption do not depend on the scale.
+    const linked = new Set(direct.flatMap((x) => [x.from, x.to])), ringed = shown.filter((x) => x.state === 'new' && linked.has(x.stop)), room = [];
+    for (const x of ringed) { svg.append(s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring under' }), s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring' })); room.push([x.at[0] - RING, x.at[1] - RING, x.at[0] + RING, x.at[1] + RING]); }
+    // Captions must not hide the dots.
+    for (const [p, q] of edges.map((e) => e.map(at))) { const n = Math.min(400, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8)); for (let i = 1; i < n; i++) { const x = p[0] + (q[0] - p[0]) * i / n, y = p[1] + (q[1] - p[1]) * i / n; if (n > 4) room.push([x - 4, y - 4, x + 4, y + 4]); } }
     // Names: changed stops and the ends of the line first, and only where there is room. The list below has all of them.
-    const ends = new Set(), beside = new Set(changed.flatMap((x) => [x.from, x.to])), taken = shown.map(({ at: [x, y] }) => [x - 8, y - 8, x + 8, y + 8]);
+    const ends = new Set(), beside = new Set(changed.flatMap((x) => [x.from, x.to])), taken = [...shown.map(({ at: [x, y] }) => [x - 12, y - 12, x + 12, y + 12]), ...room];
     for (const x of route.stops) if (!route.segments.some((g) => g.to === x.stop) || !route.segments.some((g) => g.from === x.stop)) ends.add(x.stop);
+    const free = (a, b, long, rows) => a > 2 && a + long < W - 2 && b > 14 && b + 18 * (rows - 1) < H - 26 && !taken.some((t) => a < t[2] && a + long > t[0] && b - 13 < t[3] && b + 18 * (rows - 1) + 5 > t[1]);
+    const short = (x) => (stops[x.stop].name.length > 28 ? stops[x.stop].name.slice(0, 27) + '…' : stops[x.stop].name);
+    // These captions are always written, further away with a line to the stop if there is no room beside it.
+    for (const x of ringed) {
+      const long = Math.max(short(x).length * 7.8, NOTE.length * 7) + 6, [cx, cy] = x.at, places = [[cx + RING + 5, cy], [cx - RING - 5 - long, cy], [cx - long / 2, cy - RING - 26], [cx - long / 2, cy + RING + 17]].map(([a, b]) => [a, b, 0]), rest = [];
+      for (let b = 16; b < H - 46; b += 5) for (let a = 4; a < W - long - 4; a += 6) rest.push([a, b, Math.hypot(Math.max(a - cx, cx - a - long, 0), Math.max(b - 13 - cy, cy - b - 23, 0))]);
+      const [a, b, far] = [...places, ...rest.sort((a, b) => a[2] - b[2])].find(([a, b]) => free(a, b, long, 2)) || rest[0] || places[0];
+      const end = [Math.max(a, Math.min(a + long, cx)), Math.max(b - 13, Math.min(b + 23, cy))], cut = RING / Math.max(RING, Math.hypot(end[0] - cx, end[1] - cy)); // From the edge of the ring.
+      if (far > RING + 12) svg.append(s('path', { d: `M${round(cx + (end[0] - cx) * cut)} ${round(cy + (end[1] - cy) * cut)}L${round(end[0])} ${round(end[1])}`, class: 'lead' }));
+      taken.push([a, b - 13, a + long, b + 23]);
+      svg.append(s('text', { x: round(a), y: round(b), class: 'new' }, short(x)), s('text', { x: round(a), y: round(b + 18), class: 'note' }, NOTE));
+    }
     const rank = (x) => (x.state === 'new' || x.state === 'dropped' ? 0 : beside.has(x.stop) ? 1 : ends.has(x.stop) ? 2 : 3);
-    for (const x of [...shown].sort((a, b) => rank(a) - rank(b))) {
-      const name = stops[x.stop].name.length > 28 ? stops[x.stop].name.slice(0, 27) + '…' : stops[x.stop].name, long = name.length * 7.4 + 6, [cx, cy] = x.at;
-      const place = [[cx + 12, cy + 4], [cx - 12 - long, cy + 4], [cx - long / 2, cy - 14], [cx - long / 2, cy + 23]].find(([a, b]) => a > 2 && a + long < W - 2 && b > 14 && b < H - 26 && !taken.some((t) => a < t[2] && a + long > t[0] && b - 12 < t[3] && b + 4 > t[1]));
+    for (const x of shown.filter((x) => !ringed.includes(x)).sort((a, b) => rank(a) - rank(b))) {
+      const name = short(x), long = name.length * 7.8 + 6, [cx, cy] = x.at;
+      const place = [[cx + 13, cy + 4], [cx - 13 - long, cy + 4], [cx - long / 2, cy - 18], [cx - long / 2, cy + 26]].find(([a, b]) => free(a, b, long, 1));
       if (!place) continue;
-      taken.push([place[0], place[1] - 12, place[0] + long, place[1] + 4]);
+      taken.push([place[0], place[1] - 13, place[0] + long, place[1] + 5]);
       svg.append(s('text', { x: round(place[0]), y: round(place[1]), class: x.state }, name));
     }
     const metre = scale / 111320, step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].filter((m) => m * metre <= W / 3).pop() || 10;
     svg.append(s('path', { d: `M12 ${H - 16}v6h${round(step * metre)}v-6`, class: 'scale' }), s('text', { x: 14, y: H - 18, class: 'scale' }, step < 1000 ? step + ' m' : step / 1000 + ' km'));
     return svg;
   }
-  const swatch = (kind) => (kind.startsWith('stop') ? s('svg', { viewBox: '0 0 24 16', class: 'update-map key', 'aria-hidden': 'true' }, s('g', { class: kind }, kind === 'stop new' ? s('rect', { x: 6, y: 2, width: 12, height: 12, transform: 'rotate(45 12 8)' }) : s('circle', { cx: 12, cy: 8, r: 5 })))
+  const swatch = (kind) => (kind.startsWith('stop') ? s('svg', { viewBox: '0 0 24 16', class: 'update-map key', 'aria-hidden': 'true' }, s('g', { class: kind }, kind === 'stop ring' ? s('circle', { cx: 12, cy: 8, r: 6.5, class: 'ring' }) : kind === 'stop new' ? s('rect', { x: 6, y: 2, width: 12, height: 12, transform: 'rotate(45 12 8)' }) : s('circle', { cx: 12, cy: 8, r: 5 })))
     : s('svg', { viewBox: '0 0 24 16', class: 'update-map key', 'aria-hidden': 'true' }, s('g', { class: kind }, s('path', { d: 'M2 8h20', class: kind.includes('link') ? 'straight' : 'line' }))));
-  function map({ h, route, stops, near, setNear, width, many, btn }) {
+  function map({ h, route, stops, zoom, setZoom, width, many, btn }) {
     const list = (state) => route.segments.filter((x) => x.state === state), at = (state) => route.stops.filter((x) => x.state === state), name = (i) => stops[i].name, pairs = (l) => l.map((x) => name(x.from) + ' → ' + name(x.to)).join('; ');
     const added = list('new'), dropped = list('dropped'), slower = route.segments.filter((x) => x.state === 'kept' && x.retimed), lost = route.stops.filter((x) => !stops[x.stop].lat), direct = route.segments.filter((x) => x.state !== 'dropped' && x.straight.some(Boolean));
     const facts = [[at('new'), 'New stops'], [at('dropped'), 'Stops no longer used'], [at('retimed'), 'Stops with new times']].filter(([l]) => l.length).map(([l, text]) => h('li', null, h('b', null, text + ': '), l.map((x) => name(x.stop)).join('; ')))
       .concat([[direct, 'Straight line, not a road'], [added, 'New segments'], [dropped, 'Segments no longer used'], [slower, 'Segments with another travel time']].filter(([l]) => l.length).map(([l, text]) => h('li', null, h('b', null, text + ': '), pairs(l))));
     const text = 'Map of the route. ' + [many(at('new').length, 'new stop'), many(at('retimed').length, 'stop') + ' with new times', many(added.length, 'new segment'), many(dropped.length, 'segment') + ' no longer used', many(direct.length, 'segment') + ' with a straight line that is not a road'].join(', ') + '. Details follow as text.';
-    const svg = picture({ route, stops, near, width, label: text }), changes = added.length + dropped.length + at('new').length > 0;
+    const fresh = new Set(at('new').map((x) => x.stop)), ways = direct.filter((x) => fresh.has(x.from) || fresh.has(x.to)), detours = [...fresh].filter((i) => ways.some((x) => x.from === i || x.to === i)), view = typeof zoom === 'number' && !detours.includes(zoom) ? 'near' : zoom, svg = picture({ route, stops, zoom: view, direct: ways, width, label: text }), changes = added.length + dropped.length + at('new').length > 0;
     if (!svg) return h('p', { class: 'update-empty' }, 'There is nothing to show on the map.');
-    const key = [[at('new'), 'stop new', 'New stop'], [at('retimed'), 'stop retimed', 'New times'], [at('kept'), 'stop kept', 'Same times'], [added, 'seg new', 'New segment'], [direct, 'seg new link', 'Straight line, not a road'], [dropped, 'seg dropped', 'No longer used'], [slower, 'seg kept retimed', 'Other travel time'], [list('kept'), 'seg kept', 'Same segment']].filter(([l]) => l.length);
+    const key = [[at('new'), 'stop new', 'New stop'], [at('retimed'), 'stop retimed', 'New times'], [at('kept'), 'stop kept', 'Same times'], [added, 'seg new', 'New segment'], [direct, 'seg new link', 'Straight line, not a road'], [ways, 'stop ring', 'Stop reached by a straight line'], [dropped, 'seg dropped', 'No longer used'], [slower, 'seg kept retimed', 'Other travel time'], [list('kept'), 'seg kept', 'Same segment']].filter(([l]) => l.length);
     return h('div', { class: 'update-mapbox' }, svg, h('ul', { class: 'update-key' }, key.map(([, kind, label]) => h('li', null, swatch(kind), label))),
-      changes && h('div', { class: 'pdf-actions' }, btn('Whole route', () => setNear(false), { 'aria-pressed': String(!near), 'data-key': 'map whole' }), btn('Changed part', () => setNear(true), { 'aria-pressed': String(near), 'data-key': 'map near' })),
+      changes && h('div', { class: 'pdf-actions' }, [['whole', 'Whole route', 'whole'], ['near', 'Changed part', 'near'], ...detours.map((i) => [i, 'Straight line to ' + name(i), 'stop ' + stops[i].id])].map(([value, text, key]) => btn(text, () => setZoom(value), { 'aria-pressed': String(view === value), 'data-key': 'map ' + key }))),
       facts.length > 0 ? h('ul', { class: 'update-facts' }, facts) : h('p', null, 'The route and the times stay as they are.'),
       lost.length > 0 && h('p', null, 'Without a position in the feed, so not on the map: ' + lost.map((x) => name(x.stop)).join('; ') + '.'),
       h('p', { class: 'update-hint' }, 'Solid lines are the route shapes of the feed. Dotted lines are straight: they lead to a new stop, or join stops of a trip without a shape. They are estimates and do not follow roads. There is no background map, because the page works without a network connection.'));
@@ -11469,7 +11492,7 @@ window.FeedUpdater = (function () {
   /* ---------- flow ---------- */
   function start() {
     if (validate(current).some((p) => !p.w)) { statusText('Correct the blocking errors in the timetable first. Then update the feed.'); return; }
-    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', view: 'proposed', near: false, opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
+    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', view: 'proposed', zoom: 'whole', opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
     show(true);
   }
   function leave() { stop('stopped'); M = null; render(); }
@@ -11608,7 +11631,7 @@ window.FeedUpdater = (function () {
       h('h4', null, 'Timetable'), UpdateView.timetable({ h, hm, grid: UpdateCore.grid(list, use), stops: M.all, isNew: (i) => i >= M.feed.stops.length, head, label: 'Timetable before and after' }),
       h('p', { class: 'update-hint' }, 'Struck times are in the feed now. “estimate” marks a time that neither the timetable nor the feed gives; it is calculated from the neighbouring stops.' + (saved ? '' : ' Departures that are only in the feed are shown as removed here, but they stay unless you approve removing them.')),
       conflicts > 0 && h('p', null, many(conflicts, 'departure') + ' that ' + (conflicts > 1 ? 'need' : 'needs') + ' a decision ' + (conflicts > 1 ? 'are' : 'is') + ' not shown here.'),
-      h('h4', null, 'Route'), UpdateView.map({ h, route, stops: M.all, near: M.near, setNear: (on) => { M.near = on; show(); }, width: app.clientWidth - (innerWidth > 820 ? 46 : 30), many, btn }));
+      h('h4', null, 'Route'), UpdateView.map({ h, route, stops: M.all, zoom: M.zoom, setZoom: (zoom) => { M.zoom = zoom; show(); }, width: app.clientWidth - (innerWidth > 820 ? 46 : 30), many, btn }));
   }
   const begin = (it) => (it.trip ? UpdateCore.refTime(it.trip, 0, false) : it.next.dep[0] ?? it.next.arr[0]);
 
