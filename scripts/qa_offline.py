@@ -1204,6 +1204,8 @@ def route_editor(page: Page, out: Path) -> dict[str, bytes]:
 
     # A straight line only if the user accepts it, and always with its name.
     way("Koulu, piha", "Rantakatu").click()
+    expect(page.get_by_role("radio", name=re.compile("Follow roads"))).to_be_checked()
+    expect(key("on map")).to_be_visible()  # Also where the page itself chose the roads.
     page.get_by_role("radio", name=re.compile("Accept a straight line")).check()
     check(straight_line_captions(page) == ["straight line, not a road"], f"Captions: {straight_line_captions(page)}")
     expect(page.locator("#route-facts")).to_contain_text("Straight line, not a road: Koulu, piha → Rantakatu")
@@ -1287,6 +1289,8 @@ def route_editor(page: Page, out: Path) -> dict[str, bytes]:
     time.press("Tab")
     expect(page.locator('#route-times tr[data-stop="0321"]')).to_contain_text("set by hand")
     expect(page.locator('#route-times tr[data-stop="0321"]')).not_to_contain_text("estimate")
+    by_hand, reset = page.locator('#route-times tr[data-stop="0321"] small'), key("reset n1")
+    check(by_hand.bounding_box()["height"] < 24 and abs(by_hand.bounding_box()["y"] - reset.bounding_box()["y"]) < 16, "The mark of a time set by hand wraps")
 
     page.locator('[data-key="fold items"]').click()
     expect(review.locator(".match-tag.yes", has_text="Approved")).to_have_count(0)
