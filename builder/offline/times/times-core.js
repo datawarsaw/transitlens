@@ -81,6 +81,19 @@
   const discard = (edit, ids) => ({ ...edit, made: edit.made.filter((m) => !ids.includes(m.id)) });
   // Only the changes of these departures, for example those that are approved.
   const only = (edit, ids) => ({ ...edit, trips: Object.fromEntries(Object.entries(edit.trips).filter(([id]) => ids.has(id))), made: edit.made.filter((m) => ids.has(m.id)) });
+  const sameMap = (a, b) => {
+    if (a === b) return true;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
+  };
+  const sameRec = (a, b) => equal(a.arr, b.arr) && equal(a.dep, b.dep) && equal(a.how, b.how) && a.pct === b.pct && sameMap(a.dwell, b.dwell);
+  // Compares meaningful edit state (times, metadata and manual protection), ignoring object identity and discarded ID counter.
+  function sameEdit(a, b) {
+    if (a === b) return true;
+    const ka = Object.keys(a.trips), kb = Object.keys(b.trips);
+    if (ka.length !== kb.length || !ka.every((k) => Object.prototype.hasOwnProperty.call(b.trips, k) && sameRec(a.trips[k], b.trips[k]))) return false;
+    return a.made.length === b.made.length && a.made.every((m, i) => { const n = b.made[i]; return m.id === n.id && m.like === n.like && equal(m.base.arr, n.base.arr) && equal(m.base.dep, n.base.dep) && sameRec(m, n); });
+  }
 
   const add = (list, by, from = 0) => list.map((t, k) => (t === null || k < from ? t : t + by));
   const mark = (how, from, except) => how.map((h, k) => (k === except ? 'hand' : k >= from && h === '' ? 'moved' : h));
@@ -330,5 +343,5 @@
   // 00:10 instead of 24:10 would move a night departure by a day. Returns the time that was probably meant, or null.
   const slip = (old, time) => (old >= 20 * 3600 && time < 6 * 3600 ? time + DAY : old < 6 * 3600 && time >= DAY ? time - DAY : null);
 
-  return Object.freeze({ groups, start, get, only, shift, setTime, reset, discard, profile, dwell, percentAt, journey, copies, generate, check, runs, reference, headways, conflicts, survey, items, summary, read, slip, hm, begin, at, timeAt, MOST, PERCENT, DWELL, DAY });
+  return Object.freeze({ groups, start, get, only, sameEdit, shift, setTime, reset, discard, profile, dwell, percentAt, journey, copies, generate, check, runs, reference, headways, conflicts, survey, items, summary, read, slip, hm, begin, at, timeAt, MOST, PERCENT, DWELL, DAY });
 }));

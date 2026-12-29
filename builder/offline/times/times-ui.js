@@ -35,7 +35,7 @@ window.TimetableStudio = (function () {
 
   /* ---------- state ---------- */
   const group = () => M.groups[M.at], history = () => { const k = group().key; if (!M.edits.has(k)) M.edits.set(k, { list: [Core.start()], now: 0 }); return M.edits.get(k); };
-  const edit = () => { const s = history(); return s.list[s.now]; }, edited = () => Boolean(M && [...M.edits.values()].some((s) => s.list[s.now] !== (s.saved || s.list[0])));
+  const edit = () => { const s = history(); return s.list[s.now]; }, dirty = (s) => !Core.sameEdit(s.list[s.now], s.saved || s.list[0]), edited = () => Boolean(M && [...M.edits.values()].some(dirty));
   // Steps with the same mark, such as several presses of an arrow key, are undone together.
   function change(next, text, focus, mark) {
     const s = history();
@@ -552,7 +552,7 @@ window.TimetableStudio = (function () {
   }
   // Only the direction that is shown is saved. Changes in another one must not get lost unnoticed.
   function elsewhere() {
-    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && s.list[s.now] !== (s.saved || s.list[0]); });
+    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && dirty(s); });
     return left.length > 0 && h('div', { class: 'pdf-box must', id: 'studio-elsewhere' }, h('p', null, 'There are also unsaved changes in another direction: ' + left.map((g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1))).join('; ') + '. They are not part of this file. To have both in one file, save this direction, select “Edit the saved feed further”, and make the other changes there.'));
   }
 

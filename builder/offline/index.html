@@ -12978,6 +12978,19 @@ window.RouteEditor = (function () {
   const discard = (edit, ids) => ({ ...edit, made: edit.made.filter((m) => !ids.includes(m.id)) });
   // Only the changes of these departures, for example those that are approved.
   const only = (edit, ids) => ({ ...edit, trips: Object.fromEntries(Object.entries(edit.trips).filter(([id]) => ids.has(id))), made: edit.made.filter((m) => ids.has(m.id)) });
+  const sameMap = (a, b) => {
+    if (a === b) return true;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
+  };
+  const sameRec = (a, b) => equal(a.arr, b.arr) && equal(a.dep, b.dep) && equal(a.how, b.how) && a.pct === b.pct && sameMap(a.dwell, b.dwell);
+  // Compares meaningful edit state (times, metadata and manual protection), ignoring object identity and discarded ID counter.
+  function sameEdit(a, b) {
+    if (a === b) return true;
+    const ka = Object.keys(a.trips), kb = Object.keys(b.trips);
+    if (ka.length !== kb.length || !ka.every((k) => Object.prototype.hasOwnProperty.call(b.trips, k) && sameRec(a.trips[k], b.trips[k]))) return false;
+    return a.made.length === b.made.length && a.made.every((m, i) => { const n = b.made[i]; return m.id === n.id && m.like === n.like && equal(m.base.arr, n.base.arr) && equal(m.base.dep, n.base.dep) && sameRec(m, n); });
+  }
 
   const add = (list, by, from = 0) => list.map((t, k) => (t === null || k < from ? t : t + by));
   const mark = (how, from, except) => how.map((h, k) => (k === except ? 'hand' : k >= from && h === '' ? 'moved' : h));
@@ -13227,7 +13240,7 @@ window.RouteEditor = (function () {
   // 00:10 instead of 24:10 would move a night departure by a day. Returns the time that was probably meant, or null.
   const slip = (old, time) => (old >= 20 * 3600 && time < 6 * 3600 ? time + DAY : old < 6 * 3600 && time >= DAY ? time - DAY : null);
 
-  return Object.freeze({ groups, start, get, only, shift, setTime, reset, discard, profile, dwell, percentAt, journey, copies, generate, check, runs, reference, headways, conflicts, survey, items, summary, read, slip, hm, begin, at, timeAt, MOST, PERCENT, DWELL, DAY });
+  return Object.freeze({ groups, start, get, only, sameEdit, shift, setTime, reset, discard, profile, dwell, percentAt, journey, copies, generate, check, runs, reference, headways, conflicts, survey, items, summary, read, slip, hm, begin, at, timeAt, MOST, PERCENT, DWELL, DAY });
 }));
 </script>
 <script>
@@ -13388,7 +13401,7 @@ window.TimetableStudio = (function () {
 
   /* ---------- state ---------- */
   const group = () => M.groups[M.at], history = () => { const k = group().key; if (!M.edits.has(k)) M.edits.set(k, { list: [Core.start()], now: 0 }); return M.edits.get(k); };
-  const edit = () => { const s = history(); return s.list[s.now]; }, edited = () => Boolean(M && [...M.edits.values()].some((s) => s.list[s.now] !== (s.saved || s.list[0])));
+  const edit = () => { const s = history(); return s.list[s.now]; }, dirty = (s) => !Core.sameEdit(s.list[s.now], s.saved || s.list[0]), edited = () => Boolean(M && [...M.edits.values()].some(dirty));
   // Steps with the same mark, such as several presses of an arrow key, are undone together.
   function change(next, text, focus, mark) {
     const s = history();
@@ -13905,7 +13918,7 @@ window.TimetableStudio = (function () {
   }
   // Only the direction that is shown is saved. Changes in another one must not get lost unnoticed.
   function elsewhere() {
-    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && s.list[s.now] !== (s.saved || s.list[0]); });
+    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && dirty(s); });
     return left.length > 0 && h('div', { class: 'pdf-box must', id: 'studio-elsewhere' }, h('p', null, 'There are also unsaved changes in another direction: ' + left.map((g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1))).join('; ') + '. They are not part of this file. To have both in one file, save this direction, select “Edit the saved feed further”, and make the other changes there.'));
   }
 

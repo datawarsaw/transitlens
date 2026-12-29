@@ -236,3 +236,33 @@ test('the report says who set each time and agrees with the ZIP', async () => {
   assert.deepEqual(log.approved.map((a) => [a.type, a.written.trip_id, a.stop_times.map((s) => [s.after.departure, s.set_by])]), [['changed', 'b', [['07:30:00', 'feed'], ['07:35:00', 'hand'], ['07:39:00', 'moved'], ['07:43:00', 'moved']]], ['added', 'a_u1', [['09:00:00', 'copied'], ['09:04:00', 'copied'], ['09:09:00', 'copied'], ['09:13:00', 'copied']]]]);
   assert.deepEqual([log.timetable_edit, log.estimated_times], [{ x: 1 }, 0]);
 });
+
+test('sameEdit compares meaningful state including metadata and manual protection', async () => {
+  const o = await open(), s0 = T.start();
+  const plusMinus = T.setTime(T.setTime(s0, o.g, 'b', 0, 'stop', sec('07:31'), 'stop'), o.g, 'b', 0, 'stop', sec('07:30'), 'stop');
+  assert.notEqual(plusMinus, s0);
+  assert.equal(T.sameEdit(plusMinus, s0), true, 'manual revert to feed values equals initial state');
+
+  const made = T.copies(s0, o.g, 'b', [sec('09:00')], { days: o.days, scope: null });
+  assert.equal(T.sameEdit(made.edit, s0), false, 'added departure differs');
+  const discarded = T.discard(made.edit, made.made);
+  assert.equal(T.sameEdit(discarded, s0), true, 'discarding added departure restores initial state even with higher count');
+
+  const shifted = T.shift(s0, o.g, ['b'], min(1));
+  const shiftBack = T.shift(shifted, o.g, ['b'], -min(1));
+  assert.equal(T.sameEdit(shiftBack, s0), true, 'shift back to feed values equals initial state');
+
+  const savedShift = T.shift(s0, o.g, ['b'], min(5));
+  assert.equal(T.sameEdit(T.shift(T.shift(savedShift, o.g, ['b'], min(1)), o.g, ['b'], -min(1)), savedShift), true, 'shift and revert matches saved snapshot');
+  const handOnSaved = T.setTime(T.setTime(savedShift, o.g, 'b', 0, 'stop', sec('07:36'), 'stop'), o.g, 'b', 0, 'stop', sec('07:35'), 'stop');
+  assert.equal(T.sameEdit(handOnSaved, savedShift), false, 'manual protection change (moved -> hand) is retained as different');
+
+  const prof = T.profile(s0, o.g, ['a'], { bands: [], other: 120 }).edit;
+  const dwelled = T.dwell(prof, o.g, ['a'], 2, 120).edit;
+  assert.equal(T.sameEdit(dwelled, prof), false, 'dwell change differs');
+  const sameDwellDifferentOrder = { ...dwelled, trips: { a: { ...dwelled.trips.a, dwell: { 2: 120, 1: 60 } } } };
+  const sameDwellOrderA = { ...dwelled, trips: { a: { ...dwelled.trips.a, dwell: { 1: 60, 2: 120 } } } };
+  assert.equal(T.sameEdit(sameDwellDifferentOrder, sameDwellOrderA), true, 'dwell key order does not matter');
+  const pctChanged = { ...prof, trips: { a: { ...prof.trips.a, pct: 125 } } };
+  assert.equal(T.sameEdit(pctChanged, prof), false, 'pct metadata change differs');
+});
