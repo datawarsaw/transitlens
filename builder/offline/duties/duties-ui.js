@@ -117,6 +117,7 @@ window.DutiesUI = (function () {
         openConflicts: true,
         openBreakdown: true,
         openOptimizer: true,
+        openOptAssumptions: false,
         optProposal: null,
         optSig: '',
         optLastApplied: null,
@@ -124,6 +125,8 @@ window.DutiesUI = (function () {
         optCurrency: 'EUR',
         optRate: '45',
         optRateEdited: false,
+        optMinPaidHours: '0',
+        optWaitPaid: true,
         optOtMin: '480',
         optOtMinEdited: false,
         optOtMult: '1.5',
@@ -627,6 +630,8 @@ window.DutiesUI = (function () {
     const rateNum = Number(String(u.optRate || '').replace(',', '.'));
     const hasCustomRate = u.optRateEdited && String(u.optRate || '').trim() !== '' && Number.isFinite(rateNum) && rateNum >= 0;
     const isDefault45 = (u.optCurrency || 'EUR') === 'EUR' && (!hasCustomRate || Math.abs(rateNum - 45) < 1e-9);
+    const minPaidNum = Number(String(u.optMinPaidHours || '0').replace(',', '.'));
+    const waitPaid = u.optWaitPaid !== false;
     const otMinVal = u.optOtMinEdited ? Number(String(u.optOtMin || '').replace(',', '.')) : Math.round(cfg.maxWorkingTimeSec / 60);
     const otMultVal = Number(String(u.optOtMult || '1.5').replace(',', '.'));
     const fixVal = Number(String(u.optFixedDuty || '0').replace(',', '.'));
@@ -634,10 +639,9 @@ window.DutiesUI = (function () {
     return CO.normalizeLaborConfig({
       currency: u.optCurrency || 'EUR',
       hourlyRate: hasCustomRate ? rateNum : 45,
+      minPaidHoursPerDuty: Number.isFinite(minPaidNum) ? minPaidNum : 0,
+      waitPaid,
       isTestScenario: isDefault45,
-      rateLabel: isDefault45
-        ? '€45/paid hour test scenario (planning assumption, not actual wages)'
-        : 'Custom planning rate (' + (u.optCurrency || 'EUR') + ' ' + (hasCustomRate ? rateNum : 45) + '/paid hour)',
       overtimeThresholdMin: Number.isFinite(otMinVal) ? otMinVal : Math.round(cfg.maxWorkingTimeSec / 60),
       overtimeMultiplier: Number.isFinite(otMultVal) ? otMultVal : 1.5,
       fixedDutyCost: Number.isFinite(fixVal) ? fixVal : 0,
@@ -670,7 +674,7 @@ window.DutiesUI = (function () {
       pbKeys,
       dhKeys,
       dtKeys,
-      lc ? [lc.currency, lc.hourlyRate, lc.overtimeThresholdMin, lc.overtimeMultiplier, lc.fixedDutyCost, lc.handoverCost, lc.allowVehicleChanges ? 1 : 0, lc.allowOvertime ? 1 : 0, lc.preserveManualBreaks ? 1 : 0, lc.objective].join('|') : '',
+      lc ? [lc.currency, lc.hourlyRate, lc.minPaidHoursPerDuty, lc.waitPaid ? 1 : 0, lc.overtimeThresholdMin, lc.overtimeMultiplier, lc.fixedDutyCost, lc.handoverCost, lc.allowVehicleChanges ? 1 : 0, lc.allowOvertime ? 1 : 0, lc.preserveManualBreaks ? 1 : 0, lc.objective].join('|') : '',
     ].join('||');
   }
 
@@ -817,8 +821,11 @@ window.DutiesUI = (function () {
       ),
       h('div', { class: 'dty-opt-formula', id: 'dty-opt-formula' }, baseCost.formulaText),
       h('p', { class: 'dty-opt-sep' }, baseCost.separationNote),
-      h('details', { style: 'margin:8px 0' },
-        h('summary', { 'data-key': 'dty opt-assumptions-summary' }, 'Editable labor cost & optimizer assumptions'),
+      baseCost.staleAssumptions && baseCost.staleAssumptions.length > 0 && h('div', { class: 'dty-opt-note', id: 'dty-opt-assumptions-notes', role: 'note' },
+        baseCost.staleAssumptions.map((w) => h('div', {}, 'Assumption note: ' + w))
+      ),
+      h('details', { style: 'margin:8px 0', open: Boolean(u.openOptAssumptions), ontoggle: (e) => { u.openOptAssumptions = e.target.open; } },
+        h('summary', { 'data-key': 'dty opt-assumptions-summary' }, 'Editable labor cost & optimizer assumptions (simulation)'),
         h('div', { class: 'studio-row' },
           h('label', {}, 'Currency',
             h('select', { 'data-key': 'dty opt-currency', onchange: (e) => { u.optCurrency = e.target.value; u.optProposal = null; u.optSig = ''; show('dty opt-currency'); } },
@@ -826,9 +833,10 @@ window.DutiesUI = (function () {
             )
           ),
           optInput('dty opt-rate', 'Rate / paid hour', u.optRate, (v) => { u.optRate = v; u.optRateEdited = true; }),
+          optInput('dty opt-min-paid', 'Min paid hours / duty', u.optMinPaidHours, (v) => { u.optMinPaidHours = v; }),
+          optInput('dty opt-fixed-duty', 'Fixed cost / duty', u.optFixedDuty, (v) => { u.optFixedDuty = v; }),
           optInput('dty opt-ot-min', 'Overtime after (min/duty)', u.optOtMinEdited ? u.optOtMin : String(Math.round(cfg.maxWorkingTimeSec / 60)), (v) => { u.optOtMin = v; u.optOtMinEdited = true; }),
           optInput('dty opt-ot-mult', 'Overtime multiplier (total ×)', u.optOtMult, (v) => { u.optOtMult = v; }),
-          optInput('dty opt-fixed-duty', 'Fixed cost / duty', u.optFixedDuty, (v) => { u.optFixedDuty = v; }),
           optInput('dty opt-ho-cost', 'Cost / handover', u.optHandoverCost, (v) => { u.optHandoverCost = v; }),
           h('label', {}, 'Priority objective',
             h('select', { 'data-key': 'dty opt-objective', onchange: (e) => { u.optObjective = e.target.value; u.optProposal = null; u.optSig = ''; show('dty opt-objective'); } },
@@ -836,7 +844,11 @@ window.DutiesUI = (function () {
             )
           )
         ),
-        h('div', { class: 'studio-row' },
+        h('div', { class: 'dty-opt-checks' },
+          h('label', { class: 'pdf-check' },
+            h('input', { type: 'checkbox', checked: u.optWaitPaid !== false, 'data-key': 'dty opt-wait-paid', onchange: (e) => { u.optWaitPaid = e.target.checked; u.optProposal = null; u.optSig = ''; show('dty opt-wait-paid'); } }),
+            'Count waiting / layover as paid time in labor cost (simulation)'
+          ),
           h('label', { class: 'pdf-check' },
             h('input', { type: 'checkbox', checked: u.optAllowVc, 'data-key': 'dty opt-allow-vc', onchange: (e) => { u.optAllowVc = e.target.checked; u.optProposal = null; u.optSig = ''; show('dty opt-allow-vc'); } }),
             'Allow cross-block vehicle changes (known driver travel / transfers only)'
@@ -858,19 +870,27 @@ window.DutiesUI = (function () {
         canUndoApplied && btn('Undo applied optimization', doUndoOpt, { 'data-key': 'dty opt-undo' })
       ),
       !prop && !canUndoApplied && h('p', { class: 'update-hint', style: 'margin:6px 0 0' },
-        'Baseline modeled labor cost: ', h('b', { id: 'dty-opt-base-cost' }, lc.currency + ' ' + baseCost.totalCost.toFixed(2)),
-        ' (base paid ' + lc.currency + ' ' + baseCost.basePaidCost.toFixed(2)
-        + ', overtime premium ' + lc.currency + ' ' + baseCost.overtimePremium.toFixed(2)
+        'Baseline modeled labor cost (simulation): ', h('b', { id: 'dty-opt-base-cost' }, lc.currency + ' ' + baseCost.totalCost.toFixed(2)),
+        ' (driving ' + lc.currency + ' ' + baseCost.drivingCost.toFixed(2)
+        + ', veh DH ' + lc.currency + ' ' + baseCost.vehicleDeadheadCost.toFixed(2)
+        + ', drv travel ' + lc.currency + ' ' + baseCost.driverTravelCost.toFixed(2)
+        + ', wait ' + lc.currency + ' ' + baseCost.paidWaitCost.toFixed(2) + (lc.waitPaid ? '' : ' [unpaid]')
+        + (baseCost.paidBreakCost > 0 ? ', paid breaks ' + lc.currency + ' ' + baseCost.paidBreakCost.toFixed(2) : '')
+        + (baseCost.guaranteeTopUpCost > 0 ? ', guarantee top-up ' + lc.currency + ' ' + baseCost.guaranteeTopUpCost.toFixed(2) : '')
+        + ', OT prem ' + lc.currency + ' ' + baseCost.overtimePremium.toFixed(2)
         + (baseCost.fixedDutyCost > 0 ? ', fixed ' + lc.currency + ' ' + baseCost.fixedDutyCost.toFixed(2) : '')
         + (baseCost.handoverCost > 0 ? ', handovers ' + lc.currency + ' ' + baseCost.handoverCost.toFixed(2) : '')
         + '). Click Run Crew Optimizer to preview a proposal; nothing is applied automatically.'
       ),
       activeComp && h('div', { id: 'dty-opt-comparison', style: 'margin-top:8px' },
+        h('div', { class: 'dty-opt-kind ' + activeComp.improvementKind, id: 'dty-opt-kind', role: 'status' },
+          activeComp.improvementLabel
+        ),
         h('p', { style: 'margin:4px 0', id: 'dty-opt-status' },
           prop
             ? h('b', {}, prop.improved
               ? 'Proposal ready (' + prop.strategy + ', ' + prop.durationMs + ' ms) — review before applying.'
-              : 'No feasible improvement found (' + prop.durationMs + ' ms) — existing plan kept.')
+              : 'No cheaper feasible improvement found (' + prop.durationMs + ' ms) — existing plan kept.')
             : h('b', {}, 'Applied optimization (' + u.optLastApplied.strategy + ', ' + u.optLastApplied.durationMs + ' ms) — Gantt refreshed. Undo available.')
         ),
         h('div', { class: 'pdf-scroll' },
@@ -895,12 +915,24 @@ window.DutiesUI = (function () {
           )
         ),
         h('p', { class: 'update-hint', style: 'margin:4px 0', id: 'dty-opt-cost-breakdown' },
-          'Cost breakdown — Baseline: base ' + lc.currency + ' ' + activeComp.costBefore.basePaidCost.toFixed(2)
+          'Component breakdown (no double counting) — Baseline: base worked ' + lc.currency + ' ' + activeComp.costBefore.basePaidCost.toFixed(2)
+          + ' [drv ' + activeComp.costBefore.drivingCost.toFixed(2)
+          + ' + vDH ' + activeComp.costBefore.vehicleDeadheadCost.toFixed(2)
+          + ' + dTr ' + activeComp.costBefore.driverTravelCost.toFixed(2)
+          + ' + wait ' + activeComp.costBefore.paidWaitCost.toFixed(2)
+          + (activeComp.costBefore.paidBreakCost > 0 ? ' + brk ' + activeComp.costBefore.paidBreakCost.toFixed(2) : '')
+          + '] + guarantee ' + lc.currency + ' ' + activeComp.costBefore.guaranteeTopUpCost.toFixed(2)
           + ' + OT prem ' + lc.currency + ' ' + activeComp.costBefore.overtimePremium.toFixed(2)
           + ' + fixed ' + lc.currency + ' ' + activeComp.costBefore.fixedDutyCost.toFixed(2)
           + ' + handovers ' + lc.currency + ' ' + activeComp.costBefore.handoverCost.toFixed(2)
           + ' = ' + lc.currency + ' ' + activeComp.costBefore.totalCost.toFixed(2)
-          + ' | ' + (prop && prop.improved ? 'Proposal' : prop ? 'Kept' : 'Applied') + ': base ' + lc.currency + ' ' + activeComp.costAfter.basePaidCost.toFixed(2)
+          + ' | ' + (prop && prop.improved ? 'Proposal' : prop ? 'Kept' : 'Applied') + ': base worked ' + lc.currency + ' ' + activeComp.costAfter.basePaidCost.toFixed(2)
+          + ' [drv ' + activeComp.costAfter.drivingCost.toFixed(2)
+          + ' + vDH ' + activeComp.costAfter.vehicleDeadheadCost.toFixed(2)
+          + ' + dTr ' + activeComp.costAfter.driverTravelCost.toFixed(2)
+          + ' + wait ' + activeComp.costAfter.paidWaitCost.toFixed(2)
+          + (activeComp.costAfter.paidBreakCost > 0 ? ' + brk ' + activeComp.costAfter.paidBreakCost.toFixed(2) : '')
+          + '] + guarantee ' + lc.currency + ' ' + activeComp.costAfter.guaranteeTopUpCost.toFixed(2)
           + ' + OT prem ' + lc.currency + ' ' + activeComp.costAfter.overtimePremium.toFixed(2)
           + ' + fixed ' + lc.currency + ' ' + activeComp.costAfter.fixedDutyCost.toFixed(2)
           + ' + handovers ' + lc.currency + ' ' + activeComp.costAfter.handoverCost.toFixed(2)

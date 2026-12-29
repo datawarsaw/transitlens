@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 OFFLINE = Path(__file__).resolve().parent / "offline"
-SHA256 = "3056bfcc8c8faec1913691be494342fc7ebe0a2f284323669e8d81f0ee6ba10d"
+SHA256 = "6030e72fefc8d397f97f90c894456a3501308617cf8085b889a062b1e6d1f9c9"
 
 
 class OfflinePageTest(unittest.TestCase):

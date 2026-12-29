@@ -378,3 +378,175 @@ test('CrewOptimizer comparison reports absolute and percentage changes cleanly a
   assert.equal(hoRow.deltaPct, -100);
   assert.equal(res.comparison.arithmeticOk, true);
 });
+
+test('P15.5 preserves default labor config settings and models guarantee top-up + fixed duty + paid/unpaid waiting without double counting', () => {
+  const def = CO.normalizeLaborConfig({}, {});
+  assert.equal(def.currency, 'EUR');
+  assert.equal(def.hourlyRate, 45);
+  assert.equal(def.minPaidHoursPerDuty, 0);
+  assert.equal(def.waitPaid, true);
+  assert.equal(def.fixedDutyCost, 0);
+  assert.equal(def.handoverCost, 0);
+  assert.equal(def.overtimeThresholdMin, 480);
+  assert.equal(def.overtimeMultiplier, 1.5);
+  assert.equal(def.allowVehicleChanges, false);
+  assert.equal(def.objective, 'cost_first');
+
+  // One duty: 2h driving + 30m wait + 30m unpaid break = 2.5h worked paid (with waitPaid=true).
+  // Under 4h min guarantee, €20 fixed, €45/h:
+  //   driving = 2h * 45 = €90
+  //   paid wait = 0.5h * 45 = €22.50
+  //   guarantee top-up = (4 - 2.5) = 1.5h * 45 = €67.50
+  //   fixed = €20
+  //   total = €200.00 exactly!
+  const dayInfo = makeDayInfo(20000, [
+    {
+      block: 'B1',
+      runs: [
+        makeRun('T1', 'B1', 6 * H, 7 * H, 'A', 'B'),
+        makeRun('T2', 'B1', 8 * H, 9 * H, 'B', 'A'), // 60m gap: 30m break + 30m wait
+      ],
+    },
+  ]);
+  const state = {
+    day: 20000,
+    drivers: [{ id: 'D1', label: 'Driver 1' }],
+    assignments: { T1: 'D1', T2: 'D1' },
+    breaks: [{ id: 'BRK-1', driverId: 'D1', start: 7 * H, end: 7 * H + 30 * M, stopId: 'B', blockId: 'B1', label: 'Break', auto: true }],
+    unassignedReasons: {},
+    nextBreakSeq: 2,
+  };
+  const ev = DC.evaluate(state, dayInfo);
+  const lcPaid = { currency: 'EUR', hourlyRate: 45, minPaidHoursPerDuty: 4, fixedDutyCost: 20, waitPaid: true };
+  const costPaid = CO.computeLaborCost(ev, lcPaid);
+  assert.equal(costPaid.drivingCost, 90);
+  assert.equal(costPaid.paidWaitCost, 22.5);
+  assert.equal(costPaid.guaranteeTopUpCost, 67.5);
+  assert.equal(costPaid.fixedDutyCost, 20);
+  assert.equal(costPaid.totalCost, 200);
+  assert.equal(costPaid.totalWorkedPaidSec, 2.5 * H);
+  assert.equal(costPaid.totalGuaranteeTopUpSec, 1.5 * H);
+  assert.equal(costPaid.totalBilledPaidSec, 4 * H);
+  assert.equal(CO.verifyArithmetic(ev, costPaid, {}, lcPaid).ok, true);
+
+  // With waitPaid=false: worked paid = 2h driving (€90), unpaid wait = 30m (€0), top-up = 2h (€90), fixed = €20 => still €200!
+  const lcUnpaid = { ...lcPaid, waitPaid: false };
+  const costUnpaid = CO.computeLaborCost(ev, lcUnpaid);
+  assert.equal(costUnpaid.paidWaitCost, 0);
+  assert.equal(costUnpaid.totalUnpaidWaitSec, 30 * M);
+  assert.equal(costUnpaid.drivingCost, 90);
+  assert.equal(costUnpaid.guaranteeTopUpCost, 90);
+  assert.equal(costUnpaid.totalCost, 200);
+  assert.ok(costUnpaid.staleAssumptions.some((w) => /unpaid/i.test(w)));
+  assert.equal(CO.verifyArithmetic(ev, costUnpaid, {}, lcUnpaid).ok, true);
+});
+
+test('P15.5 edge cases and stale assumptions: guarantee above OT threshold, zero rate, 1x multiplier', () => {
+  const dayInfo = makeDayInfo(20000, [
+    { block: 'B1', runs: [makeRun('T1', 'B1', 6 * H, 8 * H, 'A', 'B')] }, // 2h worked
+  ]);
+  const state = DC.generateDuties(dayInfo);
+  const ev = DC.evaluate(state, dayInfo);
+
+  // Guarantee (10h) > overtime threshold (8h): top-up (8h) is billed at BASE rate ONLY, never OT premium!
+  const lcEdge = { currency: 'EUR', hourlyRate: 40, minPaidHoursPerDuty: 10, overtimeThresholdMin: 480, overtimeMultiplier: 1.5, fixedDutyCost: 15 };
+  const costEdge = CO.computeLaborCost(ev, lcEdge);
+  assert.equal(costEdge.totalWorkedPaidSec, 2 * H);
+  assert.equal(costEdge.totalOvertimeSec, 0);
+  assert.equal(costEdge.overtimePremium, 0);
+  assert.equal(costEdge.guaranteeTopUpCost, 8 * 40);
+  assert.equal(costEdge.totalCost, 2 * 40 + 8 * 40 + 15);
+  assert.ok(costEdge.staleAssumptions.some((w) => /exceeds overtime threshold/i.test(w)));
+  assert.ok(costEdge.staleAssumptions.some((w) => /exceeds max working time/i.test(w)));
+  assert.equal(CO.verifyArithmetic(ev, costEdge, {}, lcEdge).ok, true);
+
+  // Zero hourly rate + 1x OT multiplier
+  const lcZero = { currency: 'EUR', hourlyRate: 0, fixedDutyCost: 30, handoverCost: 5, overtimeThresholdMin: 60, overtimeMultiplier: 1 };
+  const costZero = CO.computeLaborCost(ev, lcZero);
+  assert.equal(costZero.totalCost, 30);
+  assert.ok(costZero.staleAssumptions.some((w) => /Hourly rate is 0/i.test(w)));
+  assert.ok(costZero.staleAssumptions.some((w) => /multiplier is 1/i.test(w)));
+  assert.equal(CO.verifyArithmetic(ev, costZero, {}, lcZero).ok, true);
+});
+
+test('P15.5 distinguishes invalid baseline corrections from true feasible cost savings and keeps feasible baseline when no cheaper plan exists', () => {
+  // 1. Invalid baseline (missing break on 4h continuous driving) repaired at HIGHER cost -> invalid_baseline_correction, NOT cost_saving!
+  const invDay = makeDayInfo(20000, [
+    {
+      block: 'B1',
+      runs: [
+        makeRun('T1', 'B1', 6 * H, 8 * H, 'A', 'B'),
+        makeRun('T2', 'B1', 8 * H + 40 * M, 10 * H + 40 * M, 'B', 'A'),
+      ],
+    },
+  ]);
+  const invState = {
+    day: 20000,
+    drivers: [{ id: 'D1', label: 'Driver 1' }, { id: 'D2', label: 'Driver 2' }],
+    assignments: { T1: 'D1', T2: 'D2' },
+    breaks: [],
+    unassignedReasons: {},
+    nextBreakSeq: 1,
+  };
+  // Force a single-duty invalid baseline with missing break: driving = 4h > 3h breakAfterSec!
+  const invStateSingle = {
+    day: 20000,
+    drivers: [{ id: 'D1', label: 'Driver 1' }],
+    assignments: { T1: 'D1', T2: 'D1' },
+    breaks: [],
+    unassignedReasons: {},
+    nextBreakSeq: 1,
+  };
+  const cfgInv = { maxContinuousSec: 270 * M, maxWorkingTimeSec: 480 * M, maxDutySpanSec: 600 * M, breakDurationSec: 30 * M, breakAfterSec: 180 * M, breaksPaid: false };
+  const repairRes = CO.optimizeDuties({ dayInfo: invDay, baselineState: invStateSingle, dutyConfig: cfgInv, laborConfig: { hourlyRate: 45, minPaidHoursPerDuty: 0, fixedDutyCost: 0 } });
+  assert.equal(repairRes.improved, true);
+  assert.equal(repairRes.improvementKind, 'invalid_baseline_correction');
+  assert.equal(repairRes.isCostSaving, false);
+  assert.equal(repairRes.proposalEval.stats.assumptionNoticeCount, 0);
+  assert.equal(repairRes.proposalEval.stats.breakCount, 1);
+  assert.equal(repairRes.comparison.arithmeticOk, true);
+
+  // 2. Valid 2-duty baseline (4h min + €20 fixed) merged into 1 valid duty -> TRUE cost_saving!
+  const savDay = makeDayInfo(20000, [
+    { block: 'B1', runs: [makeRun('T1', 'B1', 6 * H, 8 * H + 30 * M, 'A', 'B')] },
+    { block: 'B2', runs: [makeRun('T2', 'B2', 9 * H + 5 * M, 11 * H + 35 * M, 'B', 'A')] },
+  ]);
+  const validTwo = DC.generateDuties(savDay, { ...cfgInv, allowVehicleChanges: false });
+  const savRes = CO.optimizeDuties({ dayInfo: savDay, baselineState: validTwo, dutyConfig: cfgInv, laborConfig: { hourlyRate: 45, minPaidHoursPerDuty: 4, fixedDutyCost: 20, allowVehicleChanges: true } });
+  assert.equal(savRes.improved, true);
+  assert.equal(savRes.improvementKind, 'cost_saving');
+  assert.equal(savRes.isCostSaving, true);
+  assert.equal(savRes.proposalEval.stats.driverCount, 1);
+  assert.ok(savRes.comparison.costAfter.totalCost < savRes.comparison.costBefore.totalCost);
+  assert.equal(savRes.comparison.arithmeticOk, true);
+
+  // 3. Re-optimizing the already optimal 1-duty feasible plan keeps baseline unchanged!
+  const reopt = CO.optimizeDuties({ dayInfo: savDay, baselineState: savRes.proposalState, dutyConfig: cfgInv, laborConfig: { hourlyRate: 45, minPaidHoursPerDuty: 4, fixedDutyCost: 20, allowVehicleChanges: true } });
+  assert.equal(reopt.improved, false);
+  assert.equal(reopt.improvementKind, 'kept_baseline');
+  assert.equal(reopt.isCostSaving, false);
+  assert.equal(reopt.comparison.costDelta, 0);
+
+  // 4. Valid 2-duty plan with 30m+ gap under €45/h, 0h min, €0 fixed (wait costs €2.25 more than keeping separate)
+  const keepRes = CO.optimizeDuties({ dayInfo: savDay, baselineState: validTwo, dutyConfig: cfgInv, laborConfig: { hourlyRate: 45, minPaidHoursPerDuty: 0, fixedDutyCost: 0, allowVehicleChanges: true, objective: 'cost_first' } });
+  assert.equal(keepRes.improved, false);
+  assert.equal(keepRes.improvementKind, 'kept_baseline');
+  assert.equal(keepRes.proposalEval.stats.driverCount, 2);
+});
+
+test('P15.5 comparison table includes guarantee top-up, billed hours, and stale assumption notes', () => {
+  const dayInfo = makeDayInfo(20000, [
+    { block: 'B1', runs: [makeRun('T1', 'B1', 6 * H, 8 * H, 'A', 'B')] },
+  ]);
+  const base = DC.generateDuties(dayInfo);
+  const res = CO.optimizeDuties({ dayInfo, baselineState: base, laborConfig: { hourlyRate: 45, minPaidHoursPerDuty: 4, fixedDutyCost: 20 } });
+  const keys = res.comparison.rows.map((r) => r.key);
+  assert.ok(keys.includes('guarantee_topup_hours'));
+  assert.ok(keys.includes('billed_hours'));
+  assert.equal(res.comparison.rows.find((r) => r.key === 'guarantee_topup_hours').before, 2);
+  assert.equal(res.comparison.rows.find((r) => r.key === 'billed_hours').before, 4);
+  assert.equal(res.comparison.costBefore.guaranteeTopUpCost, 90);
+  assert.equal(res.comparison.costBefore.fixedDutyCost, 20);
+  assert.equal(res.comparison.costBefore.totalCost, 200);
+  assert.equal(res.comparison.arithmeticOk, true);
+});
