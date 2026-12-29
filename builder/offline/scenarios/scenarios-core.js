@@ -593,6 +593,12 @@
 
   function round2(n) { return Math.round(n * 100) / 100; }
   function round1(n) { return Math.round(n * 10) / 10; }
+  // Consistent half-away-from-zero cent rounding for monetary amounts.
+  function roundCents(n) {
+    if (!Number.isFinite(n)) return 0;
+    const sign = n < 0 ? -1 : 1;
+    return sign * (Math.floor(Math.abs(n) * 100 + 0.5 + 1e-12) / 100);
+  }
 
   function formatDuration(sec) {
     if (!Number.isFinite(sec)) return '—';
@@ -769,9 +775,10 @@
       serviceReasons.push(exactTrips + '/' + coverage.totalTrips + ' trips use GTFS shape data; ' + coverage.estimateTrips + ' use straight-line estimate.');
     }
     const serviceKm = serviceStatus === 'incomplete'
-      ? { value: null, status: 'incomplete', source: 'missing', coverage, reasons: serviceReasons }
+      ? { value: null, rawKm: null, status: 'incomplete', source: 'missing', coverage, reasons: serviceReasons }
       : {
         value: round2(serviceKmTotal),
+        rawKm: serviceKmTotal,
         status: serviceStatus,
         source: serviceSource,
         coverage,
@@ -835,6 +842,7 @@
     const deadheadKm = (dhStatus === 'exact' || dhStatus === 'estimate')
       ? {
         value: round2(deadheadKmTotal),
+        rawKm: deadheadKmTotal,
         seconds: deadheadSec,
         status: dhStatus,
         source: dhSource,
@@ -843,7 +851,7 @@
         estimateLinks,
         reasons: dhStatus === 'estimate' ? ['Estimated from configured deadhead time × ' + cc.deadheadSpeedKmh + ' km/h.'] : [],
       }
-      : { value: null, seconds: null, status: dhStatus, source: 'unavailable', matrixLinks: 0, configuredLinks: 0, estimateLinks: 0, reasons: dhReasons };
+      : { value: null, rawKm: null, seconds: null, status: dhStatus, source: 'unavailable', matrixLinks: 0, configuredLinks: 0, estimateLinks: 0, reasons: dhReasons };
 
     const timeBreakdown = feasible
       ? {
@@ -902,11 +910,14 @@
         reasons: costReasons,
       };
     } else {
-      const svcCost = round2(serviceKm.value * cc.costPerServiceKm);
-      const dhCost = round2(deadheadKm.value * cc.costPerDeadheadKm);
-      const vhCost = round2(vehicleHours.value * cc.costPerVehicleHour);
-      const vfCost = round2(vehicles.value * cc.costPerVehicleDay);
-      const totalCost = round2(svcCost + dhCost + vhCost + vfCost);
+      // Compute every monetary component from RAW unrounded km and RAW seconds before half-up cent rounding.
+      const svcKmRaw = serviceKm.rawKm !== null && serviceKm.rawKm !== undefined ? serviceKm.rawKm : serviceKm.value;
+      const dhKmRaw = deadheadKm.rawKm !== null && deadheadKm.rawKm !== undefined ? deadheadKm.rawKm : deadheadKm.value;
+      const svcCost = roundCents(svcKmRaw * cc.costPerServiceKm);
+      const dhCost = roundCents(dhKmRaw * cc.costPerDeadheadKm);
+      const vhCost = roundCents((vehicleSpanSec / 3600) * cc.costPerVehicleHour);
+      const vfCost = roundCents(vehicles.value * cc.costPerVehicleDay);
+      const totalCost = roundCents(svcCost + dhCost + vhCost + vfCost);
       const anyEst = serviceKm.status === 'estimate' || deadheadKm.status === 'estimate';
       const costNotes = ['Modeled cost from configured rates (not accounting actuals).'];
       if (anyEst) costNotes.push('Includes estimated distance inputs.');
@@ -968,7 +979,7 @@
         reason: !okA ? (a?.reasons?.[0] || a?.status || 'Baseline unavailable') : (b?.reasons?.[0] || b?.status || 'Variant unavailable'),
       };
     }
-    const delta = round2(b.value - a.value);
+    const delta = roundCents(b.value - a.value);
     const pct = a.value !== 0 ? round1(((b.value - a.value) / a.value) * 100) : null;
     const status = (a.status === 'estimate' || b.status === 'estimate') ? 'estimate'
       : (a.status === 'modeled' || b.status === 'modeled') ? 'modeled'
@@ -982,7 +993,7 @@
     if (!okA || !okB || aVal === null || bVal === null) {
       return { delta: null, pct: null, status: 'unavailable', reason: !okA ? reasonA : reasonB };
     }
-    const delta = round2(bVal - aVal);
+    const delta = roundCents(bVal - aVal);
     const pct = aVal !== 0 ? round1(((bVal - aVal) / aVal) * 100) : null;
     return { delta, pct, status: (statusA === 'estimate' || statusB === 'estimate') ? 'estimate' : 'exact', reason: '' };
   }
@@ -1425,6 +1436,7 @@
     DEFAULT_COST_CONFIG,
     ALLOWED_CURRENCIES,
     ALLOWED_SHAPE_DIST_UNITS,
+    roundCents,
     cloneEdit,
     validateScenarioName,
     validateCostConfig,

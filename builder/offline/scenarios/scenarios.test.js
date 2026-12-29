@@ -160,8 +160,13 @@ test('known fixture calculations: trips, directional headways, overnight, servic
   assert.equal(metrics.deadheadKm.value, 5);
   assert.equal(metrics.deadheadKm.status, 'exact');
 
-  // Operating cost = 60*4 + 5*2 + vehicleHours*50 + 2*100 (modeled, never accounting exact)
-  const expected = Math.round((60 * 4 + 5 * 2 + metrics.vehicleHours.value * 50 + 2 * 100) * 100) / 100;
+  // Operating cost = 60*4 + 5*2 + rawVehicleHours*50 + 2*100 (modeled, never accounting exact)
+  const expected = SC.roundCents(
+    SC.roundCents(60 * 4) +
+    SC.roundCents(5 * 2) +
+    SC.roundCents((metrics.timeBreakdown.paidSec / 3600) * 50) +
+    SC.roundCents(2 * 100)
+  );
   assert.equal(metrics.operatingCost.value, expected);
   assert.equal(metrics.operatingCost.status, 'modeled');
   assert.equal(metrics.operatingCost.currency, 'EUR');
@@ -430,4 +435,48 @@ test('P14.1: directed deadhead CSV/JSON matrix preserves leading zeros, rejects 
   const reopened = SC.parseAndValidateProject(SC.serializeProject(proj), { fingerprint: 'f' });
   assert.equal(reopened.ok, true);
   assert.equal(reopened.project.deadheadMatrix.rowCount, 2);
+});
+
+test('P14.1 rounding regression: raw seconds and raw km rounded half-up once per monetary component', () => {
+  // Exact Nysse line 20 block spans: 73650 s (2001) + 6480 s (2002) = 80130 s
+  assert.equal(SC.roundCents((80130 / 3600) * 45), 1001.63);
+  assert.equal(SC.roundCents(-1001.625), -1001.63);
+  assert.equal(SC.roundCents(96.5725 * 3.5), 338);
+
+  const stops = [
+    { id: '0008', name: 'Keskustori I', lat: '61.4981', lon: '23.7609' },
+    { id: '1020', name: 'Lentavanniemi C', lat: '61.5190', lon: '23.6880' },
+  ];
+  const routes = [{ id: '20', short: '20', long: 'Test', type: 3 }];
+  const day = 20824;
+  const days = new Map([['WK', new Set([day])]]);
+  // Two blocks matching exact Nysse spans: B1 = 73650 s, B2 = 6480 s -> total 80130 s (22.258333... h)
+  const mk = (id, blk, s, e, dist) => ({
+    id, route: 0, service: 'WK', direction: '0', dir: 0, block: blk, headsign: 'L',
+    stops: [0, 1], arr: [s, e], dep: [s, e], refs: [], frequency: false, shape: '', distanceKm: dist,
+  });
+  const trips = [
+    mk('T1', '2001', 14400, 14400 + 73650, 48.28625),
+    mk('T2', '2002', 14400, 14400 + 6480, 48.28625),
+  ];
+  const groups = [{ key: 'out', stops: [0, 1], headsigns: ['L'], trips, byId: new Map(trips.map((t) => [t.id, t])), rows: new Map(trips.map((t) => [t.id, [0, 1]])) }];
+  const m = SC.computeScenarioMetrics({
+    edit: TC.start(), groups, allTrips: trips, mates: [], days, day, scope: new Set([day]), stops, routes,
+    blkCfg: { minLayover: 300, deadheads: {} },
+    costConfig: { currency: 'EUR', distanceUnit: 'km', costPerServiceKm: 3.5, costPerDeadheadKm: 1.8, costPerVehicleHour: 45, costPerVehicleDay: 120, deadheadSpeedKmh: 25 },
+  });
+  assert.equal(m.timeBreakdown.paidSec, 80130);
+  assert.equal(m.operatingCost.breakdown.paidVehicleHoursCost, 1001.63);
+  assert.equal(m.operatingCost.breakdown.serviceCost, 338);
+  assert.equal(m.operatingCost.breakdown.vehicleFixedCost, 240);
+  assert.equal(m.operatingCost.value, 1579.63);
+  assert.equal(
+    SC.roundCents(
+      m.operatingCost.breakdown.serviceCost +
+      m.operatingCost.breakdown.deadheadCost +
+      m.operatingCost.breakdown.paidVehicleHoursCost +
+      m.operatingCost.breakdown.vehicleFixedCost
+    ),
+    m.operatingCost.value
+  );
 });
