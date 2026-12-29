@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; worker-src blob:; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%2319393a'/%3E%3Ccircle cx='20' cy='20' r='9' fill='%23c94c1e'/%3E%3C/svg%3E"><title>TransitLens • GTFS Builder</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://router.project-osrm.org; worker-src blob:; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%2319393a'/%3E%3Ccircle cx='20' cy='20' r='9' fill='%23c94c1e'/%3E%3C/svg%3E"><title>TransitLens • GTFS Builder</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#faf5ec;color:#192f32;font:15px/1.48 "Segoe UI",Arial,sans-serif}main,header{width:min(1150px,93%);margin:auto}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding:21px 0;border-bottom:1px solid #d5d6c9}strong{font-size:21px;letter-spacing:-.7px}em{color:#c94c1e;font-style:normal}small,label,.meta{font:bold 11px/1.5 monospace;text-transform:uppercase;letter-spacing:1px}h1{font-size:clamp(35px,5vw,62px);letter-spacing:-.055em;line-height:1;margin:0 0 15px}p{margin:6px 0 15px;color:#496162}h2{font-size:21px;margin:0;letter-spacing:-.6px}.hero{padding:32px 0 15px}.hero svg{width:30%;max-height:105px}button,a,select{font:600 14px "Segoe UI",Arial,sans-serif;color:inherit;background:white;border:1px solid #ccd2c9;border-radius:9px;padding:12px 15px;text-decoration:none;cursor:pointer}button:hover,a:hover{border-color:#b54922;background:#fff2df}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #357fbc}nav{gap:10px;margin-bottom:19px}nav button{flex:1;text-align:left;background:transparent;padding:16px;min-width:170px}nav b{display:block;font-size:17px;margin-bottom:5px}nav span{font-weight:400;font-size:14px}nav .active,.primary{background:#19393a;color:white;border-color:#19393a}nav .active:hover,.primary:hover{background:#285353}section{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(295px,1fr);gap:17px}article,aside,.compare{background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;min-width:0}aside{background:#f0eee3}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font:13px/1.45 monospace;white-space:nowrap}td,th{text-align:left;padding:11px 10px;border-bottom:1px solid #e8e8de}th{background:#ecf0ea;color:#46605c}td:nth-child(2){font:600 14px "Segoe UI",Arial}td.bad{background:#ffe0cc;color:#972d0c;font-weight:bold}td.good{background:#c9ecdb;color:#145545}.pill{background:#d7eee3;color:#155640;border-radius:30px;font-weight:bold;font-size:12px;padding:6px 12px}.err{background:#ffe0cc;color:#902c0f}.chips{display:flex;overflow:auto;gap:5px;margin:20px 0 12px;padding:3px}.chips button{font-size:12px;padding:9px;white-space:nowrap;border:none;background:#f2f1e9}.chips .on{background:#ffd3b9;color:#852d10}.action{width:100%;display:block;text-align:left;margin:10px 0;padding:14px}.action span{display:block;font-weight:400;font-size:13px;margin:5px 0;color:#526366}.action i{font-style:normal;color:#ac3913}.action[aria-pressed=true]{background:#e2f2e7;border-color:#9bbba4}.action[aria-pressed=true] i{color:#185343}aside a{display:block;text-align:center;margin:10px 0}button:disabled{opacity:.55;cursor:not-allowed;width:100%}.link{background:none;border:none;text-decoration:underline;padding:8px}.compare{margin-top:16px}.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0;gap:9px}.stats div{padding:15px;background:#eef2ec;border-radius:10px}.stats b{font-size:25px;display:block;margin:4px 0}.stats span{color:#176454;font-weight:bold}footer{margin:25px 0 45px;color:#526366;font-size:13px}details{font-size:13px;margin-top:12px;overflow-wrap:anywhere}summary{cursor:pointer}code{font-size:12px} @media(max-width:820px){section{grid-template-columns:1fr}.hero svg{display:none}.stats{grid-template-columns:1fr 1fr}nav button{padding:12px;min-width:100px}nav span{display:none}nav b{margin:0;font-size:14px}article,aside,.compare{padding:15px}}@media(max-width:420px){nav{gap:5px}nav button{min-width:0;padding:12px 6px;text-align:center}nav b{font-size:13px}header small{font-size:9px}}
 .drop{margin-bottom:20px;border:1px dashed #598076;background:#f1f5ee}.hint,#notice{font-size:13px;margin:6px 0;overflow-wrap:anywhere}#notice:not(:empty){background:white;padding:10px;border-radius:6px}nav{margin-top:7px}.wide{width:100%;margin:5px 0}.work h2,dialog{overflow-wrap:anywhere}.work button:disabled{width:auto}.work .wide:disabled{width:100%}.grid{max-height:62vh}.grid :is(td,th){padding:0 6px}.grid tr:first-child{position:sticky;top:0;background:#ecf0ea}.grid button{font:inherit;background:transparent;border:none;min-height:40px;padding:8px;max-width:225px;text-overflow:ellipsis;overflow:hidden}.grid button:hover,#selected{background:#d7e8e2;outline:2px solid #337463}.grid .warn{background:#fff0bf}.grid .bad{background:#ffe0cc}.pager{margin-top:15px}.all{flex-wrap:wrap}dialog{border:none;border-radius:15px;color:inherit;padding:24px;width:min(450px,94%)}dialog::backdrop{background:#112e327d}#cellInput{display:block;width:100%;padding:12px;margin:7px 0 15px;font-size:16px;border:1px solid #748887;border-radius:8px}#suggest{max-width:100%;overflow-wrap:anywhere}.work aside{align-self:start}.action{overflow-wrap:anywhere}button:disabled{cursor:not-allowed}
@@ -18601,6 +18601,7 @@ window.TimetableStudio = (function () {
     let routedMatrixLinks = 0;
     let configuredLinks = 0;
     let estimateLinks = 0;
+    const unknownPairsMap = new Map();
 
     for (const chain of lineVehicles.values()) {
       if (!chain.length) continue;
@@ -18611,6 +18612,8 @@ window.TimetableStudio = (function () {
         const link = BC.transition(chain[i - 1], chain[i], bCfg.deadheads || {}, bCfg.minLayover ?? 300);
         if (!link.known) {
           dhStatus = 'unknown';
+          const uKey = matrixKey(link.fromStopId, link.toStopId);
+          if (!unknownPairsMap.has(uKey)) unknownPairsMap.set(uKey, { fromStopId: link.fromStopId, toStopId: link.toStopId });
           if (dhReasons.length < 5) dhReasons.push('Unknown transfer from ' + link.fromStopId + ' to ' + link.toStopId);
         } else if (link.type !== 'ok') {
           dhStatus = 'infeasible';
@@ -18769,6 +18772,7 @@ window.TimetableStudio = (function () {
       costConfig: cc,
       hasFrequency,
       hasInvalidTimes,
+      unknownPairs: [...unknownPairsMap.values()],
       deadheadMatrix: deadheadMatrix ? {
         filename: deadheadMatrix.filename || '',
         source: deadheadMatrix.source || '',
@@ -19277,6 +19281,239 @@ window.TimetableStudio = (function () {
     buildScenarioWorkbookFiles,
     buildPrintableReportHtml,
     formatDuration,
+  };
+}));
+</script>
+<script id="scenarios-routing">
+/* ScenariosRouting: explicit opt-in directed road routing for missing deadhead pairs (MIC-477 / P14.2).
+   Offline by default. Sends ONLY public stop coordinates (lon, lat) to the single allowlisted OSRM origin
+   after an explicit user action. Max 1 req/sec, hard batch cap, in-memory cache, cancellation and stale-state safe. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./scenarios-core.js'));
+  } else {
+    root.ScenariosRouting = factory(root.ScenariosCore);
+  }
+}(typeof self !== 'undefined' ? self : this, function (SC) {
+  'use strict';
+
+  const OSRM_ORIGIN = 'https://router.project-osrm.org';
+  const OSRM_PATH = '/route/v1/driving/';
+  const MAX_BATCH = 20;
+  const MIN_INTERVAL_MS = 1100; // max 1 req/sec per FOSSGIS/OSRM public usage guidance
+  const TIMEOUT_MS = 15000;
+  const FIX_MAP_URL = 'https://www.openstreetmap.org/fixthemap';
+  const ATTRIBUTION = 'Map data © OpenStreetMap contributors · OSRM public demo (driving profile, routed estimate — not GPS actual)';
+
+  const sessionCache = new Map();
+
+  function toCoord(v) {
+    if (v === null || v === undefined || v === '') return NaN;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function coordKey(fromLat, fromLon, toLat, toLon) {
+    return [fromLon, fromLat, toLon, toLat].map((n) => n.toFixed(6)).join(',');
+  }
+
+  function buildUrl(fromLon, fromLat, toLon, toLat) {
+    return OSRM_ORIGIN + OSRM_PATH + fromLon.toFixed(6) + ',' + fromLat.toFixed(6) + ';' + toLon.toFixed(6) + ',' + toLat.toFixed(6) + '?overview=false';
+  }
+
+  function collectMissingDirectedPairs({ metricsList, stops, deadheadMatrix, blkCfg }) {
+    const byId = new Map();
+    for (const s of stops || []) if (s && s.id) byId.set(s.id, s);
+    const existingMatrix = (deadheadMatrix && deadheadMatrix.entries) || {};
+    const existingManual = (blkCfg && blkCfg.deadheads) || {};
+    const seen = new Set();
+    const routable = [];
+    const skippedMissingCoords = [];
+
+    for (const m of metricsList || []) {
+      const pairs = (m && Array.isArray(m.unknownPairs)) ? m.unknownPairs : [];
+      for (const pair of pairs) {
+        const fromStopId = String(pair.fromStopId || '').trim();
+        const toStopId = String(pair.toStopId || '').trim();
+        if (!fromStopId || !toStopId || fromStopId === toStopId) continue;
+        const key = SC.matrixKey(fromStopId, toStopId);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // Never overwrite manual or already-imported matrix entries!
+        if (Object.prototype.hasOwnProperty.call(existingMatrix, key)) continue;
+        if (Object.prototype.hasOwnProperty.call(existingManual, key)) continue;
+        const sFrom = byId.get(fromStopId);
+        const sTo = byId.get(toStopId);
+        const fromLat = sFrom ? toCoord(sFrom.lat) : NaN;
+        const fromLon = sFrom ? toCoord(sFrom.lon) : NaN;
+        const toLat = sTo ? toCoord(sTo.lat) : NaN;
+        const toLon = sTo ? toCoord(sTo.lon) : NaN;
+        if (!Number.isFinite(fromLat) || !Number.isFinite(fromLon) || !Number.isFinite(toLat) || !Number.isFinite(toLon)
+          || fromLat < -90 || fromLat > 90 || toLat < -90 || toLat > 90
+          || fromLon < -180 || fromLon > 180 || toLon < -180 || toLon > 180) {
+          skippedMissingCoords.push({ fromStopId, toStopId, reason: 'Missing or out-of-range stop coordinates' });
+          continue;
+        }
+        routable.push({
+          fromStopId,
+          toStopId,
+          fromName: sFrom ? sFrom.name : fromStopId,
+          toName: sTo ? sTo.name : toStopId,
+          fromLat,
+          fromLon,
+          toLat,
+          toLon,
+        });
+      }
+    }
+    return {
+      routable,
+      capped: routable.slice(0, MAX_BATCH),
+      overflowCount: Math.max(0, routable.length - MAX_BATCH),
+      skippedMissingCoords,
+    };
+  }
+
+  function sleep(ms, signal) {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      const id = setTimeout(() => { cleanup(); resolve(); }, ms);
+      const onAbort = () => { clearTimeout(id); cleanup(); resolve(); };
+      const cleanup = () => { if (signal) signal.removeEventListener('abort', onAbort); };
+      if (signal) {
+        if (signal.aborted) { clearTimeout(id); cleanup(); resolve(); return; }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+  }
+
+  async function routeMissingPairs({ pairs, fetchImpl, signal, onProgress, cache, minIntervalMs, nowDate }) {
+    const doFetch = fetchImpl || (typeof globalThis !== 'undefined' && globalThis.fetch ? globalThis.fetch.bind(globalThis) : null);
+    if (!doFetch) throw new Error('Browser fetch API is unavailable.');
+    const targetCache = cache || sessionCache;
+    const spacing = Number.isFinite(minIntervalMs) ? minIntervalMs : MIN_INTERVAL_MS;
+    const dateTag = nowDate || new Date().toISOString().slice(0, 10);
+    const sourceTag = 'osrm_public_driving_' + dateTag;
+    const batch = (pairs || []).slice(0, MAX_BATCH);
+    const succeeded = [];
+    const failed = [];
+    let cancelled = false;
+    let lastNetAt = 0;
+
+    for (let i = 0; i < batch.length; i++) {
+      if (signal && signal.aborted) { cancelled = true; break; }
+      const p = batch[i];
+      const ck = coordKey(p.fromLat, p.fromLon, p.toLat, p.toLon);
+      if (onProgress) onProgress({ index: i + 1, total: batch.length, pair: p, cached: targetCache.has(ck) });
+
+      let distKm = null;
+      let durSec = null;
+      let cached = false;
+
+      if (targetCache.has(ck)) {
+        const hit = targetCache.get(ck);
+        distKm = hit.distanceKm;
+        durSec = hit.durationSec;
+        cached = true;
+      } else {
+        const wait = lastNetAt ? Math.max(0, spacing - (Date.now() - lastNetAt)) : 0;
+        if (wait > 0) await sleep(wait, signal);
+        if (signal && signal.aborted) { cancelled = true; break; }
+
+        const url = buildUrl(p.fromLon, p.fromLat, p.toLon, p.toLat);
+        const timerCtrl = new AbortController();
+        const timeoutId = setTimeout(() => timerCtrl.abort(), TIMEOUT_MS);
+        const onOuterAbort = () => timerCtrl.abort();
+        if (signal) signal.addEventListener('abort', onOuterAbort, { once: true });
+        try {
+          lastNetAt = Date.now();
+          const resp = await doFetch(url, { method: 'GET', signal: timerCtrl.signal, mode: 'cors', credentials: 'omit' });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const data = await resp.json();
+          if (!data || data.code !== 'Ok' || !Array.isArray(data.routes) || !data.routes.length) {
+            throw new Error((data && data.message) || 'No road route returned');
+          }
+          const r0 = data.routes[0];
+          const dMeters = r0 && r0.distance;
+          const dSeconds = r0 && r0.duration;
+          if (typeof dMeters !== 'number' || !Number.isFinite(dMeters) || dMeters < 0
+            || typeof dSeconds !== 'number' || !Number.isFinite(dSeconds) || dSeconds < 0) {
+            throw new Error('Invalid distance or duration returned');
+          }
+          // Preserve full raw km precision (no premature round2!)
+          distKm = dMeters / 1000;
+          durSec = Math.round(dSeconds);
+          targetCache.set(ck, { distanceKm: distKm, durationSec: durSec });
+        } catch (err) {
+          if (signal && signal.aborted) { cancelled = true; break; }
+          failed.push({
+            fromStopId: p.fromStopId,
+            toStopId: p.toStopId,
+            error: err && err.message ? err.message : String(err),
+          });
+          continue;
+        } finally {
+          clearTimeout(timeoutId);
+          if (signal) signal.removeEventListener('abort', onOuterAbort);
+        }
+      }
+
+      succeeded.push({
+        from_stop_id: p.fromStopId,
+        to_stop_id: p.toStopId,
+        distance_km: distKm,
+        duration_sec: durSec,
+        source: sourceTag,
+        notes: 'Auto-routed via ' + OSRM_ORIGIN + ' (driving profile; routed estimate, not GPS actual). ' + (cached ? '[session cache]' : '[live]'),
+        cached,
+      });
+    }
+
+    return { succeeded, failed, cancelled, total: batch.length, source: sourceTag };
+  }
+
+  function mergeRoutedRowsIntoMatrix(existingMatrix, routedRows, sourceTag) {
+    const rows = [];
+    const seen = new Set();
+    if (existingMatrix && existingMatrix.entries) {
+      for (const [k, rec] of Object.entries(existingMatrix.entries)) {
+        seen.add(k);
+        rows.push({
+          from_stop_id: rec.fromStopId,
+          to_stop_id: rec.toStopId,
+          distance_km: rec.distanceKm,
+          duration_sec: rec.durationSec,
+          source: rec.source,
+          notes: rec.notes || '',
+        });
+      }
+    }
+    for (const r of routedRows || []) {
+      const k = SC.matrixKey(r.from_stop_id, r.to_stop_id);
+      if (seen.has(k)) continue; // never overwrite manual/imported override!
+      seen.add(k);
+      rows.push(r);
+    }
+    if (!rows.length) return { ok: false, error: 'No deadhead rows to merge.' };
+    return SC.validateDeadheadMatrix({
+      filename: (existingMatrix && existingMatrix.filename) || 'auto-routed-osrm.matrix',
+      source: sourceTag || 'osrm_public_driving',
+      rows,
+    });
+  }
+
+  return {
+    OSRM_ORIGIN,
+    OSRM_PATH,
+    MAX_BATCH,
+    MIN_INTERVAL_MS,
+    FIX_MAP_URL,
+    ATTRIBUTION,
+    collectMissingDirectedPairs,
+    buildUrl,
+    routeMissingPairs,
+    mergeRoutedRowsIntoMatrix,
+    clearCache: () => sessionCache.clear(),
   };
 }));
 </script>
@@ -19806,6 +20043,80 @@ window.ScenariosUI = (function () {
       }
     };
 
+    const SR = window.ScenariosRouting;
+    const missingPairsInfo = SR ? SR.collectMissingDirectedPairs({
+      metricsList: comparison ? [comparison.a, comparison.b] : [mA],
+      stops: M.feed.stops,
+      deadheadMatrix: p.deadheadMatrix || null,
+      blkCfg: bCfg,
+    }) : { routable: [], capped: [], overflowCount: 0, skippedMissingCoords: [] };
+
+    const doAutoRoute = async () => {
+      if (!SR || ui.routingBusy) return;
+      if (!missingPairsInfo.capped.length) {
+        statusText('No missing directed deadhead pairs to route.');
+        return;
+      }
+      const ctrl = new AbortController();
+      const token = (ui.routeToken || 0) + 1;
+      const snapCtx = { lineId: p.lineId, day: M.day, fp: feedMeta(M).fingerprint };
+      ui.routeToken = token;
+      ui.routeCtrl = ctrl;
+      ui.routingBusy = true;
+      ui.routeStatus = 'Routing 0/' + missingPairsInfo.capped.length + ' pair(s)...';
+      ui.routeErrors = [];
+      ui.error = '';
+      update();
+      try {
+        const res = await SR.routeMissingPairs({
+          pairs: missingPairsInfo.capped,
+          signal: ctrl.signal,
+          onProgress: ({ index, total, pair, cached }) => {
+            if (ui.routeToken !== token) return;
+            ui.routeStatus = 'Routing ' + index + '/' + total + ': ' + pair.fromStopId + ' → ' + pair.toStopId + (cached ? ' (cached)' : '') + '...';
+            const el = document.getElementById('scn-route-progress');
+            if (el) el.textContent = ui.routeStatus;
+          },
+        });
+        // Stale-state guard: discard if line/date/feed changed or newer action started!
+        if (ui.routeToken !== token || !M.scn || M.scn.lineId !== snapCtx.lineId || M.day !== snapCtx.day || feedMeta(M).fingerprint !== snapCtx.fp) {
+          return;
+        }
+        ui.routingBusy = false;
+        ui.routeCtrl = null;
+        ui.routeErrors = res.failed || [];
+        if (res.succeeded.length > 0) {
+          const merged = SR.mergeRoutedRowsIntoMatrix(M.scn.deadheadMatrix, res.succeeded, res.source);
+          if (merged.ok) {
+            M.scn = { ...M.scn, deadheadMatrix: merged.matrix };
+          }
+        }
+        const msg = (res.cancelled ? 'Routing cancelled. ' : '')
+          + 'Routed ' + res.succeeded.length + '/' + res.total + ' directed pair(s)'
+          + (res.failed.length ? ' (' + res.failed.length + ' failed).' : '.')
+          + (missingPairsInfo.overflowCount ? ' ' + missingPairsInfo.overflowCount + ' more remain (batch cap ' + SR.MAX_BATCH + ').' : '');
+        ui.routeStatus = msg;
+        statusText(msg);
+        update();
+      } catch (e) {
+        if (ui.routeToken !== token) return;
+        ui.routingBusy = false;
+        ui.routeCtrl = null;
+        ui.error = 'Auto-routing failed: ' + (e && e.message ? e.message : String(e));
+        statusText(ui.error);
+        update();
+      }
+    };
+
+    const doCancelRoute = () => {
+      if (ui.routeCtrl) ui.routeCtrl.abort();
+      ui.routingBusy = false;
+      ui.routeCtrl = null;
+      ui.routeStatus = 'Routing cancelled by user.';
+      statusText(ui.routeStatus);
+      update();
+    };
+
     const matrixFile = h('input', {
       type: 'file',
       accept: '.csv,.json',
@@ -19850,7 +20161,7 @@ window.ScenariosUI = (function () {
     return [
       h('section', { class: 'blk-controls', 'aria-labelledby': 'scn-heading' },
         h('h3', { id: 'scn-heading' }, 'Scenario Planning (A/B)'),
-        h('p', { class: 'update-hint' }, 'Freeze an immutable baseline, clone independent named variants, edit them using Timetable Studio and Vehicle Blocks, and compare line/date metrics offline. Original GTFS files and other dates are preserved.'),
+        h('p', { class: 'update-hint' }, 'Freeze an immutable baseline, clone independent named variants, edit them using Timetable Studio and Vehicle Blocks, and compare line/date metrics offline by default (optional OSRM routing only on explicit click). Original GTFS files and other dates are preserved.'),
         ui.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, ui.error)),
         ui.warnings.map((w) => h('div', { class: 'scn-banner scn-banner-warn', role: 'status' }, w)),
         frozenBanner(M, h, btn, update, statusText),
@@ -19867,6 +20178,35 @@ window.ScenariosUI = (function () {
         p.deadheadMatrix && h('div', { class: 'scn-banner scn-banner-ok', role: 'status', id: 'scn-matrix-status' },
           h('strong', null, 'Deadhead matrix: '), p.deadheadMatrix.filename || 'imported',
           ' · ', p.deadheadMatrix.rowCount, ' directed pair(s) · source: ', p.deadheadMatrix.source),
+        SR && h('div', { class: 'scn-banner', id: 'scn-autoroute-panel' },
+          h('strong', null, 'Automatic road routing (opt-in, offline by default): '),
+          missingPairsInfo.routable.length > 0
+            ? missingPairsInfo.routable.length + ' unique missing directed deadhead pair(s): '
+              + missingPairsInfo.capped.slice(0, 6).map((x) => x.fromStopId + ' → ' + x.toStopId).join(', ')
+              + (missingPairsInfo.routable.length > 6 ? '…' : '')
+              + (missingPairsInfo.overflowCount ? ' (batch cap: ' + SR.MAX_BATCH + ' per click)' : '') + '.'
+            : '0 missing directed deadhead pairs across compared plans (no request needed).',
+          missingPairsInfo.skippedMissingCoords.length > 0 && h('p', { class: 'scn-note' },
+            missingPairsInfo.skippedMissingCoords.length + ' missing pair(s) skipped due to missing stop coordinates: '
+            + missingPairsInfo.skippedMissingCoords.map((x) => x.fromStopId + ' → ' + x.toStopId).join(', ')),
+          h('p', { class: 'scn-note' },
+            'Provider: router.project-osrm.org (driving profile, max 1 req/sec, cap ' + SR.MAX_BATCH + '/click). '
+            + 'Only stop coordinates (lon, lat) are sent when you click the button — no GTFS feed, trip IDs, or other files are uploaded. '
+            + 'Only proceed if you are permitted to share these coordinates; the provider may log requested coordinates and IP. Manual overrides are never overwritten. '
+            + 'Map data © OpenStreetMap contributors · OSRM · ',
+            h('a', { href: SR.FIX_MAP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Fix the map'), '.'),
+          h('div', { class: 'pdf-actions', style: 'margin-top:6px;' },
+            !ui.routingBusy && btn(
+              missingPairsInfo.capped.length > 0
+                ? 'Route ' + missingPairsInfo.capped.length + ' missing pair' + (missingPairsInfo.capped.length === 1 ? '' : 's') + ' (OSRM)'
+                : 'No missing pairs to route',
+              doAutoRoute,
+              { 'data-key': 'scn-autoroute', disabled: !missingPairsInfo.capped.length }
+            ),
+            ui.routingBusy && btn('Cancel routing', doCancelRoute, { 'data-key': 'scn-autoroute-cancel' })),
+          ui.routeStatus && h('p', { class: 'scn-note', id: 'scn-route-progress', role: 'status' }, ui.routeStatus),
+          ui.routeErrors && ui.routeErrors.length > 0 && h('div', { class: 'pdf-box wrong', role: 'alert', style: 'margin-top:6px;' },
+            ui.routeErrors.map((er) => h('p', { class: 'scn-note' }, er.fromStopId + ' → ' + er.toStopId + ': ' + er.error)))),
         h('div', { class: 'studio-row' },
           h('label', null, 'New variant name', h('input', {
             type: 'text',

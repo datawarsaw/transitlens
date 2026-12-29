@@ -333,6 +333,80 @@ window.ScenariosUI = (function () {
       }
     };
 
+    const SR = window.ScenariosRouting;
+    const missingPairsInfo = SR ? SR.collectMissingDirectedPairs({
+      metricsList: comparison ? [comparison.a, comparison.b] : [mA],
+      stops: M.feed.stops,
+      deadheadMatrix: p.deadheadMatrix || null,
+      blkCfg: bCfg,
+    }) : { routable: [], capped: [], overflowCount: 0, skippedMissingCoords: [] };
+
+    const doAutoRoute = async () => {
+      if (!SR || ui.routingBusy) return;
+      if (!missingPairsInfo.capped.length) {
+        statusText('No missing directed deadhead pairs to route.');
+        return;
+      }
+      const ctrl = new AbortController();
+      const token = (ui.routeToken || 0) + 1;
+      const snapCtx = { lineId: p.lineId, day: M.day, fp: feedMeta(M).fingerprint };
+      ui.routeToken = token;
+      ui.routeCtrl = ctrl;
+      ui.routingBusy = true;
+      ui.routeStatus = 'Routing 0/' + missingPairsInfo.capped.length + ' pair(s)...';
+      ui.routeErrors = [];
+      ui.error = '';
+      update();
+      try {
+        const res = await SR.routeMissingPairs({
+          pairs: missingPairsInfo.capped,
+          signal: ctrl.signal,
+          onProgress: ({ index, total, pair, cached }) => {
+            if (ui.routeToken !== token) return;
+            ui.routeStatus = 'Routing ' + index + '/' + total + ': ' + pair.fromStopId + ' → ' + pair.toStopId + (cached ? ' (cached)' : '') + '...';
+            const el = document.getElementById('scn-route-progress');
+            if (el) el.textContent = ui.routeStatus;
+          },
+        });
+        // Stale-state guard: discard if line/date/feed changed or newer action started!
+        if (ui.routeToken !== token || !M.scn || M.scn.lineId !== snapCtx.lineId || M.day !== snapCtx.day || feedMeta(M).fingerprint !== snapCtx.fp) {
+          return;
+        }
+        ui.routingBusy = false;
+        ui.routeCtrl = null;
+        ui.routeErrors = res.failed || [];
+        if (res.succeeded.length > 0) {
+          const merged = SR.mergeRoutedRowsIntoMatrix(M.scn.deadheadMatrix, res.succeeded, res.source);
+          if (merged.ok) {
+            M.scn = { ...M.scn, deadheadMatrix: merged.matrix };
+          }
+        }
+        const msg = (res.cancelled ? 'Routing cancelled. ' : '')
+          + 'Routed ' + res.succeeded.length + '/' + res.total + ' directed pair(s)'
+          + (res.failed.length ? ' (' + res.failed.length + ' failed).' : '.')
+          + (missingPairsInfo.overflowCount ? ' ' + missingPairsInfo.overflowCount + ' more remain (batch cap ' + SR.MAX_BATCH + ').' : '');
+        ui.routeStatus = msg;
+        statusText(msg);
+        update();
+      } catch (e) {
+        if (ui.routeToken !== token) return;
+        ui.routingBusy = false;
+        ui.routeCtrl = null;
+        ui.error = 'Auto-routing failed: ' + (e && e.message ? e.message : String(e));
+        statusText(ui.error);
+        update();
+      }
+    };
+
+    const doCancelRoute = () => {
+      if (ui.routeCtrl) ui.routeCtrl.abort();
+      ui.routingBusy = false;
+      ui.routeCtrl = null;
+      ui.routeStatus = 'Routing cancelled by user.';
+      statusText(ui.routeStatus);
+      update();
+    };
+
     const matrixFile = h('input', {
       type: 'file',
       accept: '.csv,.json',
@@ -377,7 +451,7 @@ window.ScenariosUI = (function () {
     return [
       h('section', { class: 'blk-controls', 'aria-labelledby': 'scn-heading' },
         h('h3', { id: 'scn-heading' }, 'Scenario Planning (A/B)'),
-        h('p', { class: 'update-hint' }, 'Freeze an immutable baseline, clone independent named variants, edit them using Timetable Studio and Vehicle Blocks, and compare line/date metrics offline. Original GTFS files and other dates are preserved.'),
+        h('p', { class: 'update-hint' }, 'Freeze an immutable baseline, clone independent named variants, edit them using Timetable Studio and Vehicle Blocks, and compare line/date metrics offline by default (optional OSRM routing only on explicit click). Original GTFS files and other dates are preserved.'),
         ui.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, ui.error)),
         ui.warnings.map((w) => h('div', { class: 'scn-banner scn-banner-warn', role: 'status' }, w)),
         frozenBanner(M, h, btn, update, statusText),
@@ -394,6 +468,35 @@ window.ScenariosUI = (function () {
         p.deadheadMatrix && h('div', { class: 'scn-banner scn-banner-ok', role: 'status', id: 'scn-matrix-status' },
           h('strong', null, 'Deadhead matrix: '), p.deadheadMatrix.filename || 'imported',
           ' · ', p.deadheadMatrix.rowCount, ' directed pair(s) · source: ', p.deadheadMatrix.source),
+        SR && h('div', { class: 'scn-banner', id: 'scn-autoroute-panel' },
+          h('strong', null, 'Automatic road routing (opt-in, offline by default): '),
+          missingPairsInfo.routable.length > 0
+            ? missingPairsInfo.routable.length + ' unique missing directed deadhead pair(s): '
+              + missingPairsInfo.capped.slice(0, 6).map((x) => x.fromStopId + ' → ' + x.toStopId).join(', ')
+              + (missingPairsInfo.routable.length > 6 ? '…' : '')
+              + (missingPairsInfo.overflowCount ? ' (batch cap: ' + SR.MAX_BATCH + ' per click)' : '') + '.'
+            : '0 missing directed deadhead pairs across compared plans (no request needed).',
+          missingPairsInfo.skippedMissingCoords.length > 0 && h('p', { class: 'scn-note' },
+            missingPairsInfo.skippedMissingCoords.length + ' missing pair(s) skipped due to missing stop coordinates: '
+            + missingPairsInfo.skippedMissingCoords.map((x) => x.fromStopId + ' → ' + x.toStopId).join(', ')),
+          h('p', { class: 'scn-note' },
+            'Provider: router.project-osrm.org (driving profile, max 1 req/sec, cap ' + SR.MAX_BATCH + '/click). '
+            + 'Only stop coordinates (lon, lat) are sent when you click the button — no GTFS feed, trip IDs, or other files are uploaded. '
+            + 'Only proceed if you are permitted to share these coordinates; the provider may log requested coordinates and IP. Manual overrides are never overwritten. '
+            + 'Map data © OpenStreetMap contributors · OSRM · ',
+            h('a', { href: SR.FIX_MAP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Fix the map'), '.'),
+          h('div', { class: 'pdf-actions', style: 'margin-top:6px;' },
+            !ui.routingBusy && btn(
+              missingPairsInfo.capped.length > 0
+                ? 'Route ' + missingPairsInfo.capped.length + ' missing pair' + (missingPairsInfo.capped.length === 1 ? '' : 's') + ' (OSRM)'
+                : 'No missing pairs to route',
+              doAutoRoute,
+              { 'data-key': 'scn-autoroute', disabled: !missingPairsInfo.capped.length }
+            ),
+            ui.routingBusy && btn('Cancel routing', doCancelRoute, { 'data-key': 'scn-autoroute-cancel' })),
+          ui.routeStatus && h('p', { class: 'scn-note', id: 'scn-route-progress', role: 'status' }, ui.routeStatus),
+          ui.routeErrors && ui.routeErrors.length > 0 && h('div', { class: 'pdf-box wrong', role: 'alert', style: 'margin-top:6px;' },
+            ui.routeErrors.map((er) => h('p', { class: 'scn-note' }, er.fromStopId + ' → ' + er.toStopId + ': ' + er.error)))),
         h('div', { class: 'studio-row' },
           h('label', null, 'New variant name', h('input', {
             type: 'text',
