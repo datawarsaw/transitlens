@@ -28,14 +28,63 @@
     return (neg ? '-' : '') + String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + (s % 60 ? ':' + String(s % 60).padStart(2, '0') : '');
   };
 
+  const PLANNING_PRESETS = Object.freeze({
+    conservative: Object.freeze({
+      id: 'conservative',
+      label: 'Conservative urban (planning assumption)',
+      description: 'Shorter shifts and longer breaks for buffer margin. Not a legal compliance preset.',
+      maxContinuousSec: 210 * 60,
+      maxWorkingTimeSec: 450 * 60,
+      maxDutySpanSec: 540 * 60,
+      breakDurationSec: 45 * 60,
+      breakAfterSec: 150 * 60,
+      minRestSec: 720 * 60,
+      minHandoverSec: 7 * 60,
+      breaksPaid: false,
+    }),
+    standard: Object.freeze({
+      id: 'standard',
+      label: 'Standard shift (planning assumption)',
+      description: 'Balanced editable planning baseline. Not a legal compliance preset.',
+      maxContinuousSec: 270 * 60,
+      maxWorkingTimeSec: 480 * 60,
+      maxDutySpanSec: 600 * 60,
+      breakDurationSec: 30 * 60,
+      breakAfterSec: 180 * 60,
+      minRestSec: 660 * 60,
+      minHandoverSec: 5 * 60,
+      breaksPaid: false,
+    }),
+    extended: Object.freeze({
+      id: 'extended',
+      label: 'Extended split (planning assumption)',
+      description: 'Wider duty span for split-shift planning scenarios. Not a legal compliance preset.',
+      maxContinuousSec: 270 * 60,
+      maxWorkingTimeSec: 540 * 60,
+      maxDutySpanSec: 720 * 60,
+      breakDurationSec: 30 * 60,
+      breakAfterSec: 210 * 60,
+      minRestSec: 600 * 60,
+      minHandoverSec: 5 * 60,
+      breaksPaid: false,
+    }),
+  });
+
   const DEFAULT_CONFIG = Object.freeze({
-    maxContinuousSec: 270 * 60,   // Planning assumption: 4h30 before relief/break
-    maxDutySpanSec: 600 * 60,     // Planning assumption: 10h00 total duty span
+    preset: 'standard',
+    maxContinuousSec: 270 * 60,   // Planning assumption: 4h30 continuous driving before break
+    maxWorkingTimeSec: 480 * 60,  // Planning assumption: 8h00 paid working time per duty
+    maxDutySpanSec: 600 * 60,     // Planning assumption: 10h00 total duty span (spread)
     breakDurationSec: 30 * 60,    // Planning assumption: 30 min break duration
     breakAfterSec: 180 * 60,      // Planning assumption: insert auto-break after 3h00 work if gap fits
+    minRestSec: 660 * 60,         // Planning assumption: 11h00 rest between consecutive duties (requires prior history)
     minHandoverSec: 5 * 60,       // Planning assumption: 5 min driver relief/handover buffer
+    breaksPaid: false,            // Planning assumption: whether breaks count toward paid working time
     prefix: 'D',
-    deadheads: {},
+    deadheads: {},                // Vehicle deadhead times (manual > P14.2 directed matrix)
+    deadheadSources: {},          // Source label per directed pair key
+    driverTravel: {},             // Optional separate driver travel/positioning times (distinct from vehicle deadhead)
+    priorDutyEndByDriver: {},     // Optional prior-day duty end times (seconds from prev day start) for rest checks
     allowVehicleChanges: false,   // Deterministic cross-block chaining disabled by default (manual moves always allowed)
     includeUnblocked: false,      // Explain unblocked trips instead of auto-assigning them
   });
@@ -46,29 +95,81 @@
       return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : def;
     };
     const prefix = String(raw.prefix || DEFAULT_CONFIG.prefix).trim().slice(0, 12) || 'D';
+    const preset = raw.preset && Object.prototype.hasOwnProperty.call(PLANNING_PRESETS, raw.preset) ? raw.preset : 'custom';
     return {
+      preset,
       maxContinuousSec: num(raw.maxContinuousSec, DEFAULT_CONFIG.maxContinuousSec, 30 * 60, 16 * 3600),
-      maxDutySpanSec: num(raw.maxDutySpanSec, DEFAULT_CONFIG.maxDutySpanSec, 60 * 60, 20 * 3600),
+      maxWorkingTimeSec: num(raw.maxWorkingTimeSec, DEFAULT_CONFIG.maxWorkingTimeSec, 60 * 60, 20 * 3600),
+      maxDutySpanSec: num(raw.maxDutySpanSec, DEFAULT_CONFIG.maxDutySpanSec, 60 * 60, 24 * 3600),
       breakDurationSec: num(raw.breakDurationSec, DEFAULT_CONFIG.breakDurationSec, 5 * 60, 4 * 3600),
       breakAfterSec: num(raw.breakAfterSec, DEFAULT_CONFIG.breakAfterSec, 15 * 60, 12 * 3600),
+      minRestSec: num(raw.minRestSec, DEFAULT_CONFIG.minRestSec, 0, 24 * 3600),
       minHandoverSec: num(raw.minHandoverSec, DEFAULT_CONFIG.minHandoverSec, 0, 120 * 60),
+      breaksPaid: Boolean(raw.breaksPaid),
       prefix,
       deadheads: raw.deadheads && typeof raw.deadheads === 'object' ? { ...raw.deadheads } : {},
+      deadheadSources: raw.deadheadSources && typeof raw.deadheadSources === 'object' ? { ...raw.deadheadSources } : {},
+      driverTravel: raw.driverTravel && typeof raw.driverTravel === 'object' ? { ...raw.driverTravel } : {},
+      priorDutyEndByDriver: raw.priorDutyEndByDriver && typeof raw.priorDutyEndByDriver === 'object' ? { ...raw.priorDutyEndByDriver } : {},
       allowVehicleChanges: Boolean(raw.allowVehicleChanges),
       includeUnblocked: Boolean(raw.includeUnblocked),
+    };
+  }
+
+  function mergeTransfers({ manualDeadheads = {}, deadheadMatrix = null, driverTravel = {} } = {}) {
+    const deadheads = {};
+    const deadheadSources = {};
+    let matrixCount = 0;
+    let manualCount = 0;
+    if (deadheadMatrix && deadheadMatrix.entries && typeof deadheadMatrix.entries === 'object') {
+      for (const [k, rec] of Object.entries(deadheadMatrix.entries)) {
+        if (!rec || typeof rec.durationSec !== 'number' || !Number.isFinite(rec.durationSec) || rec.durationSec < 0) continue;
+        deadheads[k] = Math.round(rec.durationSec);
+        deadheadSources[k] = rec.source || 'p14_matrix';
+        matrixCount++;
+      }
+    }
+    // Manual entries ALWAYS take precedence over imported/routed matrix entries.
+    if (manualDeadheads && typeof manualDeadheads === 'object') {
+      for (const [k, secs] of Object.entries(manualDeadheads)) {
+        if (typeof secs !== 'number' || !Number.isFinite(secs) || secs < 0) continue;
+        deadheads[k] = Math.round(secs);
+        deadheadSources[k] = 'manual';
+        manualCount++;
+      }
+    }
+    const cleanDriverTravel = {};
+    let driverTravelCount = 0;
+    if (driverTravel && typeof driverTravel === 'object') {
+      for (const [k, secs] of Object.entries(driverTravel)) {
+        if (typeof secs !== 'number' || !Number.isFinite(secs) || secs < 0) continue;
+        cleanDriverTravel[k] = Math.round(secs);
+        driverTravelCount++;
+      }
+    }
+    return {
+      deadheads,
+      deadheadSources,
+      driverTravel: cleanDriverTravel,
+      manualCount,
+      matrixCount,
+      driverTravelCount,
     };
   }
 
   function planningAssumptions(cfgRaw) {
     const c = normalizeConfig(cfgRaw);
     return [
-      { key: 'max_continuous', label: 'Max continuous work (planning assumption)', value: Math.round(c.maxContinuousSec / 60) + ' min' },
+      { key: 'max_continuous', label: 'Max continuous driving (planning assumption)', value: Math.round(c.maxContinuousSec / 60) + ' min' },
+      { key: 'max_working', label: 'Max working time (planning assumption)', value: Math.round(c.maxWorkingTimeSec / 60) + ' min' },
       { key: 'max_span', label: 'Max duty span (planning assumption)', value: Math.round(c.maxDutySpanSec / 60) + ' min' },
       { key: 'break_duration', label: 'Break duration (planning assumption)', value: Math.round(c.breakDurationSec / 60) + ' min' },
       { key: 'break_after', label: 'Auto-break threshold (planning assumption)', value: Math.round(c.breakAfterSec / 60) + ' min' },
+      { key: 'min_rest', label: 'Min daily rest (planning assumption)', value: Math.round(c.minRestSec / 60) + ' min' },
       { key: 'min_handover', label: 'Min handover buffer (planning assumption)', value: Math.round(c.minHandoverSec / 60) + ' min' },
-      { key: 'deadhead_rule', label: 'Different-stop transfer rule', value: 'Configured deadhead only (never assumed zero)' },
-      { key: 'scope_note', label: 'Outside P15 release', value: 'Regulatory/labor compliance, optimization, roster exports' },
+      { key: 'breaks_paid', label: 'Breaks paid', value: c.breaksPaid ? 'Yes (counted in paid work)' : 'No (excluded from paid work)' },
+      { key: 'deadhead_rule', label: 'Different-stop transfer rule', value: 'Manual or P14.2 directed matrix only (never assumed zero)' },
+      { key: 'scope_note', label: 'Legal compliance disclaimer', value: 'Planning assumptions only — not a legal or labor compliance check; no named EU/Finnish statutory presets' },
     ];
   }
 
@@ -87,16 +188,48 @@
     }
   }
 
-  function deadheadOf(fromStopId, toStopId, deadheads) {
-    if (BC && BC.deadheadOf) return BC.deadheadOf(fromStopId, toStopId, deadheads);
-    if (!fromStopId || !toStopId) return { known: false, seconds: null, sameStop: false };
-    if (fromStopId === toStopId) return { known: true, seconds: 0, sameStop: true };
-    const key = fromStopId + '\n' + toStopId;
-    if (deadheads && Object.prototype.hasOwnProperty.call(deadheads, key)) {
-      const v = deadheads[key];
-      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return { known: true, seconds: v, sameStop: false };
+  function deadheadOf(fromStopId, toStopId, deadheads, sources) {
+    const base = BC && BC.deadheadOf ? BC.deadheadOf(fromStopId, toStopId, deadheads) : (() => {
+      if (!fromStopId || !toStopId) return { known: false, seconds: null, sameStop: false };
+      if (fromStopId === toStopId) return { known: true, seconds: 0, sameStop: true };
+      const key = fromStopId + '\n' + toStopId;
+      if (deadheads && Object.prototype.hasOwnProperty.call(deadheads, key)) {
+        const v = deadheads[key];
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return { known: true, seconds: v, sameStop: false };
+      }
+      return { known: false, seconds: null, sameStop: false };
+    })();
+    if (base.sameStop) return { ...base, source: 'same_stop' };
+    if (base.known) {
+      const key = fromStopId + '\n' + toStopId;
+      const src = (sources && sources[key]) ? sources[key] : 'configured';
+      return { ...base, source: src };
     }
-    return { known: false, seconds: null, sameStop: false };
+    return { ...base, source: 'unknown' };
+  }
+
+  // Distinct lookup for driver repositioning/travel between different vehicle blocks.
+  // Uses explicit driverTravel entry first; falls back to vehicle deadhead only as a labeled proxy.
+  function driverTravelOf(fromStopId, toStopId, cfg) {
+    if (!fromStopId || !toStopId) return { known: false, seconds: null, sameStop: false, kind: 'unknown', source: 'unknown' };
+    if (fromStopId === toStopId) return { known: true, seconds: 0, sameStop: true, kind: 'same_stop', source: 'same_stop' };
+    const key = fromStopId + '\n' + toStopId;
+    if (cfg && cfg.driverTravel && Object.prototype.hasOwnProperty.call(cfg.driverTravel, key)) {
+      const v = cfg.driverTravel[key];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        return { known: true, seconds: v, sameStop: false, kind: 'driver_travel', source: 'driver_travel' };
+      }
+    }
+    const dh = deadheadOf(fromStopId, toStopId, cfg && cfg.deadheads, cfg && cfg.deadheadSources);
+    if (dh.known) {
+      return { ...dh, kind: 'vehicle_deadhead_proxy', source: dh.source };
+    }
+    return { known: false, seconds: null, sameStop: false, kind: 'unknown', source: 'unknown' };
+  }
+
+  function formatMin(sec) {
+    if (!Number.isFinite(sec)) return 'unknown';
+    return Math.round(sec / 60) + ' min';
   }
 
   function cloneState(state) {
@@ -301,7 +434,7 @@
           if (!lastTrip || lastTrip.block === seg.blockId) continue;
           const gap = firstTrip.start - lastTrip.end;
           if (gap < 0) continue;
-          const dh = deadheadOf(lastTrip.lastStopId, firstTrip.firstStopId, cfg.deadheads);
+          const dh = driverTravelOf(lastTrip.lastStopId, firstTrip.firstStopId, cfg);
           if (!dh.known || gap < dh.seconds + cfg.minHandoverSec) continue;
           if (seg.end - d.start > cfg.maxDutySpanSec) continue;
           const segWork = seg.trips.reduce((acc, t) => acc + (t.end - t.start), 0);
@@ -367,9 +500,17 @@
         vehicleIds: [],
         spanSec: 0,
         drivingSec: 0,
+        vehicleDeadheadSec: 0,
+        driverTravelSec: 0,
+        waitSec: 0,
+        paidWorkSec: 0,
         breakSec: 0,
+        maxContinuousDrivingSec: 0,
+        ruleChecks: [],
         hasConflict: false,
         hasUnknown: false,
+        hasUnknownHistory: false,
+        hasAssumptionWarning: false,
         hasOvernight: false,
       });
     }
@@ -434,8 +575,11 @@
         byDriver.get(c.driverId).push(c);
         const drv = driverMap.get(c.driverId);
         if (drv) {
-          if (c.type === 'unknown_transfer' || c.type === 'assumption_span' || c.type === 'assumption_continuous') {
-            if (c.type === 'unknown_transfer') drv.hasUnknown = true;
+          if (c.type === 'unknown_transfer' || c.type === 'unknown_rest') {
+            drv.hasUnknown = true;
+            if (c.type === 'unknown_rest') drv.hasUnknownHistory = true;
+          } else if (c.type.startsWith('assumption_')) {
+            drv.hasAssumptionWarning = true;
           } else {
             drv.hasConflict = true;
           }
@@ -483,12 +627,16 @@
         }
       }
 
-      // Check consecutive trips for transfers, deadheads & vehicle changes.
+      // Check consecutive trips for transfers, vehicle deadhead vs driver travel, waits & vehicle changes.
+      let drvVehicleDh = 0;
+      let drvTravel = 0;
       for (let i = 0; i < drv.trips.length - 1; i++) {
         const a = drv.trips[i], b = drv.trips[i + 1];
         const gap = b.start - a.end;
-        const dh = deadheadOf(a.lastStopId, b.firstStopId, cfg.deadheads);
         const isVehicleChange = Boolean(a.block && b.block && a.block !== b.block);
+        const dh = isVehicleChange
+          ? driverTravelOf(a.lastStopId, b.firstStopId, cfg)
+          : deadheadOf(a.lastStopId, b.firstStopId, cfg.deadheads, cfg.deadheadSources);
         let status = 'ok';
         if (gap < 0) status = 'overlap';
         else if (!dh.known) {
@@ -499,37 +647,54 @@
             ids: [a.id, b.id],
             fromStopId: a.lastStopId,
             toStopId: b.firstStopId,
+            time: a.end,
             gap,
             deadhead: null,
-            message: 'Unknown transfer on ' + drv.id + ': ' + a.lastStopId + ' → ' + b.firstStopId + ' (gap ' + Math.round(gap / 60) + ' min; deadhead not configured).',
+            transferKind: isVehicleChange ? 'driver_travel' : 'vehicle_deadhead',
+            suggestion: 'Enter a directed transfer time for ' + a.lastStopId + ' → ' + b.firstStopId + ' (manual or P14.2 matrix), or split the duty here.',
+            message: 'Unknown ' + (isVehicleChange ? 'driver travel' : 'vehicle deadhead') + ' on ' + drv.id + ' at ' + hm(a.end) + ': ' + a.lastStopId + ' → ' + b.firstStopId + ' (gap ' + formatMin(gap) + '; never assumed zero).',
             key: ['unk', drv.id, a.id, b.id].join('|'),
           });
-        } else if (gap < dh.seconds) {
-          status = 'infeasible_transfer';
-          pushDriverConflict({
-            type: 'infeasible_transfer',
-            driverId: drv.id,
-            ids: [a.id, b.id],
-            fromStopId: a.lastStopId,
-            toStopId: b.firstStopId,
-            gap,
-            deadhead: dh.seconds,
-            message: 'Infeasible transfer on ' + drv.id + ': ' + a.lastStopId + ' → ' + b.firstStopId + ' (gap ' + Math.round(gap / 60) + ' min < deadhead ' + Math.round(dh.seconds / 60) + ' min).',
-            key: ['infeas', drv.id, a.id, b.id].join('|'),
-          });
-        } else if (isVehicleChange && gap < dh.seconds + cfg.minHandoverSec) {
-          status = 'short_handover';
-          pushDriverConflict({
-            type: 'short_handover',
-            driverId: drv.id,
-            ids: [a.id, b.id],
-            fromStopId: a.lastStopId,
-            toStopId: b.firstStopId,
-            gap,
-            deadhead: dh.seconds,
-            message: 'Short vehicle-change buffer on ' + drv.id + ': ' + a.block + ' → ' + b.block + ' (' + Math.round((gap - dh.seconds) / 60) + ' min after deadhead).',
-            key: ['vc_short', drv.id, a.id, b.id].join('|'),
-          });
+        } else {
+          if (isVehicleChange) drvTravel += dh.seconds;
+          else drvVehicleDh += dh.seconds;
+          if (gap < dh.seconds) {
+            status = 'infeasible_transfer';
+            pushDriverConflict({
+              type: 'infeasible_transfer',
+              driverId: drv.id,
+              ids: [a.id, b.id],
+              fromStopId: a.lastStopId,
+              toStopId: b.firstStopId,
+              time: a.end,
+              gap,
+              actualSec: gap,
+              limitSec: dh.seconds,
+              deadhead: dh.seconds,
+              transferKind: isVehicleChange ? (dh.kind || 'driver_travel') : 'vehicle_deadhead',
+              suggestion: 'Move trip ' + b.id + ' to another driver or add at least ' + formatMin(dh.seconds - gap) + ' between trips.',
+              message: 'Infeasible ' + (isVehicleChange ? 'driver travel' : 'vehicle deadhead') + ' on ' + drv.id + ' at ' + hm(a.end) + ': ' + a.lastStopId + ' → ' + b.firstStopId + ' (gap ' + formatMin(gap) + ' < required ' + formatMin(dh.seconds) + ').',
+              key: ['infeas', drv.id, a.id, b.id].join('|'),
+            });
+          } else if (isVehicleChange && gap < dh.seconds + cfg.minHandoverSec) {
+            status = 'short_handover';
+            pushDriverConflict({
+              type: 'short_handover',
+              driverId: drv.id,
+              ids: [a.id, b.id],
+              fromStopId: a.lastStopId,
+              toStopId: b.firstStopId,
+              time: a.end,
+              gap,
+              actualSec: gap - dh.seconds,
+              limitSec: cfg.minHandoverSec,
+              deadhead: dh.seconds,
+              transferKind: dh.kind || 'driver_travel',
+              suggestion: 'Increase handover buffer by ' + formatMin(dh.seconds + cfg.minHandoverSec - gap) + ' or assign ' + b.id + ' to another driver.',
+              message: 'Short vehicle-change buffer on ' + drv.id + ' at ' + hm(a.end) + ': ' + a.block + ' → ' + b.block + ' (' + formatMin(gap - dh.seconds) + ' / ' + formatMin(cfg.minHandoverSec) + ' handover buffer after travel).',
+              key: ['vc_short', drv.id, a.id, b.id].join('|'),
+            });
+          }
         }
         if (isVehicleChange) {
           vehicleChanges.push({
@@ -544,38 +709,185 @@
             nextTime: b.start,
             gap,
             deadhead: dh.known ? dh.seconds : null,
+            transferKind: dh.kind || 'unknown',
+            transferSource: dh.source || 'unknown',
             status,
           });
         }
       }
 
-      // Labeled planning assumption notices (not regulatory compliance).
-      if (drv.spanSec > cfg.maxDutySpanSec) {
-        pushDriverConflict({
-          type: 'assumption_span',
-          driverId: drv.id,
-          ids: drv.trips.map((t) => t.id).slice(0, 2),
-          message: 'Planning assumption exceeded on ' + drv.id + ': span ' + Math.round(drv.spanSec / 60) + ' min > ' + Math.round(cfg.maxDutySpanSec / 60) + ' min (not a legal compliance check).',
-          key: 'span|' + drv.id,
-        });
+      // Time breakdown: driving, vehicle deadhead, driver travel, wait/layover, break, paid work.
+      drv.vehicleDeadheadSec = drvVehicleDh;
+      drv.driverTravelSec = drvTravel;
+      let totalGapSec = 0;
+      for (let i = 0; i < drv.items.length - 1; i++) {
+        const g = drv.items[i + 1].start - drv.items[i].end;
+        if (g > 0) totalGapSec += g;
       }
-      // Track continuous work without break.
-      let continuous = 0, maxCont = 0;
+      // Wait/layover excludes known vehicle deadhead & driver travel; explicit breaks are separate items.
+      drv.waitSec = Math.max(0, totalGapSec - drvVehicleDh - drvTravel);
+      drv.paidWorkSec = drv.drivingSec + drv.vehicleDeadheadSec + drv.driverTravelSec + drv.waitSec + (cfg.breaksPaid ? drv.breakSec : 0);
+
+      // Track continuous driving without break and exact breach time.
+      let continuous = 0, maxCont = 0, maxContTime = drv.items.length ? drv.items[0].start : 0;
+      let curContBreachTime = null;
       for (const it of drv.items) {
         if (it.kind === 'break') { continuous = 0; continue; }
         continuous += Math.max(0, it.end - it.start);
-        if (continuous > maxCont) maxCont = continuous;
+        if (continuous > maxCont) {
+          maxCont = continuous;
+          maxContTime = it.end;
+        }
+        if (curContBreachTime === null && continuous > cfg.maxContinuousSec) {
+          curContBreachTime = it.start + Math.max(0, cfg.maxContinuousSec - (continuous - (it.end - it.start)));
+        }
       }
-      if (maxCont > cfg.maxContinuousSec) {
-        pushDriverConflict({
-          type: 'assumption_continuous',
+      drv.maxContinuousDrivingSec = maxCont;
+
+      const firstStart = drv.items.length ? drv.items[0].start : 0;
+      const lastEnd = drv.items.length ? drv.items[drv.items.length - 1].end : 0;
+
+      // Actual-vs-limit rule checks (planning assumptions only — never legal compliance).
+      const ruleChecks = [];
+      const addCheck = (chk) => {
+        ruleChecks.push(chk);
+        if (chk.status === 'exceeded') {
+          pushDriverConflict({
+            type: chk.conflictType,
+            driverId: drv.id,
+            ids: drv.trips.map((t) => t.id).slice(0, 2),
+            time: chk.time,
+            actualSec: chk.actualSec,
+            limitSec: chk.limitSec,
+            suggestion: chk.suggestion,
+            message: chk.message,
+            key: chk.key,
+          });
+        } else if (chk.status === 'unknown' && chk.conflictType === 'unknown_rest') {
+          pushDriverConflict({
+            type: 'unknown_rest',
+            driverId: drv.id,
+            ids: drv.trips.map((t) => t.id).slice(0, 1),
+            time: chk.time,
+            actualSec: null,
+            limitSec: chk.limitSec,
+            suggestion: chk.suggestion,
+            message: chk.message,
+            key: chk.key,
+          });
+        }
+      };
+
+      // 1. Continuous driving
+      const contExceeded = maxCont > cfg.maxContinuousSec;
+      const contWarn = !contExceeded && maxCont >= cfg.maxContinuousSec * 0.9;
+      addCheck({
+        key: 'cont|' + drv.id,
+        rule: 'continuous_driving',
+        conflictType: 'assumption_continuous',
+        label: 'Continuous driving',
+        driverId: drv.id,
+        actualSec: maxCont,
+        limitSec: cfg.maxContinuousSec,
+        time: curContBreachTime ?? maxContTime,
+        status: contExceeded ? 'exceeded' : contWarn ? 'warning' : 'ok',
+        suggestion: contExceeded
+          ? 'Insert a ' + formatMin(cfg.breakDurationSec) + ' break before ' + hm(curContBreachTime ?? maxContTime) + ' or split duty.'
+          : contWarn ? 'Approaching limit (' + formatMin(cfg.maxContinuousSec - maxCont) + ' margin left).' : '',
+        message: 'Continuous driving on ' + drv.id + ' at ' + hm(curContBreachTime ?? maxContTime) + ': ' + formatMin(maxCont) + ' / ' + formatMin(cfg.maxContinuousSec) + ' (+' + formatMin(maxCont - cfg.maxContinuousSec) + ', planning assumption).',
+      });
+
+      // 2. Working time (paid work)
+      const workExceeded = drv.paidWorkSec > cfg.maxWorkingTimeSec;
+      const workWarn = !workExceeded && drv.paidWorkSec >= cfg.maxWorkingTimeSec * 0.9;
+      addCheck({
+        key: 'work|' + drv.id,
+        rule: 'working_time',
+        conflictType: 'assumption_working',
+        label: 'Paid working time',
+        driverId: drv.id,
+        actualSec: drv.paidWorkSec,
+        limitSec: cfg.maxWorkingTimeSec,
+        time: lastEnd,
+        status: workExceeded ? 'exceeded' : workWarn ? 'warning' : 'ok',
+        suggestion: workExceeded
+          ? 'Reassign late trips (' + formatMin(drv.paidWorkSec - cfg.maxWorkingTimeSec) + ' over) to another driver.'
+          : workWarn ? 'Approaching working-time limit (' + formatMin(cfg.maxWorkingTimeSec - drv.paidWorkSec) + ' margin).' : '',
+        message: 'Paid working time on ' + drv.id + ' (ends ' + hm(lastEnd) + '): ' + formatMin(drv.paidWorkSec) + ' / ' + formatMin(cfg.maxWorkingTimeSec) + ' (+' + formatMin(drv.paidWorkSec - cfg.maxWorkingTimeSec) + ', planning assumption).',
+      });
+
+      // 3. Duty span (spread)
+      const spanExceeded = drv.spanSec > cfg.maxDutySpanSec;
+      const spanWarn = !spanExceeded && drv.spanSec >= cfg.maxDutySpanSec * 0.9;
+      addCheck({
+        key: 'span|' + drv.id,
+        rule: 'duty_span',
+        conflictType: 'assumption_span',
+        label: 'Duty span',
+        driverId: drv.id,
+        actualSec: drv.spanSec,
+        limitSec: cfg.maxDutySpanSec,
+        time: firstStart + cfg.maxDutySpanSec,
+        status: spanExceeded ? 'exceeded' : spanWarn ? 'warning' : 'ok',
+        suggestion: spanExceeded
+          ? 'Split duty after ' + hm(firstStart + cfg.maxDutySpanSec) + ' or reassign ' + formatMin(drv.spanSec - cfg.maxDutySpanSec) + ' of span.'
+          : spanWarn ? 'Approaching duty span limit.' : '',
+        message: 'Duty span on ' + drv.id + ' (' + hm(firstStart) + '–' + hm(lastEnd) + '): ' + formatMin(drv.spanSec) + ' / ' + formatMin(cfg.maxDutySpanSec) + ' (+' + formatMin(drv.spanSec - cfg.maxDutySpanSec) + ', planning assumption).',
+      });
+
+      // 4. Breaks check (when driving exceeds breakAfterSec)
+      const needsBreak = drv.drivingSec > cfg.breakAfterSec;
+      const hasEnoughBreak = !needsBreak || drv.breakSec >= cfg.breakDurationSec;
+      addCheck({
+        key: 'brk|' + drv.id,
+        rule: 'breaks',
+        conflictType: 'assumption_break',
+        label: 'Break duration',
+        driverId: drv.id,
+        actualSec: drv.breakSec,
+        limitSec: needsBreak ? cfg.breakDurationSec : 0,
+        time: firstStart + cfg.breakAfterSec,
+        status: hasEnoughBreak ? 'ok' : 'exceeded',
+        suggestion: hasEnoughBreak ? '' : 'Add a break of at least ' + formatMin(cfg.breakDurationSec) + ' (currently ' + formatMin(drv.breakSec) + ').',
+        message: 'Break check on ' + drv.id + ': ' + formatMin(drv.breakSec) + ' / ' + formatMin(cfg.breakDurationSec) + ' required after ' + formatMin(cfg.breakAfterSec) + ' driving (planning assumption).',
+      });
+
+      // 5. Rest check (requires prior-day duty end time; flagged unknown if missing)
+      const hasPrior = cfg.priorDutyEndByDriver && Object.prototype.hasOwnProperty.call(cfg.priorDutyEndByDriver, drv.id);
+      if (hasPrior && Number.isFinite(Number(cfg.priorDutyEndByDriver[drv.id]))) {
+        const priorEnd = Number(cfg.priorDutyEndByDriver[drv.id]);
+        const restSec = (firstStart + DAY) - priorEnd;
+        const restOk = restSec >= cfg.minRestSec;
+        addCheck({
+          key: 'rest|' + drv.id,
+          rule: 'rest',
+          conflictType: 'assumption_rest',
+          label: 'Rest before duty',
           driverId: drv.id,
-          ids: drv.trips.map((t) => t.id).slice(0, 2),
-          message: 'Planning assumption exceeded on ' + drv.id + ': continuous work ' + Math.round(maxCont / 60) + ' min > ' + Math.round(cfg.maxContinuousSec / 60) + ' min (not a legal compliance check).',
-          key: 'cont|' + drv.id,
+          actualSec: restSec,
+          limitSec: cfg.minRestSec,
+          time: firstStart,
+          status: restOk ? 'ok' : 'exceeded',
+          suggestion: restOk ? '' : 'Rest before ' + hm(firstStart) + ' is ' + formatMin(cfg.minRestSec - restSec) + ' short; start later or assign another driver.',
+          message: 'Rest before duty on ' + drv.id + ' at ' + hm(firstStart) + ': ' + formatMin(restSec) + ' / ' + formatMin(cfg.minRestSec) + ' (planning assumption).',
+        });
+      } else if (drv.trips.length > 0) {
+        addCheck({
+          key: 'rest_unk|' + drv.id,
+          rule: 'rest',
+          conflictType: 'unknown_rest',
+          label: 'Rest before duty',
+          driverId: drv.id,
+          actualSec: null,
+          limitSec: cfg.minRestSec,
+          time: firstStart,
+          status: 'unknown',
+          suggestion: 'Previous-day duty end time is missing. Verify rest against prior roster manually.',
+          message: 'Rest before duty on ' + drv.id + ' at ' + hm(firstStart) + ' is unknown (previous-day duty history not loaded).',
         });
       }
 
+      drv.ruleChecks = ruleChecks;
       duties.push(drv);
     }
 
@@ -614,11 +926,20 @@
       }
     }
 
-    const hardConflicts = conflicts.filter((c) => c.type !== 'unknown_transfer' && c.type !== 'assumption_span' && c.type !== 'assumption_continuous');
+    const hardConflicts = conflicts.filter((c) => !c.type.startsWith('unknown_') && !c.type.startsWith('assumption_'));
     const unknownTransfers = conflicts.filter((c) => c.type === 'unknown_transfer');
-    const assumptions = conflicts.filter((c) => c.type === 'assumption_span' || c.type === 'assumption_continuous');
+    const unknownRest = conflicts.filter((c) => c.type === 'unknown_rest');
+    const assumptions = conflicts.filter((c) => c.type.startsWith('assumption_'));
     const coveredCount = seenTripOwner.size;
     const totalEligible = eligible.length;
+    const activeDuties = duties.filter((d) => d.trips.length || d.breaks.length);
+    const singleTripDutyCount = activeDuties.filter((d) => d.trips.length === 1).length;
+    const totalDrivingSec = activeDuties.reduce((s, d) => s + d.drivingSec, 0);
+    const totalPaidWorkSec = activeDuties.reduce((s, d) => s + d.paidWorkSec, 0);
+    const totalWaitSec = activeDuties.reduce((s, d) => s + d.waitSec, 0);
+    const totalBreakSec = activeDuties.reduce((s, d) => s + d.breakSec, 0);
+    const totalVehicleDeadheadSec = activeDuties.reduce((s, d) => s + d.vehicleDeadheadSec, 0);
+    const totalDriverTravelSec = activeDuties.reduce((s, d) => s + d.driverTravelSec, 0);
 
     return {
       day: dayInfo ? dayInfo.day : st.day,
@@ -632,12 +953,13 @@
       conflicts,
       hardConflicts,
       unknownTransfers,
+      unknownRest,
       assumptionNotices: assumptions,
       byDriver,
       byTrip,
       byId,
       stats: {
-        driverCount: duties.filter((d) => d.trips.length || d.breaks.length).length,
+        driverCount: activeDuties.length,
         totalDrivers: duties.length,
         eligibleTrips: totalEligible,
         coveredTrips: coveredCount,
@@ -648,7 +970,16 @@
         vehicleChangeCount: vehicleChanges.length,
         conflictCount: hardConflicts.length,
         unknownTransferCount: unknownTransfers.length,
+        unknownRestCount: unknownRest.length,
         assumptionNoticeCount: assumptions.length,
+        singleTripDutyCount,
+        isNaiveOnePerTrip: activeDuties.length > 1 && singleTripDutyCount >= Math.ceil(activeDuties.length * 0.7),
+        totalDrivingSec,
+        totalPaidWorkSec,
+        totalWaitSec,
+        totalBreakSec,
+        totalVehicleDeadheadSec,
+        totalDriverTravelSec,
         overnightCount: eligible.filter((r) => r.rawEnd >= DAY).length + context.filter((r) => r.ghost).length,
         coverageInvariantOk: coveredCount + unassigned.length === totalEligible && !conflicts.some((c) => c.type === 'duplicate_assignment'),
       },
@@ -809,15 +1140,83 @@
     return calendarExceptions.filter((ex) => ex.day === day && (!filter || filter.has(ex.service)));
   }
 
+  /* ---------- feasible missing-blocks proposal (non-mutating review before apply) ---------- */
+  function proposeMissingBlocks({ day, trips, mates, edit, days, scope, stops, routes, cfg = {} }) {
+    if (!BC || !BC.generate || !BC.buildDay) {
+      return { ok: false, error: 'BlocksCore is unavailable.' };
+    }
+    const bCfg = {
+      minLayover: Math.max(0, cfg.minLayover ?? 300),
+      deadheads: cfg.deadheads || {},
+      allBlocks: cfg.allBlocks || [],
+    };
+    const beforeDay = BC.buildDay(day, trips, mates, edit, days, scope, stops, routes, bCfg, false);
+    const res = BC.generate(trips, mates, edit, days, scope, stops, routes, {
+      ...bCfg,
+      mode: 'unassigned',
+      prefix: cfg.prefix || 'B',
+    });
+    const afterDay = BC.buildDay(day, trips, mates, res.edit, days, scope, stops, routes, bCfg, false);
+    const beforeUnblocked = beforeDay.stats.unassignedTrips;
+    const afterUnblocked = afterDay.stats.unassignedTrips;
+    const notes = [];
+    if (res.createdBlocks.length) {
+      notes.push('Proposes ' + res.createdBlocks.length + ' new block ID(s): ' + res.createdBlocks.slice(0, 8).join(', ') + (res.createdBlocks.length > 8 ? '…' : '') + '.');
+    }
+    if (res.skippedFrequency.length) notes.push(res.skippedFrequency.length + ' frequency trip(s) preserved unchanged.');
+    if (res.skippedProtected.length) notes.push(res.skippedProtected.length + ' multi-date referenced trip(s) protected (not split).');
+    if (afterDay.stats.unknownTransferCount > beforeDay.stats.unknownTransferCount) {
+      notes.push('Added ' + (afterDay.stats.unknownTransferCount - beforeDay.stats.unknownTransferCount) + ' unknown transfer(s) — configure deadheads first if needed.');
+    }
+    if (afterDay.stats.conflictCount > beforeDay.stats.conflictCount) {
+      notes.push('Detected ' + (afterDay.stats.conflictCount - beforeDay.stats.conflictCount) + ' new block conflict(s); proposal cannot be applied cleanly.');
+    }
+    if (afterDay.stats.vehicleCount > 0 && res.assignedCount > 0 && afterDay.stats.vehicleCount === res.assignedCount && beforeDay.stats.vehicleCount === 0) {
+      notes.push('No reusable chains found under known transfers (missing deadheads?); proposal creates 1 block per trip and is NOT an optimized plan.');
+    }
+    return {
+      ok: true,
+      day,
+      edit: res.edit,
+      createdBlocks: res.createdBlocks,
+      assignedCount: res.assignedCount,
+      changedCount: res.changedCount,
+      skippedFrequency: res.skippedFrequency,
+      skippedProtected: res.skippedProtected,
+      before: {
+        vehicleCount: beforeDay.stats.vehicleCount,
+        assignedTrips: beforeDay.stats.assignedTrips,
+        unassignedTrips: beforeUnblocked,
+        conflictCount: beforeDay.stats.conflictCount,
+        unknownTransferCount: beforeDay.stats.unknownTransferCount,
+      },
+      after: {
+        vehicleCount: afterDay.stats.vehicleCount,
+        assignedTrips: afterDay.stats.assignedTrips,
+        unassignedTrips: afterUnblocked,
+        conflictCount: afterDay.stats.conflictCount,
+        unknownTransferCount: afterDay.stats.unknownTransferCount,
+      },
+      feasible: afterDay.stats.conflictCount <= beforeDay.stats.conflictCount && res.changedCount > 0,
+      preservesOriginalIds: true,
+      preservesOtherDates: true,
+      notes,
+    };
+  }
+
   return Object.freeze({
     DAY,
+    PLANNING_PRESETS,
     DEFAULT_CONFIG,
     hm,
     compareId,
     normalizeConfig,
+    mergeTransfers,
     planningAssumptions,
     validateDriverId,
     deadheadOf,
+    driverTravelOf,
+    proposeMissingBlocks,
     emptyState,
     cloneState,
     extractRuns,

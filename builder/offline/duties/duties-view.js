@@ -24,18 +24,29 @@ window.DutiesView = (function () {
 
   function gantt(m) {
     const { evalData, selKind, selId, width, narrow } = m;
-    const rows = evalData.duties.map((d) => ({
-      id: d.id,
-      label: d.id,
-      sub: d.trips.length + 't' + (d.breaks.length ? ' · ' + d.breaks.length + 'b' : '') + (d.vehicleIds.length > 1 ? ' · ' + d.vehicleIds.length + 'v' : '') + (d.hasOvernight ? ' ☾' : ''),
-      items: d.items,
-      trips: d.trips,
-      breaks: d.breaks,
-      vehicleIds: d.vehicleIds,
-      unassigned: false,
-      hasConflict: d.hasConflict,
-      hasUnknown: d.hasUnknown,
-    }));
+    const rows = evalData.duties.map((d) => {
+      const checks = d.ruleChecks || [];
+      const exceeded = checks.filter((c) => c.status === 'exceeded');
+      const warned = checks.filter((c) => c.status === 'warning');
+      const tipParts = checks
+        .filter((c) => c.status !== 'ok')
+        .map((c) => `${c.label}: ${c.actualSec === null ? 'unknown' : Math.round(c.actualSec / 60) + 'm'} / ${Math.round(c.limitSec / 60)}m (${c.status})`);
+      return {
+        id: d.id,
+        label: d.id,
+        sub: d.trips.length + 't' + (d.breaks.length ? ' · ' + d.breaks.length + 'b' : '') + ' · ' + mins(d.drivingSec) + (d.hasOvernight ? ' ☾' : ''),
+        items: d.items,
+        trips: d.trips,
+        breaks: d.breaks,
+        vehicleIds: d.vehicleIds,
+        unassigned: false,
+        hasConflict: d.hasConflict,
+        hasAssumption: exceeded.length > 0,
+        hasWarning: warned.length > 0,
+        hasUnknown: d.hasUnknown,
+        tipText: tipParts.join('\n'),
+      };
+    });
     if (evalData.unassigned.length) {
       rows.push({
         id: '',
@@ -87,13 +98,16 @@ window.DutiesView = (function () {
     const labelNodes = [];
     rows.forEach((row, i) => {
       const y = m.rowY(i);
+      const flagChar = row.hasConflict ? '!' : row.hasAssumption ? '!' : row.hasUnknown ? '?' : row.hasWarning ? '!' : '';
+      const flagCls = row.hasConflict ? 'bad' : row.hasAssumption ? 'warn' : row.hasUnknown ? 'unk' : row.hasWarning ? 'warn' : '';
       labelNodes.push(
-        s('g', { class: 'dty-label-row' + (row.unassigned ? ' unassigned' : '') + (row.hasConflict ? ' bad' : row.hasUnknown ? ' unk' : ''), 'data-row-idx': i, 'data-driver': row.id },
+        s('g', { class: 'dty-label-row' + (row.unassigned ? ' unassigned' : '') + (row.hasConflict ? ' bad' : row.hasAssumption ? ' warn' : row.hasUnknown ? ' unk' : ''), 'data-row-idx': i, 'data-driver': row.id },
+          s('title', {}, row.label + (row.tipText ? '\n' + row.tipText : '')),
           s('rect', { x: 0, y, width: left, height: ROW_H, class: 'dty-label-bg' }),
           s('line', { x1: 0, y1: y + ROW_H, x2: left, y2: y + ROW_H, class: 'dty-gridline' }),
           s('text', { x: 10, y: y + 20, class: 'dty-label-name' }, s('title', {}, row.label), cut(row.label, narrow ? 10 : 14)),
           s('text', { x: 10, y: y + 36, class: 'dty-label-sub' }, row.sub),
-          (row.hasConflict || row.hasUnknown) && s('text', { x: left - 12, y: y + 24, class: row.hasConflict ? 'dty-row-flag bad' : 'dty-row-flag unk', 'text-anchor': 'middle', 'aria-hidden': 'true' }, row.hasConflict ? '!' : '?')
+          flagChar && s('text', { x: left - 12, y: y + 24, class: 'dty-row-flag ' + flagCls, 'text-anchor': 'middle', 'aria-hidden': 'true' }, flagChar)
         )
       );
     });
@@ -147,18 +161,21 @@ window.DutiesView = (function () {
             ));
             continue;
           }
-          const dh = DC.deadheadOf(a.lastStopId, b.firstStopId, evalData.config.deadheads);
           const isVc = a.block && b.block && a.block !== b.block;
+          const dh = isVc && DC.driverTravelOf
+            ? DC.driverTravelOf(a.lastStopId, b.firstStopId, evalData.config)
+            : DC.deadheadOf(a.lastStopId, b.firstStopId, evalData.config.deadheads, evalData.config.deadheadSources);
           const cls = !dh.known ? 'unk' : (b.start - a.end) < dh.seconds ? 'bad' : isVc ? 'vchg' : 'same';
           const w = x2 - x1;
           if (w >= 2) {
+            const labelKind = isVc ? (dh.kind === 'driver_travel' ? 'Driver travel' : 'Vehicle change') : 'Vehicle deadhead';
             const tip = !dh.known
-              ? `Unknown transfer ${a.lastStopId} → ${b.firstStopId} (gap ${mins(b.start - a.end)})`
+              ? `Unknown ${isVc ? 'driver travel' : 'vehicle deadhead'} ${a.lastStopId} → ${b.firstStopId} (gap ${mins(b.start - a.end)}; never assumed zero)`
               : (b.start - a.end) < dh.seconds
-                ? `Infeasible transfer ${a.lastStopId} → ${b.firstStopId}: gap ${mins(b.start - a.end)} < deadhead ${mins(dh.seconds)}`
+                ? `Infeasible ${labelKind.toLowerCase()} ${a.lastStopId} → ${b.firstStopId}: gap ${mins(b.start - a.end)} < required ${mins(dh.seconds)}`
                 : isVc
-                  ? `Vehicle change ${a.block} → ${b.block} (${mins(b.start - a.end)})`
-                  : `Gap ${mins(b.start - a.end)} on ${a.block || 'unblocked'}`;
+                  ? `${labelKind} ${a.block} → ${b.block} (${mins(b.start - a.end)}, travel ${mins(dh.seconds)}${dh.source ? ', ' + dh.source : ''})`
+                  : `Wait/gap ${mins(b.start - a.end)} on ${a.block || 'unblocked'}${dh.seconds ? ' (deadhead ' + mins(dh.seconds) + ')' : ''}`;
             linkNodes.push(s('g', { class: 'dty-link ' + cls },
               s('title', {}, tip),
               s('line', { x1, y1: midY, x2, y2: midY, class: 'dty-link-line' }),
