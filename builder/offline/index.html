@@ -12945,6 +12945,9 @@ window.RouteEditor = (function () {
 #studio-review .blk-one h4{margin:0 0 4px}
 #studio-review .blk-one p{margin:4px 0;font-size:13px}
 @media(max-width:820px){#studio-review .blk-dh-table{font-size:12px}#studio-review .blk-stats{grid-template-columns:1fr 1fr}}
+#opt-results .opt-order { overflow-wrap: anywhere; }
+#opt-results table { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
+#opt-results th:first-child { width: 42%; }
 </style>
 <script>
 /* BlocksCore: deterministic vehicle blocking, conflict checks, deadhead rules and Gantt layout model.
@@ -13548,6 +13551,67 @@ window.RouteEditor = (function () {
     };
   }
 
+  // Minimum path cover of the time-ordered trip DAG. Each run has one
+  // successor slot and one predecessor slot. Hungarian assignment to real
+  // or dummy successors minimizes fleet first, then empty driving seconds.
+  function optimizeFleet(input, cfg = {}) {
+    const runs = [...input].sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+    const n = runs.length;
+    if (!n || n > 400) throw new Error('Choose a line with 1–400 departures on the selected date.');
+    if (runs.some(r => !Number.isSafeInteger(r.start) || !Number.isSafeInteger(r.end) || r.end < r.start))
+      throw new Error('Resolve invalid trip times before optimizing.');
+    // Bound the total fractional cost below one second. Among equal
+    // deadhead totals, shorter gaps maximize productive utilization.
+    const scale = n * (runs[n - 1].start - runs[0].start + 1);
+    const cost = runs.map((r, i) => runs.map((s, j) => {
+      if (j <= i || r.end > s.start) return Infinity;
+      const link = transition(r, s, cfg.deadheads, cfg.minLayover ?? 300);
+      return link.type === 'ok' ? link.deadhead + link.gap / scale : Infinity;
+    }));
+    // All real links together cost less than one additional vehicle.
+    const penalty = scale;
+    const m = 2 * n, u = new Float64Array(n + 1), v = new Float64Array(m + 1);
+    const owner = new Int32Array(m + 1), via = new Int32Array(m + 1);
+    for (let row = 1; row <= n; row++) {
+      owner[0] = row;
+      const seen = new Uint8Array(m + 1), slack = new Float64Array(m + 1).fill(Infinity);
+      let col = 0;
+      do {
+        seen[col] = 1;
+        const i = owner[col];
+        let delta = Infinity, next = 0;
+        for (let j = 1; j <= m; j++) {
+          if (seen[j]) continue;
+          const d = (j <= n ? cost[i - 1][j - 1] : penalty) - u[i] - v[j];
+          if (d < slack[j]) { slack[j] = d; via[j] = col; }
+          if (slack[j] < delta) { delta = slack[j]; next = j; }
+        }
+        for (let j = 0; j <= m; j++) {
+          if (seen[j]) { u[owner[j]] += delta; v[j] -= delta; }
+          else slack[j] -= delta;
+        }
+        col = next;
+      } while (owner[col]);
+      while (col) { owner[col] = owner[via[col]]; col = via[col]; }
+    }
+    const successor = new Map(), chains = [];
+    let empty = 0, drive = 0, span = 0;
+    for (let j = 1; j <= n; j++) if (owner[j]) {
+      successor.set(owner[j] - 1, j - 1);
+      empty += Math.floor(cost[owner[j] - 1][j - 1]);
+    }
+    for (let i = 0; i < n; i++) if (!owner[i + 1]) {
+      const chain = [];
+      for (let k = i; k !== undefined; k = successor.get(k)) {
+        chain.push(runs[k]);
+        drive += runs[k].end - runs[k].start;
+      }
+      chains.push(chain);
+      span += chain[chain.length - 1].end - chain[0].start;
+    }
+    return { chains, empty, utilization: span ? Math.round(100 * drive / span) : null };
+  }
+
   function clearBlocks(edit, trips, days, scope) {
     const nextBlocks = { ...(edit.blocks || {}) };
     const nextMade = (edit.made || []).map((m) => ({ ...m }));
@@ -13626,6 +13690,7 @@ window.RouteEditor = (function () {
     survey,
     validateTripBlock,
     generate,
+    optimizeFleet,
     clearBlocks,
     setTripBlock,
     summary,
@@ -13967,6 +14032,79 @@ window.BlocksUI = (function () {
       change(next, 'Trip ' + tripId + ' assigned to ' + (targetBlock || 'Unassigned') + '.', focusKey || ('blk ' + tripId));
     };
 
+    function optimizer() {
+      const single = scope()?.size === 1 && scope().has(M.day);
+      const locked = editableRuns.filter(r => r.frequency || (!r.made && r.refs.length && M.data.days.get(r.service)?.size > 1));
+      const warning = !single ? 'Select “Only on” under Where the changes apply to preview one service date.'
+        : locked.length ? locked.length + ' protected or frequency trips cannot be rebuilt on this date.'
+        : !editableRuns.length || editableRuns.length > 400 ? 'Choose a day with 1–400 departures.' : '';
+      const preview = M.blkData.plan;
+      const run = () => {
+        let plan;
+        try { plan = BC.optimizeFleet(editableRuns, bCfg); }
+        catch (error) { statusText(error.message); return; }
+        let next = edit();
+        const trips = new Map(M.data.trips.map(t => [t.id, t]));
+        const rows = plan.chains.map(chain => {
+          const id = BC.nextBlockId(usedIds, 'OPT');
+          for (const r of chain) next = BC.setTripBlock(next, r.made ? r : trips.get(r.id), id, r.made);
+          return { id, chain };
+        });
+        const check = compute(M, next, scope());
+        if (check.survey.conflicts.some(c => c.fresh) || check.dayInfo.stats.unassignedTrips) {
+          statusText('Resolve outstanding vehicle conflicts before applying a plan.');
+          return;
+        }
+        // Every edit, scope or transfer change replaces blkData, discarding the preview.
+        M.blkData.plan = { ...plan, rows, next };
+        show('opt apply');
+      };
+      const title = h('h4', {}, 'Fleet Optimizer');
+      const hint = h('p', { class: 'update-hint' }, warning || 'Minimize vehicles, then empty driving time, then idle time. Only known transfers are eligible. This rebuilds one line independently of other lines and depot movements.');
+      if (!preview) return h('section', { class: 'blk-controls' }, title, hint,
+        btn('Compare fleet plans', run, { 'data-key': 'opt preview', disabled: !!warning }));
+      const current = new Map();
+      for (const r of editableRuns) if (r.block) {
+        if (!current.has(r.block)) current.set(r.block, []);
+        current.get(r.block).push(r);
+      }
+      let drive = 0, span = 0, empty = 0, bad = 0, unknown = 0;
+      for (const chain of current.values()) {
+        span += chain[chain.length - 1].end - chain[0].start;
+        chain.forEach((r, i) => {
+          drive += r.end - r.start;
+          if (!i) return;
+          const link = BC.transition(chain[i - 1], r, bCfg.deadheads, bCfg.minLayover);
+          if (!link.known) unknown++;
+          else if (link.type !== 'ok') bad++;
+          empty += link.deadhead || 0;
+        });
+      }
+      const row = (label, a, b) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, String(a)), h('td', {}, String(b)));
+      const percent = n => n === null ? '—' : n + '%';
+      const apply = () => {
+        if (M.blkData.plan !== preview) return;
+        change(preview.next, 'Fleet plan applied. Review and approve the changes before export.', 'opt preview');
+      };
+      const cancel = () => { delete M.blkData.plan; show('opt preview'); };
+      return h('section', { id: 'opt-results', class: 'blk-controls' }, title, hint,
+        h('p', { role: 'status' }, dateText(M.day) + ' · ' + editableRuns.length + ' trips. All assignments on this line will receive new IDs. Shared vehicles may be detached from other lines.'),
+        h('table', { class: 'blk-dh-table' },
+          h('thead', {}, h('tr', {}, ['Line only', 'Current', 'Proposed'].map(t => h('th', { scope: 'col' }, t)))),
+          h('tbody', {},
+            row('Vehicles', current.size, preview.rows.length),
+            row('Unassigned', st.unassignedTrips, 0),
+            row('Invalid links', bad, 0),
+            row('Unknown transfers', unknown, 0),
+            row('Empty driving (min)', unknown || bad || st.unassignedTrips ? '—' : minsText(empty), minsText(preview.empty)),
+            row('Utilization', span && !bad && !unknown && !st.unassignedTrips ? percent(Math.round(100 * drive / span)) : '—', percent(preview.utilization)))),
+        h('p', { class: 'update-hint' }, 'Utilization is scheduled trip time divided by time from first departure to last arrival per vehicle. Incomplete or invalid plans cannot establish savings.'),
+        h('details', {}, h('summary', {}, 'Proposed trip order'), preview.rows.map(({ id, chain }) =>
+          h('p', { class: 'opt-order' }, h('b', {}, id + ' · '), chain.map(r => r.id).join(' → ')))),
+        h('div', { class: 'pdf-actions' }, btn('Apply fleet plan', apply, { class: 'primary', 'data-key': 'opt apply' }),
+          btn('Discard preview', cancel, { 'data-key': 'opt cancel' })));
+    }
+
     const runGenerate = () => {
       const res = BC.generate(M.data.trips, M.data.mates, edit(), M.data.days, scope(), M.feed.stops, M.feed.routes, {
         ...bCfg,
@@ -14166,6 +14304,7 @@ window.BlocksUI = (function () {
         ),
         h('p', { class: 'update-hint' }, 'Deterministic earliest-available-vehicle chaining across all selected dates (no optimization). Never chains different stops without a configured deadhead.')
       ),
+      optimizer(),
       h('details', { class: 'blk-deadheads', open: cfg.openDh, ontoggle: (e) => { cfg.openDh = e.target.open; } },
         h('summary', { 'data-key': 'blk dh-summary' }, 'Deadhead times (' + Object.keys(cfg.deadheads).length + ' configured, ' + survey.unknownPairs.length + ' unknown)'),
         h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: cfg.dhBoth, 'data-key': 'blk dh-both', onchange: (e) => { cfg.dhBoth = e.target.checked; } }), 'Apply new deadheads in both directions (A → B and B → A)'),
@@ -15038,13 +15177,19 @@ window.TimetableStudio = (function () {
   const edited = () => Boolean(M && M.hist && !Core.sameEdit(M.hist.list[M.hist.now], M.hist.saved));
   // Steps with the same mark, such as several presses of an arrow key, are undone together.
   function change(next, text, focus, mark) {
+    if (M.scn && window.ScenariosUI && ScenariosUI.isBaselineActive(M)) {
+      statusText('Baseline is frozen and immutable. Clone it into a variant under Scenarios to edit.');
+      show(focus);
+      return;
+    }
     const s = history();
     if (next === s.list[s.now]) { statusText(text + ' Nothing is different.'); return; }
     if (mark && s.mark === mark && s.now === s.list.length - 1 && s.now) s.list[s.now] = next; else { s.list = [...s.list.slice(0, s.now + 1), next].slice(-200); s.now = s.list.length - 1; }
     s.mark = mark || null;
+    if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]);
     update(text, focus);
   }
-  function step(by) { const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo'); }
+  function step(by) { const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]); update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo'); }
   function scope() {
     const { from, to, week, kind, day } = M.scope, out = new Set();
     if (kind === 'all') return null;
@@ -15556,7 +15701,9 @@ window.TimetableStudio = (function () {
     if (M.tab === nextTab) return;
     BlocksUI.stopDrag();
     M.tab = nextTab;
-    update(nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : 'Timetable view.', 'tab ' + nextTab);
+    if (nextTab === 'scenarios' && window.ScenariosUI) ScenariosUI.ensure(M);
+    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
+    update(msg, 'tab ' + nextTab);
   }
   function show(focus) {
     if (!M) return;
@@ -15566,13 +15713,13 @@ window.TimetableStudio = (function () {
     if (dock) dock.hidden = true;
     const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
     app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
-      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : 'Timetable Studio'), btn('Close', leave)),
-      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
+      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, compare A/B scenarios, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
       h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
       M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
       M.feed && !M.busy && body()));
     if (M.tab === 'blocks') BlocksUI.drawGantt(ctx());
-    else drawDiagram();
+    else if (M.tab === 'timetable') drawDiagram();
     for (const [id, x, y] of spots) { const n = document.getElementById(id); if (n) { n.scrollLeft = x; n.scrollTop = y; } }
     if (focus === 'top') { document.getElementById('studio-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
       const n = find(key);
@@ -15597,19 +15744,24 @@ window.TimetableStudio = (function () {
     const s = history(), { kind, from, to, week } = M.scope, option = (value, text, more) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'studio-scope', checked: kind === value, 'data-key': 'scope ' + value, onchange: () => when({ kind: value, day: M.day }) }), h('span', null, h('b', null, text), h('span', null, more)));
     const period = (key, text, empty) => h('label', null, text, h('input', { type: 'text', inputmode: 'numeric', value: M.window[key] === null ? '' : hm(M.window[key]), placeholder: empty, 'data-key': 'window ' + key, autocomplete: 'off', onchange: (e) => { const t = Core.read(e.target.value), none = !e.target.value.trim(); if (t === null && !none) { refuse(e.target, 'Write the time as HH:MM, for example 06:00, or 24:30 after midnight.'); return; } M.window = { ...M.window, [key]: none ? null : t }; M.scale = null; update('', 'window ' + key); } }));
     const tabs = h('div', { class: 'studio-tabs', role: 'tablist', 'aria-label': 'Studio view' },
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab !== 'blocks'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'));
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'timetable'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'scenarios'), 'data-key': 'tab scenarios', onclick: () => switchTab('scenarios') }, 'Scenarios (A/B)'));
+    const frozenNote = M.scn && window.ScenariosUI ? ScenariosUI.frozenBanner(M, h, btn, update, statusText) : null;
     const datesBlock = [
-      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), M.tab !== 'blocks' && period('from', 'Show from', 'start'), M.tab !== 'blocks' && period('to', 'to', 'end')),
+      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), M.tab === 'timetable' && period('from', 'Show from', 'start'), M.tab === 'timetable' && period('to', 'to', 'end')),
       h('fieldset', { class: 'update-scope' }, h('legend', null, 'Where the changes apply'), option('all', 'Changes apply on all dates of each departure', 'With the added and removed dates of the feed'), option('day', 'Only on ' + dateText(M.day), 'For example for a holiday. Other dates stay as they are'), option('some', 'Only on some dates', 'On other dates the departures stay as they are'),
         kind === 'some' && h('div', null, h('div', { class: 'pdf-form' }, h('label', null, 'First date', h('input', { type: 'date', value: from, 'data-key': 'from', onchange: (e) => when({ from: e.target.value }) })), h('label', null, 'Last date', h('input', { type: 'date', value: to, 'data-key': 'to', onchange: (e) => when({ to: e.target.value }) }))), h('div', { class: 'pdf-days', role: 'group', 'aria-label': 'Days of the week' }, WEEK.map((d, i) => h('label', null, h('input', { type: 'checkbox', checked: week[i], 'data-key': 'day ' + d, onchange: (e) => when({ week: week.map((x, k) => (k === i ? e.target.checked : x)) }) }), d))))),
     ];
-    const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab !== 'blocks' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
+    const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab === 'timetable' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
+    if (M.tab === 'scenarios') {
+      return [...top, tabs, ...datesBlock, ...(window.ScenariosUI ? ScenariosUI.panel(ctx()) : [])];
+    }
     if (M.tab === 'blocks') {
-      return [...top, tabs, ...datesBlock, undoBar, ...BlocksUI.panel(ctx())];
+      return [...top, tabs, ...datesBlock, frozenNote, undoBar, ...BlocksUI.panel(ctx())];
     }
     return [...top, tabs, ...datesBlock,
-      h('h3', null, 'Timetable'), undoBar,
+      h('h3', null, 'Timetable'), frozenNote, undoBar,
       h('div', { class: 'studio-steps' }, fold('add', 'Add departures', adder), fold('change', 'Move or copy selected departures (' + M.picked.size + ')', bulk), fold('rules', 'Journey time and dwell', rules), fold('check', 'Intervals', intervals)),
       h('fieldset', { class: 'studio-reach' }, h('legend', null, 'A changed time moves'), Object.entries(reaches).map(([k, t]) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-reach', checked: M.reach === k, 'data-key': 'reach ' + k, onchange: () => { M.reach = k; } }), t))),
       M.runs.length ? [matrix(), h('p', { class: 'update-hint', id: 'studio-matrix-help' }, many(M.runs.length, 'departure') + ' on ' + dateText(M.day) + '. Arrow keys move, Enter or a digit types a time, + and − move it by one minute, Space selects a departure.' + (M.hidden ? ' ' + M.hidden + ' more are not shown. Choose a shorter period.' : '')), one(), diagram()] : h('p', { class: 'update-empty' }, 'No departure runs on the chosen dates in this period.'),
@@ -15624,7 +15776,8 @@ window.TimetableStudio = (function () {
   /* ---------- entry point ---------- */
   document.getElementById('route-open').after(
     h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start('timetable'); } }, 'Open Timetable Studio'),
-    h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks')
+    h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks'),
+    h('button', { type: 'button', id: 'scenarios-open', onclick: () => { if (M || reading) return; start('scenarios'); } }, 'Open Scenario Planning')
   );
   const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
   render = close(render);
@@ -15639,4 +15792,1825 @@ window.TimetableStudio = (function () {
 }());
 </script>
 <!-- timetable-studio:end -->
+<!-- scenarios:start -->
+<style>
+/* ScenariosUI styles (MIC-471) */
+.scn-banner { padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; margin: 10px 0; font-size: 14px; }
+.scn-banner-frozen { border-color: #2563eb; background: #eff6ff; color: #1e3a8a; }
+.scn-banner-warn { border-color: #d97706; background: #fffbeb; color: #92400e; }
+.scn-banner-ok { border-color: #16a34a; background: #f0fdf4; color: #14532d; }
+.scn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 10px 0; }
+.scn-card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #ffffff; }
+.scn-card-active { border-color: #0f766e; box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.16); }
+.scn-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.scn-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid #94a3b8; background: #f1f5f9; color: #334155; }
+.scn-badge-frozen { background: #dbeafe; border-color: #2563eb; color: #1e40af; }
+.scn-badge-exact { background: #dcfce7; border-color: #16a34a; color: #166534; }
+.scn-badge-estimate { background: #fef9c3; border-color: #ca8a04; color: #854d0e; }
+.scn-badge-incomplete, .scn-badge-unknown, .scn-badge-infeasible, .scn-badge-stale { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+.scn-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.scn-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; font-family: inherit; table-layout: auto; }
+.scn-table th, .scn-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; font-family: inherit; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+.scn-table thead th { background: #f1f5f9; font-weight: 600; white-space: nowrap; }
+.scn-table tbody th { min-width: 120px; }
+.scn-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.scn-note { font-size: 12px; color: #475569; margin: 4px 0 0; }
+.scn-map-wrap { margin: 10px 0; }
+.scn-map-svg { width: 100%; max-width: 760px; height: auto; display: block; }
+.scn-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #334155; list-style: none; padding: 0; margin: 6px 0; }
+.scn-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.scn-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 8px 0; }
+.scn-form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.scn-form-grid input, .scn-form-grid select { padding: 5px 8px; border: 1px solid #94a3b8; border-radius: 6px; font-size: 14px; }
+.scn-print-overlay { position: fixed; inset: 0; background: #ffffff; z-index: 9999; overflow: auto; padding: 24px; }
+@media (max-width: 640px) {
+  .scn-table { font-size: 12px; min-width: 520px; }
+  .scn-table th, .scn-table td { padding: 5px 6px; }
+}
+@media print {
+  body > *:not(#scn-print-root) { display: none !important; }
+  #scn-print-root { display: block !important; position: static !important; padding: 0 !important; }
+  .scn-no-print { display: none !important; }
+}
+</style>
+<script>
+/* ScenariosCore: offline Scenario Planning engine for TransitLens Builder (MIC-471).
+   Pure, deterministic, side-effect-free logic with zero network or browser storage access.
+   Reuses UpdateCore, TimesCore and BlocksCore for calendars, overnight trips and fleet checks. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(
+      require('../update/update-core.js'),
+      require('../times/times-core.js'),
+      require('../blocks/blocks-core.js')
+    );
+  } else {
+    root.ScenariosCore = factory(root.UpdateCore, root.TimesCore, root.BlocksCore);
+  }
+}(typeof self !== 'undefined' ? self : this, function (UC, TC, BC) {
+  'use strict';
+
+  const PROJECT_SCHEMA = 'transitlens-builder-project';
+  const PROJECT_VERSION = 1;
+  const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
+  const MAX_NAME_LEN = 80;
+  const MAX_SCENARIOS = 40;
+  const ALLOWED_CURRENCIES = ['EUR', 'PLN', 'USD', 'GBP', 'SEK', 'NOK', 'CHF'];
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+  const DEFAULT_COST_CONFIG = Object.freeze({
+    currency: 'EUR',
+    distanceUnit: 'km',
+    costPerServiceKm: 3.5,
+    costPerDeadheadKm: 1.8,
+    costPerVehicleHour: 45,
+    costPerVehicleDay: 120,
+    deadheadSpeedKmh: 25,
+    assumptionsNote: 'Planning estimates only. Excludes driver shifts, depot pull-in/out, capital amortization and taxes.',
+  });
+
+  function cloneEdit(edit) {
+    const src = edit && typeof edit === 'object' ? edit : TC.start();
+    const trips = {};
+    if (src.trips && typeof src.trips === 'object') {
+      for (const [k, v] of Object.entries(src.trips)) {
+        if (FORBIDDEN_KEYS.has(k) || !v || typeof v !== 'object') continue;
+        trips[k] = {
+          ...v,
+          ...(Array.isArray(v.arr) ? { arr: v.arr.slice() } : {}),
+          ...(Array.isArray(v.dep) ? { dep: v.dep.slice() } : {}),
+          ...(Array.isArray(v.how) ? { how: v.how.slice() } : {}),
+          ...(v.dwell && typeof v.dwell === 'object' ? { dwell: { ...v.dwell } } : {}),
+          ...(Array.isArray(v.rows) ? { rows: v.rows.map((r) => (Array.isArray(r) ? r.slice() : r)) } : {}),
+        };
+      }
+    }
+    const blocks = {};
+    if (src.blocks && typeof src.blocks === 'object') {
+      for (const [k, v] of Object.entries(src.blocks)) {
+        if (FORBIDDEN_KEYS.has(k)) continue;
+        if (v === null || v === undefined || typeof v === 'string') blocks[k] = v ?? '';
+      }
+    }
+    const made = Array.isArray(src.made)
+      ? src.made.filter((m) => m && typeof m === 'object' && typeof m.id === 'string').map((m) => ({
+        ...m,
+        ...(m.base && typeof m.base === 'object' ? {
+          base: {
+            ...m.base,
+            ...(Array.isArray(m.base.arr) ? { arr: m.base.arr.slice() } : {}),
+            ...(Array.isArray(m.base.dep) ? { dep: m.base.dep.slice() } : {}),
+          },
+        } : {}),
+        ...(Array.isArray(m.arr) ? { arr: m.arr.slice() } : {}),
+        ...(Array.isArray(m.dep) ? { dep: m.dep.slice() } : {}),
+        ...(Array.isArray(m.how) ? { how: m.how.slice() } : {}),
+        ...(m.dwell && typeof m.dwell === 'object' ? { dwell: { ...m.dwell } } : {}),
+        ...(Array.isArray(m.rows) ? { rows: m.rows.map((r) => (Array.isArray(r) ? r.slice() : r)) } : {}),
+      }))
+      : [];
+    const count = Number.isInteger(src.count) && src.count >= 0 ? src.count : made.length;
+    return { trips, blocks, made, count };
+  }
+
+  function validateScenarioName(raw, existing, ignoreId) {
+    if (typeof raw !== 'string') return { ok: false, error: 'Scenario name must be text.' };
+    const name = raw.replace(/\s+/g, ' ').trim();
+    if (!name) return { ok: false, error: 'Enter a scenario name.' };
+    if (name.length > MAX_NAME_LEN) return { ok: false, error: 'Scenario name must be at most ' + MAX_NAME_LEN + ' characters.' };
+    if (/[\x00-\x1f\x7f]/.test(name)) return { ok: false, error: 'Scenario name contains invalid control characters.' };
+    const lower = name.toLowerCase();
+    if (Array.isArray(existing) && existing.some((s) => s.id !== ignoreId && s.name.toLowerCase() === lower)) {
+      return { ok: false, error: 'A scenario named "' + name + '" already exists.' };
+    }
+    return { ok: true, name };
+  }
+
+  function validateCostConfig(raw) {
+    const base = { ...DEFAULT_COST_CONFIG };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, error: 'Operating cost assumptions must be an object.' };
+    }
+    const numField = (key, allowZero) => {
+      const v = raw[key] === undefined ? base[key] : Number(raw[key]);
+      if (!Number.isFinite(v)) return { ok: false, error: key + ' must be a finite number.' };
+      if (allowZero ? v < 0 : v <= 0) return { ok: false, error: key + (allowZero ? ' cannot be negative.' : ' must be greater than zero.') };
+      return { ok: true, value: Math.round(v * 10000) / 10000 };
+    };
+    const currency = typeof raw.currency === 'string' ? raw.currency.trim().toUpperCase() : base.currency;
+    if (!ALLOWED_CURRENCIES.includes(currency)) {
+      return { ok: false, error: 'Unsupported currency "' + currency + '". Allowed: ' + ALLOWED_CURRENCIES.join(', ') + '.' };
+    }
+    const distanceUnit = raw.distanceUnit === undefined ? 'km' : String(raw.distanceUnit);
+    if (distanceUnit !== 'km') {
+      return { ok: false, error: 'Only km is supported for distanceUnit.' };
+    }
+    const cSvc = numField('costPerServiceKm', true); if (!cSvc.ok) return cSvc;
+    const cDh = numField('costPerDeadheadKm', true); if (!cDh.ok) return cDh;
+    const cVehH = numField('costPerVehicleHour', true); if (!cVehH.ok) return cVehH;
+    const cVehD = numField('costPerVehicleDay', true); if (!cVehD.ok) return cVehD;
+    const dhSpd = numField('deadheadSpeedKmh', false); if (!dhSpd.ok) return dhSpd;
+    const note = raw.assumptionsNote === undefined
+      ? base.assumptionsNote
+      : String(raw.assumptionsNote).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').slice(0, 500);
+    return {
+      ok: true,
+      config: {
+        currency,
+        distanceUnit: 'km',
+        costPerServiceKm: cSvc.value,
+        costPerDeadheadKm: cDh.value,
+        costPerVehicleHour: cVehH.value,
+        costPerVehicleDay: cVehD.value,
+        deadheadSpeedKmh: dhSpd.value,
+        assumptionsNote: note,
+      },
+    };
+  }
+
+  function nextScenarioId(scenarios) {
+    const used = new Set(scenarios.map((s) => s.id));
+    let n = 1;
+    while (used.has('var_' + n)) n++;
+    return 'var_' + n;
+  }
+
+  function makeScenario({ id, name, immutable, edit, now, notes, sourceId }) {
+    const ts = now || new Date().toISOString();
+    return {
+      id,
+      name,
+      immutable: Boolean(immutable),
+      sourceId: sourceId || null,
+      createdAt: ts,
+      updatedAt: ts,
+      notes: typeof notes === 'string' ? notes.slice(0, 500) : '',
+      edit: cloneEdit(edit),
+    };
+  }
+
+  function createProject({ feedMeta, lineId, day, initialEdit, costConfig, now }) {
+    const ts = now || new Date().toISOString();
+    const costCheck = costConfig ? validateCostConfig(costConfig) : { ok: true, config: { ...DEFAULT_COST_CONFIG } };
+    if (!costCheck.ok) throw new Error(costCheck.error);
+    const baseline = makeScenario({
+      id: 'baseline',
+      name: 'Baseline',
+      immutable: true,
+      edit: initialEdit || TC.start(),
+      now: ts,
+      notes: 'Frozen baseline snapshot from the loaded GTFS feed.',
+    });
+    return {
+      schema: PROJECT_SCHEMA,
+      version: PROJECT_VERSION,
+      createdAt: ts,
+      updatedAt: ts,
+      feed: feedMeta ? {
+        name: String(feedMeta.name || ''),
+        fingerprint: String(feedMeta.fingerprint || ''),
+        range: Array.isArray(feedMeta.range) && feedMeta.range.length === 2 ? [feedMeta.range[0], feedMeta.range[1]] : null,
+        routeCount: Number.isInteger(feedMeta.routeCount) ? feedMeta.routeCount : 0,
+      } : { name: '', fingerprint: '', range: null, routeCount: 0 },
+      lineId: lineId !== undefined && lineId !== null ? String(lineId) : '',
+      day: Number.isInteger(day) ? day : null,
+      costConfig: costCheck.config,
+      activeId: baseline.id,
+      compareIds: { a: baseline.id, b: null },
+      scenarios: [baseline],
+    };
+  }
+
+  function getScenario(project, id) {
+    if (!project || !Array.isArray(project.scenarios)) return null;
+    return project.scenarios.find((s) => s.id === id) || null;
+  }
+
+  function cloneScenario(project, sourceId, rawName, now) {
+    if (!project || !Array.isArray(project.scenarios)) return { ok: false, error: 'No active scenario project.' };
+    if (project.scenarios.length >= MAX_SCENARIOS) return { ok: false, error: 'Maximum of ' + MAX_SCENARIOS + ' scenarios reached.' };
+    const src = getScenario(project, sourceId);
+    if (!src) return { ok: false, error: 'Source scenario not found.' };
+    const check = validateScenarioName(rawName, project.scenarios);
+    if (!check.ok) return check;
+    const ts = now || new Date().toISOString();
+    const id = nextScenarioId(project.scenarios);
+    const created = makeScenario({
+      id,
+      name: check.name,
+      immutable: false,
+      sourceId: src.id,
+      edit: src.edit,
+      now: ts,
+      notes: 'Cloned from ' + src.name + '.',
+    });
+    const next = {
+      ...project,
+      updatedAt: ts,
+      scenarios: [...project.scenarios, created],
+      compareIds: project.compareIds.b ? { ...project.compareIds } : { a: src.id, b: id },
+    };
+    return { ok: true, project: next, scenario: created };
+  }
+
+  function freezeNewBaseline(project, rawName, edit, now) {
+    if (!project || !Array.isArray(project.scenarios)) return { ok: false, error: 'No active scenario project.' };
+    const check = validateScenarioName(rawName || 'Baseline', project.scenarios);
+    if (!check.ok) return check;
+    const ts = now || new Date().toISOString();
+    const id = 'baseline_' + (project.scenarios.length + 1);
+    const created = makeScenario({
+      id,
+      name: check.name,
+      immutable: true,
+      edit,
+      now: ts,
+      notes: 'Frozen immutable baseline snapshot.',
+    });
+    return {
+      ok: true,
+      project: { ...project, updatedAt: ts, scenarios: [...project.scenarios, created] },
+      scenario: created,
+    };
+  }
+
+  function renameScenario(project, id, rawName, now) {
+    const target = getScenario(project, id);
+    if (!target) return { ok: false, error: 'Scenario not found.' };
+    if (target.immutable) return { ok: false, error: 'The frozen baseline cannot be renamed.' };
+    const check = validateScenarioName(rawName, project.scenarios, id);
+    if (!check.ok) return check;
+    const ts = now || new Date().toISOString();
+    return {
+      ok: true,
+      project: {
+        ...project,
+        updatedAt: ts,
+        scenarios: project.scenarios.map((s) => (s.id === id ? { ...s, name: check.name, updatedAt: ts } : s)),
+      },
+    };
+  }
+
+  function deleteScenario(project, id, now) {
+    const target = getScenario(project, id);
+    if (!target) return { ok: false, error: 'Scenario not found.' };
+    if (target.immutable) return { ok: false, error: 'The frozen baseline cannot be deleted.' };
+    if (project.scenarios.length <= 1) return { ok: false, error: 'Cannot delete the last remaining scenario.' };
+    const ts = now || new Date().toISOString();
+    const remaining = project.scenarios.filter((s) => s.id !== id);
+    const activeId = project.activeId === id ? remaining[0].id : project.activeId;
+    let a = project.compareIds.a === id ? remaining[0].id : project.compareIds.a;
+    let b = project.compareIds.b === id ? (remaining.find((s) => s.id !== a)?.id || null) : project.compareIds.b;
+    return {
+      ok: true,
+      project: {
+        ...project,
+        updatedAt: ts,
+        activeId,
+        compareIds: { a, b },
+        scenarios: remaining,
+      },
+    };
+  }
+
+  function updateScenarioEdit(project, id, edit, now) {
+    const target = getScenario(project, id);
+    if (!target) return { ok: false, error: 'Scenario not found.' };
+    if (target.immutable) return { ok: false, error: 'Baseline is frozen and immutable. Clone it into a variant to edit.' };
+    const nextEdit = cloneEdit(edit);
+    if (TC.sameEdit(target.edit, nextEdit)) return { ok: true, project, unchanged: true };
+    const ts = now || new Date().toISOString();
+    return {
+      ok: true,
+      project: {
+        ...project,
+        updatedAt: ts,
+        scenarios: project.scenarios.map((s) => (s.id === id ? { ...s, edit: nextEdit, updatedAt: ts } : s)),
+      },
+    };
+  }
+
+  function switchScenario(project, targetId) {
+    const target = getScenario(project, targetId);
+    if (!target) return { ok: false, error: 'Scenario not found.' };
+    return { ok: true, project: { ...project, activeId: targetId }, scenario: target };
+  }
+
+  /* ---------- Geometry & distances ---------- */
+  function toCoord(v) {
+    if (v === null || v === undefined || v === '') return NaN;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function haversineKm(a, b) {
+    if (!a || !b) return null;
+    const latA = toCoord(a.lat), lonA = toCoord(a.lon);
+    const latB = toCoord(b.lat), lonB = toCoord(b.lon);
+    if (!Number.isFinite(latA) || !Number.isFinite(lonA) || !Number.isFinite(latB) || !Number.isFinite(lonB)) {
+      return null;
+    }
+    const R = 6371.0088;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(latB - latA);
+    const dLon = toRad(lonB - lonA);
+    const lat1 = toRad(latA);
+    const lat2 = toRad(latB);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function polylineKm(points) {
+    if (!Array.isArray(points) || points.length < 2) return null;
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      const seg = haversineKm(points[i - 1], points[i]);
+      if (seg === null) return null;
+      total += seg;
+    }
+    return total;
+  }
+
+  function tripDistanceKm(run, stops, shapes) {
+    const baseTrip = run.trip || run.base || null;
+    // 1. Explicit precomputed distance on trip or run if available
+    if (run.distanceKm !== undefined && Number.isFinite(run.distanceKm) && run.distanceKm >= 0) {
+      return { km: run.distanceKm, source: 'shape', status: 'exact' };
+    }
+    if (baseTrip && Number.isFinite(baseTrip.distanceKm) && baseTrip.distanceKm >= 0) {
+      return { km: baseTrip.distanceKm, source: 'shape', status: 'exact' };
+    }
+    // 2. Shape polyline if supplied
+    const shapeId = (baseTrip && baseTrip.shape) || run.shape || '';
+    if (shapeId && shapes) {
+      const pts = typeof shapes.get === 'function' ? shapes.get(shapeId) : shapes[shapeId];
+      const d = polylineKm(pts);
+      if (d !== null && d >= 0) return { km: d, source: 'shape', status: 'exact' };
+    }
+    // 3. Fallback: straight-line stop-to-stop Haversine estimate (never labeled exact)
+    const seq = (baseTrip && Array.isArray(baseTrip.stops) && baseTrip.stops) || run.stops || [];
+    if (!seq.length || !Array.isArray(stops)) {
+      return { km: null, source: 'missing', status: 'incomplete', reason: 'Missing stop sequence for trip ' + (run.id || '') + '.' };
+    }
+    let total = 0;
+    for (let i = 0; i < seq.length; i++) {
+      const idx = seq[i];
+      const st = typeof idx === 'number' ? stops[idx] : stops.find((s) => s.id === idx);
+      if (!st || !Number.isFinite(toCoord(st.lat)) || !Number.isFinite(toCoord(st.lon))) {
+        return { km: null, source: 'missing', status: 'incomplete', reason: 'Missing stop coordinates on trip ' + (run.id || '') + '.' };
+      }
+      if (i > 0) {
+        const prevIdx = seq[i - 1];
+        const prev = typeof prevIdx === 'number' ? stops[prevIdx] : stops.find((s) => s.id === prevIdx);
+        const seg = haversineKm(prev, st);
+        if (seg === null) {
+          return { km: null, source: 'missing', status: 'incomplete', reason: 'Invalid stop coordinates on trip ' + (run.id || '') + '.' };
+        }
+        total += seg;
+      }
+    }
+    return { km: total, source: 'stop_polyline_estimate', status: 'estimate' };
+  }
+
+  function round2(n) { return Math.round(n * 100) / 100; }
+  function round1(n) { return Math.round(n * 10) / 10; }
+
+  function formatDuration(sec) {
+    if (!Number.isFinite(sec)) return '—';
+    const m = sec / 60;
+    return Number.isInteger(m) ? m + ' min' : round1(m) + ' min';
+  }
+
+  /* ---------- Core metrics computation ---------- */
+  function computeScenarioMetrics({
+    edit,
+    groups,
+    allTrips,
+    mates,
+    days,
+    day,
+    scope,
+    stops,
+    routes,
+    shapes,
+    blkCfg,
+    costConfig,
+  }) {
+    const costCheck = validateCostConfig(costConfig || DEFAULT_COST_CONFIG);
+    const cc = costCheck.ok ? costCheck.config : { ...DEFAULT_COST_CONFIG };
+    const safeEdit = cloneEdit(edit);
+    const effScope = scope || (Number.isInteger(day) ? new Set([day]) : null);
+    const bCfg = blkCfg || { minLayover: 300, deadheads: {} };
+
+    // 1. Scheduled trips & directional headways
+    const directions = [];
+    let totalTrips = 0;
+    let overnightTrips = 0;
+    let hasFrequency = false;
+    let hasInvalidTimes = false;
+
+    for (const g of groups || []) {
+      const runs = Number.isInteger(day) ? TC.runs(safeEdit, g, day, { days, scope: effScope }) : [];
+      const starts = [];
+      for (const r of runs) {
+        if (r.trip && r.trip.frequency) hasFrequency = true;
+        const arrList = Array.isArray(r.arr) ? r.arr : [];
+        const depList = Array.isArray(r.dep) ? r.dep : [];
+        if (!arrList.length || !depList.length) { hasInvalidTimes = true; continue; }
+        const firstDep = depList.find((t) => Number.isFinite(t));
+        const lastArr = [...arrList].reverse().find((t) => Number.isFinite(t));
+        if (!Number.isFinite(firstDep) || !Number.isFinite(lastArr) || lastArr < firstDep) {
+          hasInvalidTimes = true;
+        } else {
+          starts.push(firstDep);
+          if (lastArr >= 86400) overnightTrips++;
+        }
+      }
+      starts.sort((a, b) => a - b);
+      let minSec = null, maxSec = null, avgSec = null;
+      if (starts.length >= 2) {
+        const gaps = [];
+        for (let i = 1; i < starts.length; i++) gaps.push(starts[i] - starts[i - 1]);
+        minSec = Math.min(...gaps);
+        maxSec = Math.max(...gaps);
+        avgSec = gaps.reduce((s, x) => s + x, 0) / gaps.length;
+      }
+      const firstStop = stops && stops[g.stops[0]] ? stops[g.stops[0]].name : String(g.stops[0]);
+      const lastStop = stops && stops[g.stops[g.stops.length - 1]] ? stops[g.stops[g.stops.length - 1]].name : String(g.stops[g.stops.length - 1]);
+      const label = firstStop + ' → ' + lastStop + (g.headsigns && g.headsigns[0] ? ' (' + g.headsigns[0] + ')' : '');
+      directions.push({
+        key: g.key || (g.stops[0] + '>' + g.stops[g.stops.length - 1]),
+        label,
+        tripCount: runs.length,
+        firstDepSec: starts.length ? starts[0] : null,
+        lastDepSec: starts.length ? starts[starts.length - 1] : null,
+        headwayMinSec: minSec,
+        headwayAvgSec: avgSec,
+        headwayMaxSec: maxSec,
+        headwayLabel: avgSec !== null
+          ? round1(avgSec / 60) + ' min avg' + (minSec !== maxSec ? ' (' + round1(minSec / 60) + '–' + round1(maxSec / 60) + ')' : '')
+          : (runs.length === 1 ? 'Single trip' : 'No service'),
+      });
+      totalTrips += runs.length;
+    }
+
+    // 2. Vehicle blocks & feasibility for the selected date
+    const dayInfo = Number.isInteger(day) && Array.isArray(allTrips)
+      ? BC.buildDay(day, allTrips, mates || [], safeEdit, days, effScope, stops || [], routes || [], bCfg, false)
+      : { vehicles: [], unassigned: [], conflicts: [], unknownTransfers: [], stats: { vehicleCount: 0, assignedTrips: 0, unassignedTrips: 0, conflictCount: 0, unknownTransferCount: 0, overlapCount: 0, deadheadConflictCount: 0, shortLayoverCount: 0, overnightCount: 0 } };
+
+    // Only count line-owned runs for line metrics; keep track of cross-line conflicts
+    const lineTripsById = new Map((allTrips || []).map((t) => [t.id, t]));
+    const editableRuns = [...dayInfo.vehicles.flatMap((v) => v.runs), ...dayInfo.unassigned].filter((r) => !r.mate && !r.ghost);
+    const conflictCount = dayInfo.conflicts.filter((c) => c.type !== 'unknown_transfer').length;
+    const unknownTransferCount = dayInfo.unknownTransfers.length;
+    const unassignedCount = dayInfo.stats.unassignedTrips;
+    const lineVehicles = new Map();
+    for (const r of editableRuns) {
+      if (!r.block) continue;
+      if (!lineVehicles.has(r.block)) lineVehicles.set(r.block, []);
+      lineVehicles.get(r.block).push(r);
+    }
+    for (const list of lineVehicles.values()) {
+      list.sort((a, b) => a.start - b.start || a.end - b.end || (a.id < b.id ? -1 : 1));
+    }
+
+    // Detect stale assignments (edited times that caused overlap or invalid link with assigned block)
+    let staleAssignments = 0;
+    for (const r of editableRuns) {
+      if (r.block && safeEdit.trips[r.id] && dayInfo.conflicts.some((c) => c.type !== 'unknown_transfer' && c.ids && c.ids.includes(r.id))) {
+        staleAssignments++;
+      }
+    }
+
+    const vehReasons = [];
+    if (hasInvalidTimes) vehReasons.push('Invalid trip times present');
+    if (hasFrequency) vehReasons.push('Frequency-based trips cannot be blocked individually');
+    if (unassignedCount > 0) vehReasons.push(unassignedCount + ' unassigned trip(s)');
+    if (conflictCount > 0) vehReasons.push(conflictCount + ' vehicle conflict(s)');
+    if (unknownTransferCount > 0) vehReasons.push(unknownTransferCount + ' unknown transfer(s)');
+    if (staleAssignments > 0) vehReasons.push(staleAssignments + ' stale block assignment(s)');
+
+    const feasible = vehReasons.length === 0;
+    const vehStatus = hasInvalidTimes || conflictCount > 0
+      ? 'infeasible'
+      : staleAssignments > 0
+        ? 'stale'
+        : unknownTransferCount > 0
+          ? 'unknown'
+          : unassignedCount > 0 || hasFrequency
+            ? 'incomplete'
+            : 'exact';
+
+    // 3. Service km
+    let serviceKmTotal = 0;
+    let serviceStatus = 'exact';
+    let serviceSource = 'shape';
+    const serviceReasons = [];
+    for (const r of editableRuns) {
+      const tripObj = r.made ? (lineTripsById.get(r.like) || null) : (lineTripsById.get(r.id) || null);
+      const dist = tripDistanceKm({ ...r, trip: tripObj }, stops, shapes);
+      if (dist.status === 'incomplete') {
+        serviceStatus = 'incomplete';
+        serviceSource = 'missing';
+        if (serviceReasons.length < 3) serviceReasons.push(dist.reason);
+      } else {
+        serviceKmTotal += dist.km;
+        if (dist.status === 'estimate' && serviceStatus === 'exact') {
+          serviceStatus = 'estimate';
+          serviceSource = 'stop_polyline_estimate';
+        }
+      }
+    }
+    const serviceKm = serviceStatus === 'incomplete'
+      ? { value: null, status: 'incomplete', source: 'missing', reasons: serviceReasons }
+      : {
+        value: round2(serviceKmTotal),
+        status: serviceStatus,
+        source: serviceSource,
+        reasons: serviceStatus === 'estimate' ? ['Straight-line stop-to-stop estimate (no shape geometry loaded).'] : [],
+      };
+
+    // 4. Deadhead km & vehicle hours
+    let deadheadSec = 0;
+    let deadheadKmTotal = 0;
+    let dhStatus = feasible ? 'exact' : vehStatus;
+    let dhSource = 'same_stop';
+    const dhReasons = [...vehReasons];
+    let vehicleSpanSec = 0;
+    let driveSec = 0;
+
+    for (const chain of lineVehicles.values()) {
+      if (!chain.length) continue;
+      vehicleSpanSec += chain[chain.length - 1].end - chain[0].start;
+      for (let i = 0; i < chain.length; i++) {
+        driveSec += chain[i].end - chain[i].start;
+        if (i === 0) continue;
+        const link = BC.transition(chain[i - 1], chain[i], bCfg.deadheads || {}, bCfg.minLayover ?? 300);
+        if (!link.known) {
+          dhStatus = 'unknown';
+          if (dhReasons.length < 5) dhReasons.push('Unknown transfer from ' + link.fromStopId + ' to ' + link.toStopId);
+        } else if (link.type !== 'ok') {
+          dhStatus = 'infeasible';
+          if (dhReasons.length < 5) dhReasons.push('Infeasible transfer (' + link.type + ') between ' + chain[i - 1].id + ' and ' + chain[i].id);
+        } else if (link.deadhead > 0) {
+          deadheadSec += link.deadhead;
+          const pairKey = BC.deadheadKey ? BC.deadheadKey(link.fromStopId, link.toStopId) : (link.fromStopId + '\n' + link.toStopId);
+          const explicitKm = bCfg.deadheadDistances && Number.isFinite(bCfg.deadheadDistances[pairKey]) ? bCfg.deadheadDistances[pairKey] : null;
+          if (explicitKm !== null) {
+            deadheadKmTotal += explicitKm;
+            if (dhSource === 'same_stop') dhSource = 'configured_distance';
+          } else {
+            deadheadKmTotal += (link.deadhead / 3600) * cc.deadheadSpeedKmh;
+            dhSource = 'speed_estimate';
+            if (dhStatus === 'exact') dhStatus = 'estimate';
+          }
+        }
+      }
+    }
+
+    const deadheadKm = (dhStatus === 'exact' || dhStatus === 'estimate')
+      ? {
+        value: round2(deadheadKmTotal),
+        seconds: deadheadSec,
+        status: dhStatus,
+        source: dhSource,
+        reasons: dhStatus === 'estimate' ? ['Estimated from configured deadhead time × ' + cc.deadheadSpeedKmh + ' km/h.'] : [],
+      }
+      : { value: null, seconds: null, status: dhStatus, source: 'unavailable', reasons: dhReasons };
+
+    const vehicleHours = feasible
+      ? { value: round2(vehicleSpanSec / 3600), status: 'exact', reasons: [] }
+      : { value: null, status: vehStatus, reasons: vehReasons };
+
+    const vehicles = {
+      value: feasible ? lineVehicles.size : null,
+      assignedCount: lineVehicles.size,
+      unassignedCount,
+      conflictCount,
+      unknownTransferCount,
+      staleAssignments,
+      status: vehStatus,
+      reasons: vehReasons,
+      utilization: feasible && vehicleSpanSec > 0 ? Math.round((100 * driveSec) / vehicleSpanSec) : null,
+    };
+
+    // 5. Operating cost — NEVER sum partial/missing/infeasible inputs as an exact total!
+    const costReasons = [];
+    if (serviceKm.value === null) costReasons.push('Service km incomplete');
+    if (deadheadKm.value === null) costReasons.push('Deadhead km unavailable (' + deadheadKm.status + ')');
+    if (vehicleHours.value === null) costReasons.push('Vehicle hours unavailable (' + vehicleHours.status + ')');
+    if (vehicles.value === null) costReasons.push('Vehicle count unavailable (' + vehicles.status + ')');
+
+    let operatingCost;
+    if (costReasons.length > 0) {
+      operatingCost = {
+        value: null,
+        status: vehStatus !== 'exact' ? vehStatus : 'incomplete',
+        currency: cc.currency,
+        breakdown: null,
+        reasons: costReasons,
+      };
+    } else {
+      const svcCost = round2(serviceKm.value * cc.costPerServiceKm);
+      const dhCost = round2(deadheadKm.value * cc.costPerDeadheadKm);
+      const vhCost = round2(vehicleHours.value * cc.costPerVehicleHour);
+      const vfCost = round2(vehicles.value * cc.costPerVehicleDay);
+      const totalCost = round2(svcCost + dhCost + vhCost + vfCost);
+      const anyEst = serviceKm.status === 'estimate' || deadheadKm.status === 'estimate';
+      operatingCost = {
+        value: totalCost,
+        status: anyEst ? 'estimate' : 'exact',
+        currency: cc.currency,
+        breakdown: { serviceCost: svcCost, deadheadCost: dhCost, vehicleHoursCost: vhCost, vehicleFixedCost: vfCost },
+        reasons: anyEst ? ['Includes estimated distance inputs.'] : [],
+      };
+    }
+
+    return {
+      day,
+      scheduledTrips: {
+        value: hasInvalidTimes ? null : totalTrips,
+        rawCount: totalTrips,
+        overnightCount: overnightTrips,
+        status: hasInvalidTimes ? 'infeasible' : 'exact',
+        reasons: hasInvalidTimes ? ['Invalid trip times present'] : [],
+      },
+      directions,
+      vehicles,
+      serviceKm,
+      deadheadKm,
+      vehicleHours,
+      operatingCost,
+      feasible,
+      costConfig: cc,
+      hasFrequency,
+      hasInvalidTimes,
+    };
+  }
+
+  function deltaMetric(a, b) {
+    const okA = a && a.value !== null && (a.status === 'exact' || a.status === 'estimate');
+    const okB = b && b.value !== null && (b.status === 'exact' || b.status === 'estimate');
+    if (!okA || !okB) {
+      return {
+        delta: null,
+        pct: null,
+        status: 'unavailable',
+        reason: !okA ? (a?.reasons?.[0] || a?.status || 'Baseline unavailable') : (b?.reasons?.[0] || b?.status || 'Variant unavailable'),
+      };
+    }
+    const delta = round2(b.value - a.value);
+    const pct = a.value !== 0 ? round1(((b.value - a.value) / a.value) * 100) : null;
+    const status = (a.status === 'estimate' || b.status === 'estimate') ? 'estimate' : 'exact';
+    return { delta, pct, status, reason: '' };
+  }
+
+  function compareMetrics(a, b) {
+    const dirMap = new Map();
+    for (const d of a.directions || []) dirMap.set(d.key, { a: d, b: null });
+    for (const d of b.directions || []) {
+      if (dirMap.has(d.key)) dirMap.get(d.key).b = d;
+      else dirMap.set(d.key, { a: null, b: d });
+    }
+    const directions = [...dirMap.entries()].map(([key, pair]) => ({
+      key,
+      label: (pair.a || pair.b).label,
+      a: pair.a,
+      b: pair.b,
+      tripDelta: pair.a && pair.b ? pair.b.tripCount - pair.a.tripCount : null,
+      headwayAvgDeltaSec: (pair.a && pair.b && pair.a.headwayAvgSec !== null && pair.b.headwayAvgSec !== null)
+        ? Math.round(pair.b.headwayAvgSec - pair.a.headwayAvgSec)
+        : null,
+    }));
+    return {
+      a,
+      b,
+      deltas: {
+        scheduledTrips: deltaMetric(a.scheduledTrips, b.scheduledTrips),
+        vehicles: deltaMetric(a.vehicles, b.vehicles),
+        serviceKm: deltaMetric(a.serviceKm, b.serviceKm),
+        deadheadKm: deltaMetric(a.deadheadKm, b.deadheadKm),
+        vehicleHours: deltaMetric(a.vehicleHours, b.vehicleHours),
+        operatingCost: deltaMetric(a.operatingCost, b.operatingCost),
+      },
+      directions,
+    };
+  }
+
+  /* ---------- Versioned project save / reopen ---------- */
+  function serializeProject(project) {
+    return JSON.stringify({
+      schema: PROJECT_SCHEMA,
+      version: PROJECT_VERSION,
+      exportedAt: new Date().toISOString(),
+      feed: project.feed,
+      lineId: project.lineId,
+      day: project.day,
+      costConfig: project.costConfig,
+      activeId: project.activeId,
+      compareIds: project.compareIds,
+      scenarios: project.scenarios.map((s) => ({
+        id: s.id,
+        name: s.name,
+        immutable: Boolean(s.immutable),
+        sourceId: s.sourceId || null,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+        notes: s.notes || '',
+        edit: cloneEdit(s.edit),
+      })),
+    }, null, 2);
+  }
+
+  function hasForbiddenKey(obj, depth) {
+    if (depth > 20) return true;
+    if (!obj || typeof obj !== 'object') return false;
+    for (const k of Object.keys(obj)) {
+      if (FORBIDDEN_KEYS.has(k)) return true;
+      if (hasForbiddenKey(obj[k], depth + 1)) return true;
+    }
+    return false;
+  }
+
+  function parseAndValidateProject(text, currentFeed) {
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'Project file is empty.' };
+    if (text.length > MAX_PROJECT_BYTES) return { ok: false, error: 'Project file exceeds 16 MiB limit.' };
+    let data;
+    try { data = JSON.parse(text); } catch { return { ok: false, error: 'Project file is not valid JSON.' }; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: 'Project file root must be a JSON object.' };
+    if (hasForbiddenKey(data, 0)) return { ok: false, error: 'Project file contains forbidden object keys.' };
+    if (data.schema !== PROJECT_SCHEMA) return { ok: false, error: 'Unsupported project schema. Expected "' + PROJECT_SCHEMA + '".' };
+    if (data.version !== PROJECT_VERSION) return { ok: false, error: 'Unsupported project version ' + String(data.version) + '. Expected ' + PROJECT_VERSION + '.' };
+    if (!Array.isArray(data.scenarios) || !data.scenarios.length) return { ok: false, error: 'Project file contains no scenarios.' };
+    if (data.scenarios.length > MAX_SCENARIOS) return { ok: false, error: 'Project file exceeds maximum of ' + MAX_SCENARIOS + ' scenarios.' };
+
+    const costCheck = validateCostConfig(data.costConfig || DEFAULT_COST_CONFIG);
+    if (!costCheck.ok) return { ok: false, error: 'Invalid costConfig: ' + costCheck.error };
+
+    const seenIds = new Set();
+    const seenNames = new Set();
+    const scenarios = [];
+    for (const raw of data.scenarios) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'Invalid scenario entry.' };
+      if (typeof raw.id !== 'string' || !raw.id.trim() || raw.id.length > 64) return { ok: false, error: 'Invalid scenario ID.' };
+      if (seenIds.has(raw.id)) return { ok: false, error: 'Duplicate scenario ID: ' + raw.id };
+      seenIds.add(raw.id);
+      const nameCheck = validateScenarioName(raw.name, []);
+      if (!nameCheck.ok) return nameCheck;
+      if (seenNames.has(nameCheck.name.toLowerCase())) return { ok: false, error: 'Duplicate scenario name: ' + nameCheck.name };
+      seenNames.add(nameCheck.name.toLowerCase());
+      if (!raw.edit || typeof raw.edit !== 'object' || Array.isArray(raw.edit)) {
+        return { ok: false, error: 'Scenario "' + nameCheck.name + '" is missing a valid edit snapshot.' };
+      }
+      if (raw.edit.trips !== undefined && (typeof raw.edit.trips !== 'object' || raw.edit.trips === null || Array.isArray(raw.edit.trips))) {
+        return { ok: false, error: 'Scenario "' + nameCheck.name + '" has malformed trips edits.' };
+      }
+      if (raw.edit.blocks !== undefined && (typeof raw.edit.blocks !== 'object' || raw.edit.blocks === null || Array.isArray(raw.edit.blocks))) {
+        return { ok: false, error: 'Scenario "' + nameCheck.name + '" has malformed block edits.' };
+      }
+      if (raw.edit.made !== undefined && !Array.isArray(raw.edit.made)) {
+        return { ok: false, error: 'Scenario "' + nameCheck.name + '" has malformed made trips.' };
+      }
+      scenarios.push(makeScenario({
+        id: raw.id,
+        name: nameCheck.name,
+        immutable: Boolean(raw.immutable),
+        sourceId: typeof raw.sourceId === 'string' ? raw.sourceId : null,
+        createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+        updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+        notes: typeof raw.notes === 'string' ? raw.notes : '',
+        edit: raw.edit,
+      }));
+    }
+
+    if (!scenarios.some((s) => s.immutable)) {
+      return { ok: false, error: 'Project file must contain at least one frozen immutable baseline scenario.' };
+    }
+
+    const warnings = [];
+    if (currentFeed && data.feed && data.feed.fingerprint && currentFeed.fingerprint && data.feed.fingerprint !== currentFeed.fingerprint) {
+      warnings.push('Loaded GTFS feed fingerprint differs from the project file. Verify line, dates and trip IDs before editing or exporting.');
+    }
+
+    const activeId = seenIds.has(data.activeId) ? data.activeId : scenarios[0].id;
+    const compA = data.compareIds && seenIds.has(data.compareIds.a) ? data.compareIds.a : scenarios[0].id;
+    const compB = data.compareIds && seenIds.has(data.compareIds.b) ? data.compareIds.b : (scenarios.find((s) => s.id !== compA)?.id || null);
+
+    return {
+      ok: true,
+      warnings,
+      project: {
+        schema: PROJECT_SCHEMA,
+        version: PROJECT_VERSION,
+        createdAt: typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString(),
+        updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
+        feed: data.feed && typeof data.feed === 'object' ? {
+          name: String(data.feed.name || ''),
+          fingerprint: String(data.feed.fingerprint || ''),
+          range: Array.isArray(data.feed.range) && data.feed.range.length === 2 ? data.feed.range : null,
+          routeCount: Number.isInteger(data.feed.routeCount) ? data.feed.routeCount : 0,
+        } : { name: '', fingerprint: '', range: null, routeCount: 0 },
+        lineId: typeof data.lineId === 'string' ? data.lineId : '',
+        day: Number.isInteger(data.day) ? data.day : null,
+        costConfig: costCheck.config,
+        activeId,
+        compareIds: { a: compA, b: compB },
+        scenarios,
+      },
+    };
+  }
+
+  /* ---------- Formula-safe XLSX builder ---------- */
+  function safeXlsxText(value) {
+    const cleaned = String(value === null || value === undefined ? '' : value)
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+    if (!cleaned) return '';
+    const trimmed = cleaned.trimStart();
+    if (/^[=+\-@\t\r]/.test(cleaned) || /^[=+\-@\t\r]/.test(trimmed)) {
+      return "'" + cleaned;
+    }
+    return cleaned;
+  }
+
+  function escapeXml(str) {
+    return String(str)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+  }
+
+  function colLetter(n) {
+    let s = '';
+    for (let x = n + 1; x > 0; ) {
+      const m = (x - 1) % 26;
+      s = String.fromCharCode(65 + m) + s;
+      x = Math.floor((x - 1) / 26);
+    }
+    return s;
+  }
+
+  function cellXml(val, r, c) {
+    const ref = colLetter(c) + (r + 1);
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return '<c r="' + ref + '" t="n"><v>' + String(val) + '</v></c>';
+    }
+    const text = safeXlsxText(val);
+    return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + escapeXml(text) + '</t></is></c>';
+  }
+
+  function buildScenarioWorkbookFiles(comparison, project, meta) {
+    const { a, b, deltas, directions } = comparison;
+    const cc = a.costConfig || DEFAULT_COST_CONFIG;
+    const nameA = meta?.nameA || 'Scenario A';
+    const nameB = meta?.nameB || 'Scenario B';
+    const dateLabel = meta?.dateLabel || (a.day !== null ? String(a.day) : '');
+    const fmtVal = (m) => (m && m.value !== null && Number.isFinite(m.value) ? m.value : 'N/A');
+    const fmtDelta = (d) => (d && d.delta !== null && Number.isFinite(d.delta) ? d.delta : 'N/A');
+    const fmtPct = (d) => (d && d.pct !== null && Number.isFinite(d.pct) ? d.pct : 'N/A');
+
+    const summaryRows = [
+      ['TransitLens Builder - Scenario Comparison'],
+      ['Feed', meta?.feedName || project?.feed?.name || ''],
+      ['Line', meta?.lineLabel || project?.lineId || ''],
+      ['Service date', dateLabel],
+      ['Currency', cc.currency],
+      ['Distance unit', cc.distanceUnit],
+      ['Exported at', meta?.exportedAt || new Date().toISOString()],
+      [],
+      ['Metric', 'Unit', nameA, nameA + ' Status', nameB, nameB + ' Status', 'Delta (' + nameB + ' - ' + nameA + ')', 'Delta %', 'Delta Status / Reason'],
+      ['Scheduled trips', 'trips', fmtVal(a.scheduledTrips), a.scheduledTrips.status, fmtVal(b.scheduledTrips), b.scheduledTrips.status, fmtDelta(deltas.scheduledTrips), fmtPct(deltas.scheduledTrips), deltas.scheduledTrips.reason || deltas.scheduledTrips.status],
+      ['Vehicles', 'vehicles', fmtVal(a.vehicles), a.vehicles.status, fmtVal(b.vehicles), b.vehicles.status, fmtDelta(deltas.vehicles), fmtPct(deltas.vehicles), deltas.vehicles.reason || deltas.vehicles.status],
+      ['Service distance', cc.distanceUnit, fmtVal(a.serviceKm), a.serviceKm.status, fmtVal(b.serviceKm), b.serviceKm.status, fmtDelta(deltas.serviceKm), fmtPct(deltas.serviceKm), deltas.serviceKm.reason || deltas.serviceKm.status],
+      ['Deadhead distance', cc.distanceUnit, fmtVal(a.deadheadKm), a.deadheadKm.status, fmtVal(b.deadheadKm), b.deadheadKm.status, fmtDelta(deltas.deadheadKm), fmtPct(deltas.deadheadKm), deltas.deadheadKm.reason || deltas.deadheadKm.status],
+      ['Vehicle hours', 'hours', fmtVal(a.vehicleHours), a.vehicleHours.status, fmtVal(b.vehicleHours), b.vehicleHours.status, fmtDelta(deltas.vehicleHours), fmtPct(deltas.vehicleHours), deltas.vehicleHours.reason || deltas.vehicleHours.status],
+      ['Operating cost', cc.currency, fmtVal(a.operatingCost), a.operatingCost.status, fmtVal(b.operatingCost), b.operatingCost.status, fmtDelta(deltas.operatingCost), fmtPct(deltas.operatingCost), deltas.operatingCost.reason || deltas.operatingCost.status],
+    ];
+
+    const dirRows = [
+      ['Direction', nameA + ' Trips', nameA + ' Headway', nameA + ' Avg (min)', nameB + ' Trips', nameB + ' Headway', nameB + ' Avg (min)', 'Trip Delta', 'Avg Headway Delta (sec)'],
+      ...directions.map((d) => [
+        d.label,
+        d.a ? d.a.tripCount : 0,
+        d.a ? d.a.headwayLabel : 'No service',
+        d.a && d.a.headwayAvgSec !== null ? round1(d.a.headwayAvgSec / 60) : 'N/A',
+        d.b ? d.b.tripCount : 0,
+        d.b ? d.b.headwayLabel : 'No service',
+        d.b && d.b.headwayAvgSec !== null ? round1(d.b.headwayAvgSec / 60) : 'N/A',
+        d.tripDelta !== null ? d.tripDelta : 'N/A',
+        d.headwayAvgDeltaSec !== null ? d.headwayAvgDeltaSec : 'N/A',
+      ]),
+    ];
+
+    const assumptionRows = [
+      ['Parameter', 'Value', 'Unit / Notes'],
+      ['Currency', cc.currency, 'ISO code'],
+      ['Cost per service km', cc.costPerServiceKm, cc.currency + ' / ' + cc.distanceUnit],
+      ['Cost per deadhead km', cc.costPerDeadheadKm, cc.currency + ' / ' + cc.distanceUnit],
+      ['Cost per vehicle hour', cc.costPerVehicleHour, cc.currency + ' / hour'],
+      ['Cost per vehicle day', cc.costPerVehicleDay, cc.currency + ' / vehicle'],
+      ['Deadhead speed', cc.deadheadSpeedKmh, 'km/h (used only when deadhead distance is not explicitly provided)'],
+      ['Formula', 'serviceKm * costPerServiceKm + deadheadKm * costPerDeadheadKm + vehicleHours * costPerVehicleHour + vehicles * costPerVehicleDay', 'Incomplete/unknown/infeasible/stale inputs yield N/A rather than partial totals'],
+      ['Baseline distance source', a.serviceKm.source, a.serviceKm.status],
+      ['Variant distance source', b.serviceKm.source, b.serviceKm.status],
+      ['Notes', cc.assumptionsNote, ''],
+    ];
+
+    const scenarioRows = [
+      ['ID', 'Name', 'Immutable', 'Source ID', 'Trips Edited', 'Blocks Edited', 'New Trips', 'Updated At', 'Notes'],
+      ...(project?.scenarios || []).map((s) => [
+        s.id,
+        s.name,
+        s.immutable ? 'Yes' : 'No',
+        s.sourceId || '',
+        Object.keys(s.edit?.trips || {}).length,
+        Object.keys(s.edit?.blocks || {}).length,
+        (s.edit?.made || []).length,
+        s.updatedAt || '',
+        s.notes || '',
+      ]),
+    ];
+
+    const sheets = [
+      ['Summary', summaryRows],
+      ['Directions', dirRows],
+      ['Assumptions', assumptionRows],
+      ['Scenarios', scenarioRows],
+    ];
+
+    const ns = 'http://schemas.openxmlformats.org/';
+    const sheetNS = ns + 'spreadsheetml/2006/main';
+    const rel = ns + 'officeDocument/2006/relationships';
+    const prs = ns + 'package/2006/relationships';
+    const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+    const files = {};
+    let ct = '', sh = '', links = '';
+    sheets.forEach(([name, rows], idx) => {
+      const i = idx + 1;
+      const path = 'worksheets/sheet' + i + '.xml';
+      sh += '<sheet name="' + escapeXml(name) + '" sheetId="' + i + '" r:id="rId' + i + '"/>';
+      links += '<Relationship Id="rId' + i + '" Type="' + rel + '/worksheet" Target="' + path + '"/>';
+      ct += '<Override PartName="/xl/' + path + '" ContentType="' + mime + 'worksheet+xml"/>';
+      files['xl/' + path] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        + '<worksheet xmlns="' + sheetNS + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews>'
+        + '<sheetFormatPr defaultColWidth="20" defaultRowHeight="16"/><sheetData>'
+        + rows.map((row, r) => '<row r="' + (r + 1) + '">' + row.map((v, c) => cellXml(v, r, c)).join('') + '</row>').join('')
+        + '</sheetData></worksheet>';
+    });
+    files['[Content_Types].xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<Types xmlns="' + ns + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      + '<Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/xl/workbook.xml" ContentType="' + mime + 'sheet.main+xml"/>' + ct + '</Types>';
+    files['_rels/.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<Relationships xmlns="' + prs + '"><Relationship Id="rId1" Type="' + rel + '/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+    files['xl/workbook.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<workbook xmlns="' + sheetNS + '" xmlns:r="' + rel + '"><sheets>' + sh + '</sheets></workbook>';
+    files['xl/_rels/workbook.xml.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<Relationships xmlns="' + prs + '">' + links + '</Relationships>';
+    return { files, sheets };
+  }
+
+  /* ---------- Printable PDF report HTML ---------- */
+  function escapeHtml(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
+  function buildPrintableReportHtml(comparison, project, meta) {
+    const { a, b, deltas, directions } = comparison;
+    const cc = a.costConfig || DEFAULT_COST_CONFIG;
+    const nameA = meta?.nameA || 'Scenario A';
+    const nameB = meta?.nameB || 'Scenario B';
+    const lineLabel = meta?.lineLabel || project?.lineId || '';
+    const dateLabel = meta?.dateLabel || String(a.day ?? '');
+    const fmt = (m, suffix) => (m && m.value !== null ? escapeHtml(m.value + (suffix ? ' ' + suffix : '')) : '—');
+    const fmtD = (d, suffix) => (d && d.delta !== null ? escapeHtml((d.delta > 0 ? '+' : '') + d.delta + (suffix ? ' ' + suffix : '') + (d.pct !== null ? ' (' + (d.pct > 0 ? '+' : '') + d.pct + '%)' : '')) : '—');
+    const badge = (st) => '<span class="badge badge-' + escapeHtml(st) + '">' + escapeHtml(st) + '</span>';
+
+    const metricRows = [
+      ['Scheduled trips', '', a.scheduledTrips, b.scheduledTrips, deltas.scheduledTrips],
+      ['Vehicles', '', a.vehicles, b.vehicles, deltas.vehicles],
+      ['Service distance', cc.distanceUnit, a.serviceKm, b.serviceKm, deltas.serviceKm],
+      ['Deadhead distance', cc.distanceUnit, a.deadheadKm, b.deadheadKm, deltas.deadheadKm],
+      ['Vehicle hours', 'h', a.vehicleHours, b.vehicleHours, deltas.vehicleHours],
+      ['Operating cost', cc.currency, a.operatingCost, b.operatingCost, deltas.operatingCost],
+    ].map(([label, unit, ma, mb, dl]) =>
+      '<tr><th>' + escapeHtml(label) + '</th>'
+      + '<td>' + fmt(ma, unit) + ' ' + badge(ma.status) + '</td>'
+      + '<td>' + fmt(mb, unit) + ' ' + badge(mb.status) + '</td>'
+      + '<td>' + fmtD(dl, unit) + (dl.reason ? '<div class="note">' + escapeHtml(dl.reason) + '</div>' : '') + '</td></tr>'
+    ).join('');
+
+    const dirRows = directions.map((d) =>
+      '<tr><th>' + escapeHtml(d.label) + '</th>'
+      + '<td>' + (d.a ? d.a.tripCount : 0) + ' · ' + escapeHtml(d.a ? d.a.headwayLabel : 'No service') + '</td>'
+      + '<td>' + (d.b ? d.b.tripCount : 0) + ' · ' + escapeHtml(d.b ? d.b.headwayLabel : 'No service') + '</td>'
+      + '<td>' + (d.tripDelta !== null ? (d.tripDelta > 0 ? '+' : '') + d.tripDelta + ' trips' : '—') + '</td></tr>'
+    ).join('');
+
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Scenario Report - ' + escapeHtml(lineLabel) + '</title>'
+      + '<style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#111827;margin:24px;line-height:1.45}'
+      + 'h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:20px 0 8px;border-bottom:1px solid #d1d5db;padding-bottom:4px}'
+      + '.meta{color:#4b5563;font-size:13px;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}'
+      + 'th,td{border:1px solid #d1d5db;padding:6px 8px;text-align:left;vertical-align:top}thead th{background:#f3f4f6}'
+      + '.badge{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;border:1px solid #9ca3af;margin-left:4px}'
+      + '.badge-exact{background:#dcfce7;border-color:#16a34a}.badge-estimate{background:#fef9c3;border-color:#ca8a04}'
+      + '.badge-incomplete,.badge-unknown,.badge-infeasible,.badge-stale{background:#fee2e2;border-color:#dc2626}'
+      + '.note{font-size:11px;color:#6b7280;margin-top:2px}@media print{body{margin:12mm}}</style></head><body>'
+      + '<h1>TransitLens Builder · Scenario Comparison Report</h1>'
+      + '<p class="meta">Line: <strong>' + escapeHtml(lineLabel) + '</strong> · Date: <strong>' + escapeHtml(dateLabel) + '</strong> · '
+      + escapeHtml(nameA) + ' vs ' + escapeHtml(nameB) + ' · Feed: ' + escapeHtml(meta?.feedName || project?.feed?.name || '') + '</p>'
+      + '<h2>Summary &amp; Deltas</h2><table><thead><tr><th>Metric</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Delta (' + escapeHtml(nameB) + ' − ' + escapeHtml(nameA) + ')</th></tr></thead><tbody>'
+      + metricRows + '</tbody></table>'
+      + '<h2>Directional Headways &amp; Trips</h2><table><thead><tr><th>Direction</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Trip Delta</th></tr></thead><tbody>'
+      + dirRows + '</tbody></table>'
+      + '<h2>Operating Cost Assumptions</h2><table><tbody>'
+      + '<tr><th>Currency &amp; Unit</th><td>' + escapeHtml(cc.currency + ' / ' + cc.distanceUnit) + '</td></tr>'
+      + '<tr><th>Service km rate</th><td>' + escapeHtml(cc.costPerServiceKm + ' ' + cc.currency + '/' + cc.distanceUnit) + '</td></tr>'
+      + '<tr><th>Deadhead km rate</th><td>' + escapeHtml(cc.costPerDeadheadKm + ' ' + cc.currency + '/' + cc.distanceUnit) + '</td></tr>'
+      + '<tr><th>Vehicle hour rate</th><td>' + escapeHtml(cc.costPerVehicleHour + ' ' + cc.currency + '/h') + '</td></tr>'
+      + '<tr><th>Vehicle day rate</th><td>' + escapeHtml(cc.costPerVehicleDay + ' ' + cc.currency + '/vehicle') + '</td></tr>'
+      + '<tr><th>Deadhead speed</th><td>' + escapeHtml(cc.deadheadSpeedKmh + ' km/h') + '</td></tr>'
+      + '<tr><th>Distance source</th><td>' + escapeHtml(nameA + ': ' + a.serviceKm.source + ' · ' + nameB + ': ' + b.serviceKm.source) + '</td></tr>'
+      + '<tr><th>Formula</th><td>serviceKm × costPerServiceKm + deadheadKm × costPerDeadheadKm + vehicleHours × costPerVehicleHour + vehicles × costPerVehicleDay</td></tr>'
+      + '</tbody></table>'
+      + '<p class="note">' + escapeHtml(cc.assumptionsNote) + ' Incomplete distances, unknown transfers, infeasible plans and stale assignments are never reported as exact totals.</p>'
+      + '</body></html>';
+  }
+
+  return {
+    PROJECT_SCHEMA,
+    PROJECT_VERSION,
+    DEFAULT_COST_CONFIG,
+    ALLOWED_CURRENCIES,
+    cloneEdit,
+    validateScenarioName,
+    validateCostConfig,
+    createProject,
+    getScenario,
+    cloneScenario,
+    freezeNewBaseline,
+    renameScenario,
+    deleteScenario,
+    updateScenarioEdit,
+    switchScenario,
+    haversineKm,
+    polylineKm,
+    tripDistanceKm,
+    computeScenarioMetrics,
+    compareMetrics,
+    serializeProject,
+    parseAndValidateProject,
+    safeXlsxText,
+    buildScenarioWorkbookFiles,
+    buildPrintableReportHtml,
+    formatDuration,
+  };
+}));
+</script>
+<script>
+/* ScenariosView: offline SVG schematic map comparison between Scenario A and Scenario B.
+   Zero external tiles or network requests. Provides accessible title, desc and text legend. */
+window.ScenariosView = (function () {
+  'use strict';
+
+  const NS = 'http://www.w3.org/2000/svg';
+
+  function el(tag, attrs, ...kids) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v !== undefined && v !== null && v !== false) n.setAttribute(k, String(v));
+    }
+    for (const k of kids) {
+      if (k !== null && k !== undefined && k !== false) n.append(k);
+    }
+    return n;
+  }
+
+  function renderMap({ stops, groups, editA, editB, days, day, scope, nameA, nameB }) {
+    const TC = window.TimesCore;
+    const width = 760, height = 280, pad = 28;
+    const stopIdxSet = new Set();
+    const segments = [];
+    const shiftCount = new Map();
+    const effScope = scope || new Set([day]);
+
+    for (const g of groups || []) {
+      const seq = g.stops || [];
+      for (let i = 0; i < seq.length; i++) {
+        stopIdxSet.add(seq[i]);
+        if (i > 0) segments.push([seq[i - 1], seq[i]]);
+      }
+      const runsA = TC.runs(editA, g, day, { days, scope: effScope });
+      const runsB = TC.runs(editB, g, day, { days, scope: effScope });
+      const mapA = new Map(runsA.map((r) => [r.id, r]));
+      const mapB = new Map(runsB.map((r) => [r.id, r]));
+      for (const [id, rB] of mapB) {
+        const rA = mapA.get(id);
+        if (!rA) continue;
+        for (let i = 0; i < seq.length; i++) {
+          const tA = (rA.dep && Number.isFinite(rA.dep[i])) ? rA.dep[i] : (rA.arr && Number.isFinite(rA.arr[i]) ? rA.arr[i] : null);
+          const tB = (rB.dep && Number.isFinite(rB.dep[i])) ? rB.dep[i] : (rB.arr && Number.isFinite(rB.arr[i]) ? rB.arr[i] : null);
+          if (tA !== null && tB !== null && tA !== tB) {
+            shiftCount.set(seq[i], (shiftCount.get(seq[i]) || 0) + 1);
+          }
+        }
+      }
+    }
+
+    const toCoord = (v) => (v === null || v === undefined || v === '') ? NaN : Number(v);
+    const pts = [...stopIdxSet]
+      .map((i) => ({ idx: i, stop: stops[i], lat: stops[i] ? toCoord(stops[i].lat) : NaN, lon: stops[i] ? toCoord(stops[i].lon) : NaN }))
+      .filter((p) => p.stop && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+
+    if (!pts.length) {
+      return { svg: null, summary: 'No stop coordinates available for map comparison.' };
+    }
+
+    const lats = pts.map((p) => p.lat);
+    const lons = pts.map((p) => p.lon);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+    const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+    const midLat = ((minLat + maxLat) / 2) * (Math.PI / 180);
+    const cosLat = Math.max(0.15, Math.cos(midLat));
+    const spanX = Math.max(1e-5, (maxLon - minLon) * cosLat);
+    const spanY = Math.max(1e-5, maxLat - minLat);
+    const scale = Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY);
+    const offX = (width - spanX * scale) / 2;
+    const offY = (height - spanY * scale) / 2;
+
+    const proj = (st) => ({
+      x: offX + (toCoord(st.lon) - minLon) * cosLat * scale,
+      y: height - offY - (toCoord(st.lat) - minLat) * scale,
+    });
+
+    const changedStops = pts.filter((p) => shiftCount.has(p.idx));
+    const svg = el('svg', {
+      viewBox: '0 0 ' + width + ' ' + height,
+      role: 'img',
+      'aria-label': 'Route schematic comparing ' + nameA + ' and ' + nameB,
+      class: 'scn-map-svg',
+    },
+      el('title', {}, nameA + ' vs ' + nameB + ' route comparison'),
+      el('desc', {}, pts.length + ' stops plotted offline without background tiles. ' + changedStops.length + ' stops have shifted departure times between scenarios.'),
+      el('rect', { x: 0, y: 0, width, height, rx: 8, fill: '#f8fafc', stroke: '#cbd5e1' })
+    );
+
+    const seenSeg = new Set();
+    for (const [u, v] of segments) {
+      const k = u + '>' + v;
+      if (seenSeg.has(k)) continue;
+      seenSeg.add(k);
+      const su = stops[u], sv = stops[v];
+      if (!su || !sv || !Number.isFinite(su.lat) || !Number.isFinite(sv.lat)) continue;
+      const p1 = proj(su), p2 = proj(sv);
+      svg.append(el('line', {
+        x1: p1.x.toFixed(1),
+        y1: p1.y.toFixed(1),
+        x2: p2.x.toFixed(1),
+        y2: p2.y.toFixed(1),
+        stroke: '#64748b',
+        'stroke-width': 2.5,
+        'stroke-linecap': 'round',
+        opacity: 0.7,
+      }));
+    }
+
+    for (const { idx, stop } of pts) {
+      const p = proj(stop);
+      const shifts = shiftCount.get(idx) || 0;
+      const g = el('g', {});
+      if (shifts > 0) {
+        g.append(el('circle', {
+          cx: p.x.toFixed(1),
+          cy: p.y.toFixed(1),
+          r: 8,
+          fill: '#fef3c7',
+          stroke: '#d97706',
+          'stroke-width': 2,
+        }));
+      }
+      g.append(el('circle', {
+        cx: p.x.toFixed(1),
+        cy: p.y.toFixed(1),
+        r: shifts > 0 ? 4 : 3.5,
+        fill: shifts > 0 ? '#b45309' : '#0f766e',
+        stroke: '#ffffff',
+        'stroke-width': 1,
+      }, el('title', {}, stop.name + ' [' + stop.id + ']' + (shifts ? ' · ' + shifts + ' shifted trip(s)' : ' · unchanged'))));
+      svg.append(g);
+    }
+
+    // Label terminal stops cleanly without overlapping bounding boxes
+    const primaryStops = (groups && groups[0] && Array.isArray(groups[0].stops)) ? groups[0].stops : [];
+    const termIdx = primaryStops.length >= 2 ? [primaryStops[0], primaryStops[primaryStops.length - 1]] : [pts[0].idx, pts[pts.length - 1].idx];
+    const terminals = [...new Set(termIdx)]
+      .map((i) => pts.find((p) => p.idx === i))
+      .filter(Boolean);
+    const placedBoxes = [];
+    for (const t of terminals) {
+      const p = proj(t.stop);
+      const label = t.stop.name.slice(0, 26);
+      const textW = Math.max(40, label.length * 6.3);
+      const textH = 14;
+      const preferRight = p.x <= width / 2;
+      const candidates = [
+        { x: p.x + (preferRight ? 8 : -8), y: p.y + 4, anchor: preferRight ? 'start' : 'end' },
+        { x: p.x + (preferRight ? -8 : 8), y: p.y + 4, anchor: preferRight ? 'end' : 'start' },
+        { x: p.x, y: p.y - 12, anchor: 'middle' },
+        { x: p.x, y: p.y + 18, anchor: 'middle' },
+      ];
+      let chosen = candidates[0];
+      for (const c of candidates) {
+        const left = c.anchor === 'start' ? c.x : c.anchor === 'end' ? c.x - textW : c.x - textW / 2;
+        const right = left + textW;
+        const top = c.y - textH + 2;
+        const bottom = c.y + 2;
+        const clamped = left >= 6 && right <= width - 6 && top >= 6 && bottom <= height - 6;
+        const overlaps = placedBoxes.some((b) => !(right + 4 < b.left || left - 4 > b.right || bottom + 2 < b.top || top - 2 > b.bottom));
+        if (clamped && !overlaps) { chosen = c; break; }
+      }
+      const left = chosen.anchor === 'start' ? chosen.x : chosen.anchor === 'end' ? chosen.x - textW : chosen.x - textW / 2;
+      const clampedX = Math.max(8 + (chosen.anchor === 'end' ? textW : chosen.anchor === 'middle' ? textW / 2 : 0),
+        Math.min(width - 8 - (chosen.anchor === 'start' ? textW : chosen.anchor === 'middle' ? textW / 2 : 0), chosen.x));
+      const clampedY = Math.max(16, Math.min(height - 8, chosen.y));
+      placedBoxes.push({ left: Math.max(6, left), right: Math.min(width - 6, left + textW), top: clampedY - textH + 2, bottom: clampedY + 2 });
+      svg.append(el('text', {
+        x: clampedX.toFixed(1),
+        y: clampedY.toFixed(1),
+        'text-anchor': chosen.anchor,
+        'font-size': 11,
+        fill: '#0f172a',
+        'font-weight': 600,
+        stroke: '#f8fafc',
+        'stroke-width': 3,
+        'paint-order': 'stroke',
+      }, label));
+    }
+
+    const summary = pts.length + ' stops plotted offline (no map tiles; straight stop-to-stop schematic). '
+      + (changedStops.length
+        ? changedStops.length + ' stop(s) have shifted times between ' + nameA + ' and ' + nameB + '.'
+        : 'No stop times shifted between ' + nameA + ' and ' + nameB + ' on matched trips.');
+    return { svg, summary };
+  }
+
+  return { renderMap };
+}());
+</script>
+<script>
+/* ScenariosUI: offline Scenario Planning tab inside Timetable Studio & Vehicle Blocks (MIC-471).
+   Manages immutable baseline, independent A/B variants, per-scenario Undo/Redo boundaries,
+   side-by-side comparison + offline SVG map, versioned local project save/reopen,
+   formula-safe XLSX export, and printable PDF report. */
+window.ScenariosUI = (function () {
+  'use strict';
+
+  const SC = window.ScenariosCore;
+  const SV = window.ScenariosView;
+  const TC = window.TimesCore;
+
+  function makeHist(editSnapshot) {
+    const snap = SC.cloneEdit(editSnapshot);
+    return { list: [snap], now: 0, saved: SC.cloneEdit(snap), mark: null };
+  }
+
+  function feedMeta(M) {
+    if (!M || !M.feed) return { name: '', fingerprint: '', range: null, routeCount: 0 };
+    const f = M.feed;
+    const fp = [f.name || '', f.routes ? f.routes.length : 0, f.stops ? f.stops.length : 0, f.range ? f.range.join('-') : ''].join('|');
+    return {
+      name: f.name || '',
+      fingerprint: fp,
+      range: Array.isArray(f.range) ? [...f.range] : null,
+      routeCount: f.routes ? f.routes.length : 0,
+    };
+  }
+
+  function ensure(M) {
+    if (!M || !M.feed || M.line < 0 || !M.groups || !M.groups.length) return null;
+    const route = M.feed.routes[M.line];
+    const lineId = route ? route.id : String(M.line);
+    if (!M.scn || M.scn.lineId !== lineId) {
+      const baseEdit = (M.hist && M.hist.list && M.hist.list[0]) ? M.hist.list[0] : TC.start();
+      M.scn = SC.createProject({
+        feedMeta: feedMeta(M),
+        lineId,
+        day: M.day,
+        initialEdit: baseEdit,
+      });
+      M.scnHist = new Map();
+      M.scnHist.set('baseline', makeHist(baseEdit));
+      M.scnUi = {
+        newName: 'Variant A',
+        renameDraft: '',
+        renamingId: null,
+        openCost: false,
+        costDraft: { ...M.scn.costConfig },
+        costError: '',
+        message: '',
+        warnings: [],
+        error: '',
+      };
+      // Keep the studio active history pointed at baseline's history unless a variant already existed
+      if (M.hist && M.hist.now > 0) {
+        // User already made edits before opening Scenarios: auto-clone them into Variant A so nothing is lost!
+        const cloned = SC.cloneScenario(M.scn, 'baseline', 'Working copy');
+        if (cloned.ok) {
+          const curEdit = M.hist.list[M.hist.now];
+          const updated = SC.updateScenarioEdit(cloned.project, cloned.scenario.id, curEdit);
+          M.scn = updated.ok ? updated.project : cloned.project;
+          M.scn = SC.switchScenario(M.scn, cloned.scenario.id).project;
+          M.scnHist.set(cloned.scenario.id, M.hist);
+        }
+      } else {
+        M.hist = M.scnHist.get('baseline');
+      }
+    }
+    return M.scn;
+  }
+
+  function activeScenario(M) {
+    const p = ensure(M);
+    if (!p) return null;
+    return SC.getScenario(p, p.activeId);
+  }
+
+  function isBaselineActive(M) {
+    const s = activeScenario(M);
+    return Boolean(s && s.immutable);
+  }
+
+  function syncActiveEdit(M, edit) {
+    if (!M || !M.scn) return;
+    const active = SC.getScenario(M.scn, M.scn.activeId);
+    if (!active || active.immutable) return;
+    const res = SC.updateScenarioEdit(M.scn, active.id, edit);
+    if (res.ok && !res.unchanged) M.scn = res.project;
+  }
+
+  function switchTo(M, targetId, update, statusText) {
+    const p = ensure(M);
+    if (!p) return;
+    if (p.activeId === targetId) return;
+    // Persist current mutable scenario's edit & undo stack
+    const cur = SC.getScenario(p, p.activeId);
+    if (cur && !cur.immutable && M.hist) {
+      M.scnHist.set(cur.id, M.hist);
+      syncActiveEdit(M, M.hist.list[M.hist.now]);
+    }
+    const sw = SC.switchScenario(M.scn, targetId);
+    if (!sw.ok) { statusText(sw.error); return; }
+    M.scn = sw.project;
+    if (!M.scnHist.has(targetId)) {
+      M.scnHist.set(targetId, makeHist(sw.scenario.edit));
+    }
+    M.hist = M.scnHist.get(targetId);
+    M.approved.clear();
+    update('Switched to scenario "' + sw.scenario.name + '"' + (sw.scenario.immutable ? ' (frozen baseline, read-only).' : '.'), 'scn-switch-' + targetId);
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function safeFilePart(s) {
+    return String(s || 'line').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'line';
+  }
+
+  async function buildXlsxBlob(files) {
+    const compressed = {};
+    if (typeof CompressionStream !== 'undefined') {
+      for (const [key, str] of Object.entries(files)) {
+        try {
+          const stream = new Blob([str]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+          compressed[key] = new Uint8Array(await new Response(stream).arrayBuffer());
+        } catch { /* fall back to stored */ }
+      }
+    }
+    return pack(files, compressed);
+  }
+
+  function openPrintPreview(html, h, onClose) {
+    const old = document.getElementById('scn-print-root');
+    if (old) old.remove();
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const styleText = doc.querySelector('style') ? doc.querySelector('style').textContent : '';
+    const content = h('div', { id: 'scn-print-root', class: 'scn-print-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Printable scenario report' },
+      h('style', null, styleText),
+      h('div', { class: 'pdf-actions scn-no-print', style: 'margin-bottom:16px;' },
+        h('button', { type: 'button', class: 'primary', onclick: () => window.print() }, 'Print / Save as PDF'),
+        h('button', { type: 'button', onclick: () => {
+          downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), 'scenario-report.html');
+        } }, 'Download HTML report'),
+        h('button', { type: 'button', onclick: () => { content.remove(); if (onClose) onClose(); } }, 'Close preview')),
+      ...Array.from(doc.body.childNodes).map((n) => document.importNode(n, true))
+    );
+    document.body.appendChild(content);
+    content.querySelector('button').focus();
+  }
+
+  function frozenBanner(M, h, btn, update, statusText) {
+    const s = activeScenario(M);
+    if (!s || !s.immutable) return null;
+    return h('div', { class: 'scn-banner scn-banner-frozen', role: 'status', id: 'scn-frozen-banner' },
+      h('strong', null, 'Read-only baseline: "' + s.name + '" is frozen. '),
+      'Clone it into a named variant to edit timetables or vehicle blocks without altering the baseline. ',
+      btn('Clone to edit', () => {
+        const name = suggestName(M.scn);
+        const res = SC.cloneScenario(M.scn, s.id, name);
+        if (!res.ok) { statusText(res.error); return; }
+        M.scn = res.project;
+        M.scnHist.set(res.scenario.id, makeHist(res.scenario.edit));
+        switchTo(M, res.scenario.id, update, statusText);
+      }, { 'data-key': 'scn-quick-clone', class: 'primary' }));
+  }
+
+  function suggestName(project) {
+    const used = new Set(project.scenarios.map((s) => s.name.toLowerCase()));
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    for (const ch of letters) {
+      const n = 'Variant ' + ch;
+      if (!used.has(n.toLowerCase())) return n;
+    }
+    return 'Variant ' + (project.scenarios.length + 1);
+  }
+
+  function panel(ctx) {
+    const { M, h, btn, scope, statusText, dateText, update, lineText } = ctx;
+    const p = ensure(M);
+    if (!p) return [h('p', { class: 'update-empty' }, 'Choose a line to start Scenario Planning.')];
+    const ui = M.scnUi;
+    const active = SC.getScenario(p, p.activeId);
+    const compA = SC.getScenario(p, p.compareIds.a) || p.scenarios[0];
+    const compB = p.compareIds.b ? SC.getScenario(p, p.compareIds.b) : null;
+    const bCfg = M.blkData ? M.blkData.bCfg : { minLayover: 300, deadheads: {} };
+    const route = M.feed.routes[M.line];
+    const lineLabel = lineText ? lineText(route) : (route.short || route.id);
+    const dateLabel = Number.isInteger(M.day) ? dateText(M.day) : '';
+
+    // Always compute metrics using the live active history for mutable active scenario
+    const getEditFor = (s) => {
+      if (!s) return TC.start();
+      if (!s.immutable && s.id === p.activeId && M.hist) return M.hist.list[M.hist.now];
+      return s.edit;
+    };
+
+    const metricsOf = (s) => SC.computeScenarioMetrics({
+      edit: getEditFor(s),
+      groups: M.groups,
+      allTrips: M.data.trips,
+      mates: M.data.mates,
+      days: M.data.days,
+      day: M.day,
+      scope: scope(),
+      stops: M.feed.stops,
+      routes: M.feed.routes,
+      blkCfg: bCfg,
+      costConfig: p.costConfig,
+    });
+
+    const mA = metricsOf(compA);
+    const mB = compB ? metricsOf(compB) : null;
+    const comparison = mB ? SC.compareMetrics(mA, mB) : null;
+
+    const badge = (st) => h('span', { class: 'scn-badge scn-badge-' + st }, st);
+    const fmtVal = (m, unit) => (m && m.value !== null ? (m.value + (unit ? ' ' + unit : '')) : '—');
+    const fmtDelta = (d, unit) => {
+      if (!d || d.delta === null) return '—';
+      const sign = d.delta > 0 ? '+' : '';
+      const pct = d.pct !== null ? ' (' + (d.pct > 0 ? '+' : '') + d.pct + '%)' : '';
+      return sign + d.delta + (unit ? ' ' + unit : '') + pct;
+    };
+
+    const doClone = (sourceId, name) => {
+      const targetName = String(name || '').trim() || suggestName(M.scn);
+      const res = SC.cloneScenario(M.scn, sourceId, targetName);
+      if (!res.ok) { ui.error = res.error; statusText(res.error); update(); return; }
+      ui.error = '';
+      ui.newName = suggestName(res.project);
+      M.scn = res.project;
+      M.scnHist.set(res.scenario.id, makeHist(res.scenario.edit));
+      M.scn = { ...M.scn, compareIds: { a: M.scn.compareIds.a || sourceId, b: res.scenario.id } };
+      statusText('Cloned "' + res.scenario.name + '" from "' + (SC.getScenario(M.scn, sourceId)?.name || sourceId) + '".');
+      update('', 'scn-name');
+    };
+
+    const doFreeze = () => {
+      const curEdit = M.hist ? M.hist.list[M.hist.now] : TC.start();
+      const name = 'Baseline ' + (M.scn.scenarios.filter((s) => s.immutable).length + 1);
+      const res = SC.freezeNewBaseline(M.scn, name, curEdit);
+      if (!res.ok) { ui.error = res.error; statusText(res.error); update(); return; }
+      ui.error = '';
+      M.scn = res.project;
+      M.scnHist.set(res.scenario.id, makeHist(res.scenario.edit));
+      statusText('Froze immutable snapshot "' + res.scenario.name + '".');
+      update();
+    };
+
+    const doSaveProject = () => {
+      if (active && !active.immutable && M.hist) syncActiveEdit(M, M.hist.list[M.hist.now]);
+      const json = SC.serializeProject({ ...M.scn, day: M.day });
+      const fname = 'transitlens-project-' + safeFilePart(route.short || route.id) + '.json';
+      downloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), fname);
+      statusText('Saved project file ' + fname + '.');
+    };
+
+    const doOpenProject = async (file) => {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = SC.parseAndValidateProject(text, feedMeta(M));
+        if (!res.ok) { ui.error = res.error; statusText(res.error); update(); return; }
+        ui.error = '';
+        ui.warnings = res.warnings || [];
+        M.scn = res.project;
+        M.scnHist = new Map();
+        for (const s of M.scn.scenarios) M.scnHist.set(s.id, makeHist(s.edit));
+        M.hist = M.scnHist.get(M.scn.activeId) || M.scnHist.get(M.scn.scenarios[0].id);
+        ui.costDraft = { ...M.scn.costConfig };
+        if (Number.isInteger(M.scn.day) && M.dayList.includes(M.scn.day)) M.day = M.scn.day;
+        statusText('Opened project with ' + M.scn.scenarios.length + ' scenario(s).' + (ui.warnings.length ? ' Warning: ' + ui.warnings.join(' ') : ''));
+        update();
+      } catch (e) {
+        ui.error = 'Could not read project file: ' + (e && e.message ? e.message : String(e));
+        statusText(ui.error);
+        update();
+      }
+    };
+
+    const doExportXlsx = async () => {
+      if (!comparison) { statusText('Select two scenarios to export a comparison workbook.'); return; }
+      const { files } = SC.buildScenarioWorkbookFiles(comparison, M.scn, {
+        nameA: compA.name,
+        nameB: compB.name,
+        feedName: M.feed.name,
+        lineLabel,
+        dateLabel,
+      });
+      const blob = await buildXlsxBlob(files);
+      const fname = 'scenario-comparison-' + safeFilePart(route.short || route.id) + '.xlsx';
+      downloadBlob(blob, fname);
+      statusText('Exported formula-safe XLSX: ' + fname + '.');
+    };
+
+    const doPrintPdf = () => {
+      if (!comparison) { statusText('Select two scenarios to generate a printable report.'); return; }
+      const html = SC.buildPrintableReportHtml(comparison, M.scn, {
+        nameA: compA.name,
+        nameB: compB.name,
+        feedName: M.feed.name,
+        lineLabel,
+        dateLabel,
+      });
+      openPrintPreview(html, h, () => statusText('Closed printable report preview.'));
+    };
+
+    const projectFile = h('input', {
+      type: 'file',
+      accept: '.json',
+      hidden: true,
+      id: 'scn-project-file',
+      onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; doOpenProject(f); },
+    });
+
+    const mapResult = comparison
+      ? SV.renderMap({
+        stops: M.feed.stops,
+        groups: M.groups,
+        editA: getEditFor(compA),
+        editB: getEditFor(compB),
+        days: M.data.days,
+        day: M.day,
+        scope: scope(),
+        nameA: compA.name,
+        nameB: compB.name,
+      })
+      : null;
+
+    const cc = p.costConfig;
+    const costInput = (label, key, attrs) => h('label', null, label, h('input', {
+      type: 'number',
+      step: 'any',
+      min: key === 'deadheadSpeedKmh' ? '1' : '0',
+      value: ui.costDraft[key],
+      'data-key': 'scn-cost-' + key,
+      oninput: (e) => { ui.costDraft[key] = e.target.value; },
+      ...attrs,
+    }));
+
+    return [
+      h('section', { class: 'blk-controls', 'aria-labelledby': 'scn-heading' },
+        h('h3', { id: 'scn-heading' }, 'Scenario Planning (A/B)'),
+        h('p', { class: 'update-hint' }, 'Freeze an immutable baseline, clone independent named variants, edit them using Timetable Studio and Vehicle Blocks, and compare line/date metrics offline. Original GTFS files and other dates are preserved.'),
+        ui.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, ui.error)),
+        ui.warnings.map((w) => h('div', { class: 'scn-banner scn-banner-warn', role: 'status' }, w)),
+        frozenBanner(M, h, btn, update, statusText),
+        h('div', { class: 'pdf-actions' },
+          btn('Save project (.json)', doSaveProject, { 'data-key': 'scn-save-project' }),
+          btn('Open project (.json)', () => projectFile.click(), { 'data-key': 'scn-open-project' }),
+          btn('Freeze snapshot', doFreeze, { 'data-key': 'scn-freeze' }),
+          projectFile,
+          btn('Export XLSX', doExportXlsx, { 'data-key': 'scn-export-xlsx', disabled: !comparison }),
+          btn('Print / Save PDF report', doPrintPdf, { 'data-key': 'scn-export-pdf', disabled: !comparison })),
+        h('div', { class: 'studio-row' },
+          h('label', null, 'New variant name', h('input', {
+            type: 'text',
+            value: ui.newName,
+            placeholder: 'e.g. Variant A (10-min peak)',
+            'data-key': 'scn-name',
+            oninput: (e) => { ui.newName = e.target.value; },
+          })),
+          btn('Clone active scenario', () => doClone(active.id, ui.newName), { class: 'primary', 'data-key': 'scn-clone' }))),
+
+      h('section', { class: 'blk-controls', 'aria-labelledby': 'scn-list-heading' },
+        h('h4', { id: 'scn-list-heading' }, 'Scenarios (' + p.scenarios.length + ')'),
+        h('div', { class: 'scn-grid' }, p.scenarios.map((s) => {
+          const isActive = s.id === p.activeId;
+          const ed = getEditFor(s);
+          const editSummary = Object.keys(ed.trips || {}).length + ' trip · ' + Object.keys(ed.blocks || {}).length + ' block · ' + (ed.made || []).length + ' new';
+          return h('article', { class: 'scn-card' + (isActive ? ' scn-card-active' : '') },
+            h('div', { class: 'scn-card-head' },
+              h('strong', null, s.name),
+              h('span', null,
+                s.immutable && h('span', { class: 'scn-badge scn-badge-frozen' }, 'Frozen'),
+                isActive && h('span', { class: 'scn-badge scn-badge-exact', style: 'margin-left:4px;' }, 'Active'))),
+            h('p', { class: 'scn-note' }, editSummary + (s.notes ? ' · ' + s.notes : '')),
+            ui.renamingId === s.id && h('div', { class: 'studio-row', style: 'margin-top:6px;' },
+              h('input', { type: 'text', value: ui.renameDraft, 'aria-label': 'New name for ' + s.name, oninput: (e) => { ui.renameDraft = e.target.value; } }),
+              btn('Save name', () => {
+                const res = SC.renameScenario(M.scn, s.id, ui.renameDraft);
+                if (!res.ok) { ui.error = res.error; statusText(res.error); update(); return; }
+                ui.renamingId = null; ui.error = ''; M.scn = res.project; statusText('Renamed scenario.'); update();
+              }),
+              btn('Cancel', () => { ui.renamingId = null; update(); })),
+            h('div', { class: 'pdf-actions', style: 'margin-top:6px;' },
+              !isActive && btn('Switch', () => switchTo(M, s.id, update, statusText), { 'data-key': 'scn-switch-' + s.id }),
+              btn('Clone', () => doClone(s.id, suggestName(M.scn)), { 'data-key': 'scn-clone-' + s.id }),
+              !s.immutable && btn('Rename', () => { ui.renamingId = s.id; ui.renameDraft = s.name; update(); }, { 'data-key': 'scn-rename-' + s.id }),
+              !s.immutable && btn('Delete', () => {
+                if (!confirm('Delete scenario "' + s.name + '"?')) return;
+                const res = SC.deleteScenario(M.scn, s.id);
+                if (!res.ok) { ui.error = res.error; statusText(res.error); update(); return; }
+                M.scn = res.project;
+                M.scnHist.delete(s.id);
+                M.hist = M.scnHist.get(M.scn.activeId) || makeHist(SC.getScenario(M.scn, M.scn.activeId).edit);
+                statusText('Deleted scenario "' + s.name + '".');
+                update();
+              }, { 'data-key': 'scn-delete-' + s.id })));
+        }))),
+
+      h('section', { class: 'blk-controls', 'aria-labelledby': 'scn-cmp-heading' },
+        h('h4', { id: 'scn-cmp-heading' }, 'Side-by-Side Comparison · ' + lineLabel + ' · ' + dateLabel),
+        h('div', { class: 'scn-form-grid' },
+          h('label', null, 'Scenario A (reference)', h('select', {
+            'data-key': 'scn-compare-a',
+            onchange: (e) => { M.scn = { ...M.scn, compareIds: { ...M.scn.compareIds, a: e.target.value } }; update(); },
+          }, p.scenarios.map((s) => h('option', { value: s.id, selected: s.id === compA.id }, s.name)))),
+          h('label', null, 'Scenario B (variant)', h('select', {
+            'data-key': 'scn-compare-b',
+            onchange: (e) => { M.scn = { ...M.scn, compareIds: { ...M.scn.compareIds, b: e.target.value || null } }; update(); },
+          }, h('option', { value: '', selected: !compB }, '— Choose variant —'),
+          p.scenarios.map((s) => h('option', { value: s.id, selected: compB && s.id === compB.id }, s.name))))),
+        !comparison
+          ? h('p', { class: 'update-hint' }, 'Clone a variant above to compare A vs B side by side.')
+          : [
+            h('div', { class: 'scn-scroll' },
+              h('table', { class: 'scn-table' },
+                h('thead', null, h('tr', null,
+                  h('th', { scope: 'col' }, 'Metric'),
+                  h('th', { scope: 'col' }, compA.name),
+                  h('th', { scope: 'col' }, compB.name),
+                  h('th', { scope: 'col', title: 'Right minus left' }, 'Delta (' + compB.name + ' − ' + compA.name + ')'))),
+                h('tbody', null, [
+                  ['Scheduled trips', '', comparison.a.scheduledTrips, comparison.b.scheduledTrips, comparison.deltas.scheduledTrips],
+                  ['Vehicles', '', comparison.a.vehicles, comparison.b.vehicles, comparison.deltas.vehicles],
+                  ['Service distance', cc.distanceUnit, comparison.a.serviceKm, comparison.b.serviceKm, comparison.deltas.serviceKm],
+                  ['Deadhead distance', cc.distanceUnit, comparison.a.deadheadKm, comparison.b.deadheadKm, comparison.deltas.deadheadKm],
+                  ['Vehicle hours', 'h', comparison.a.vehicleHours, comparison.b.vehicleHours, comparison.deltas.vehicleHours],
+                  ['Operating cost', cc.currency, comparison.a.operatingCost, comparison.b.operatingCost, comparison.deltas.operatingCost],
+                ].map(([label, unit, ma, mb, dl]) => h('tr', null,
+                  h('th', { scope: 'row' }, label),
+                  h('td', { class: 'num' }, fmtVal(ma, unit), ' ', badge(ma.status),
+                    ma.reasons && ma.reasons.length > 0 && h('div', { class: 'scn-note' }, ma.reasons[0])),
+                  h('td', { class: 'num' }, fmtVal(mb, unit), ' ', badge(mb.status),
+                    mb.reasons && mb.reasons.length > 0 && h('div', { class: 'scn-note' }, mb.reasons[0])),
+                  h('td', { class: 'num' }, fmtDelta(dl, unit),
+                    dl.status === 'estimate' && h('span', null, ' ', badge('estimate')),
+                    dl.reason && h('div', { class: 'scn-note' }, dl.reason))))))),
+            h('p', { class: 'scn-note' }, 'Exact totals require complete distances, known transfers, zero conflicts and zero unassigned trips. Incomplete, unknown, infeasible or stale values are shown as “—” instead of partial numbers.'),
+            h('h4', { style: 'margin-top:14px;' }, 'Directional Headways'),
+            h('div', { class: 'scn-scroll' },
+              h('table', { class: 'scn-table' },
+                h('thead', null, h('tr', null,
+                  h('th', { scope: 'col' }, 'Direction'),
+                  h('th', { scope: 'col' }, compA.name),
+                  h('th', { scope: 'col' }, compB.name),
+                  h('th', { scope: 'col' }, 'Trip Delta'))),
+                h('tbody', null, comparison.directions.map((d) => h('tr', null,
+                  h('th', { scope: 'row' }, d.label),
+                  h('td', null, (d.a ? d.a.tripCount : 0) + ' trips · ' + (d.a ? d.a.headwayLabel : 'No service')),
+                  h('td', null, (d.b ? d.b.tripCount : 0) + ' trips · ' + (d.b ? d.b.headwayLabel : 'No service')),
+                  h('td', { class: 'num' }, d.tripDelta !== null ? (d.tripDelta > 0 ? '+' : '') + d.tripDelta : '—')))))),
+            mapResult && h('div', { class: 'scn-map-wrap' },
+              h('h4', null, 'Map Comparison (Offline Schematic)'),
+              mapResult.svg || h('p', { class: 'update-hint' }, mapResult.summary),
+              h('ul', { class: 'scn-legend' },
+                h('li', null, h('span', { class: 'scn-swatch', style: 'background:#0f766e;' }), 'Unchanged stop'),
+                h('li', null, h('span', { class: 'scn-swatch', style: 'background:#b45309;border:2px solid #d97706;' }), 'Stop with shifted departure times')),
+              h('p', { class: 'scn-note' }, mapResult.summary))]),
+
+      h('details', { class: 'blk-controls', open: ui.openCost, ontoggle: (e) => { ui.openCost = e.target.open; } },
+        h('summary', { 'data-key': 'scn-cost-summary' }, 'Operating Cost Assumptions (' + cc.currency + ' · ' + cc.distanceUnit + ')'),
+        h('p', { class: 'scn-note' }, 'Formula: serviceKm × rate + deadheadKm × rate + vehicleHours × rate + vehicles × fixed/day. Visible in UI, XLSX and PDF exports.'),
+        ui.costError && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, ui.costError)),
+        h('div', { class: 'scn-form-grid' },
+          h('label', null, 'Currency', h('select', {
+            'data-key': 'scn-cost-currency',
+            onchange: (e) => { ui.costDraft.currency = e.target.value; },
+          }, SC.ALLOWED_CURRENCIES.map((cur) => h('option', { value: cur, selected: ui.costDraft.currency === cur }, cur)))),
+          costInput('Cost / service km', 'costPerServiceKm'),
+          costInput('Cost / deadhead km', 'costPerDeadheadKm'),
+          costInput('Cost / vehicle hour', 'costPerVehicleHour'),
+          costInput('Cost / vehicle day', 'costPerVehicleDay'),
+          costInput('Deadhead speed (km/h)', 'deadheadSpeedKmh')),
+        h('div', { class: 'pdf-actions' },
+          btn('Apply assumptions', () => {
+            const check = SC.validateCostConfig(ui.costDraft);
+            if (!check.ok) { ui.costError = check.error; statusText(check.error); update(); return; }
+            ui.costError = '';
+            M.scn = { ...M.scn, costConfig: check.config };
+            ui.costDraft = { ...check.config };
+            statusText('Updated operating cost assumptions.');
+            update();
+          }, { class: 'primary', 'data-key': 'scn-cost-apply' }),
+          btn('Reset defaults', () => {
+            ui.costError = '';
+            M.scn = { ...M.scn, costConfig: { ...SC.DEFAULT_COST_CONFIG } };
+            ui.costDraft = { ...SC.DEFAULT_COST_CONFIG };
+            statusText('Reset operating cost assumptions to defaults.');
+            update();
+          }, { 'data-key': 'scn-cost-reset' })),
+        h('p', { class: 'scn-note' }, cc.assumptionsNote)),
+    ];
+  }
+
+  return { ensure, activeScenario, isBaselineActive, syncActiveEdit, switchTo, frozenBanner, panel };
+}());
+</script>
+<!-- scenarios:end -->
 </html>

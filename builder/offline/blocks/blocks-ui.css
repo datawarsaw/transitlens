@@ -87,3 +87,6 @@
 #studio-review .blk-one h4{margin:0 0 4px}
 #studio-review .blk-one p{margin:4px 0;font-size:13px}
 @media(max-width:820px){#studio-review .blk-dh-table{font-size:12px}#studio-review .blk-stats{grid-template-columns:1fr 1fr}}
+#opt-results .opt-order { overflow-wrap: anywhere; }
+#opt-results table { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
+#opt-results th:first-child { width: 42%; }

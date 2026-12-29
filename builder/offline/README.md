@@ -233,3 +233,63 @@ uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offl
 ```
 
 This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. In a third feed it adds a new stop, and compares the ZIP with the change report. In a fourth feed it changes a route along synthetic roads. In a fifth feed it types, drags and generates times in the Timetable Studio and compares the table, the diagram, the report and the ZIP. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
+
+### Fleet Optimizer
+
+In Vehicle Blocks choose a line and date, then select **Only on** for that date.
+Set minimum layover and any known deadheads before choosing **Compare fleet plans**.
+The comparison covers one line and one service day (including trips ending after midnight).
+It excludes depot trips, other lines and driver duties. Unspecified transfers between different
+stops are unavailable. A missing baseline metric means the current plan is incomplete or infeasible.
+
+The optimizer uses minimum-cost matching on time-ordered trips to minimize vehicle count,
+then empty driving seconds, then idle time. Utilization is total passenger trip duration
+divided by the sum of spans between each vehicle's first departure and last arrival.
+The preview supports up to 400 departures. Frequency trips and references that prevent
+splitting a trip across dates disable the preview. Use manual assignments in these cases.
+
+Review the trip order before **Apply fleet plan**. Applying replaces line assignments
+with fresh OPT IDs and can detach shared vehicles from other routes. Check cross-line
+work separately. Use Undo to revert or approve the complete proposal before exporting.
+
+## Scenario Planning (A/B)
+
+Select **Open Scenario Planning**, or switch to the **Scenarios (A/B)** tab inside
+Timetable Studio / Vehicle Blocks. Everything runs locally in the browser with no
+network calls or browser storage.
+
+- **Immutable Baseline.** Opening Scenarios freezes a read-only **Baseline** snapshot
+  from the loaded GTFS feed. Attempting to edit Timetable or Vehicle Blocks while the
+  Baseline is active is blocked with a prompt to clone a variant first.
+- **Independent A/B Variants.** Clone Baseline (or any variant) into named, independent
+  variants. Each scenario keeps its own edit snapshot and its own Undo/Redo stack, so
+  switching scenarios safely preserves Undo boundaries.
+- **Side-by-Side & Map Comparison.** Compare any two scenarios for the selected line
+  and service date (including overnight trips past `24:00` and calendar exceptions):
+  scheduled trips, directional headways, vehicles, service distance, deadhead distance,
+  vehicle hours, operating cost, and an offline SVG schematic showing stops with shifted times.
+- **Configurable Operating Cost.** Configure currency (`EUR`, `PLN`, `USD`, `GBP`,
+  `SEK`, `NOK`, `CHF`), cost per service km, cost per deadhead km, cost per vehicle
+  hour, fixed cost per vehicle day, and deadhead speed. The formula is shown in the UI,
+  XLSX export, and printable PDF report.
+- **Honesty & Safety.** Incomplete distances, unknown transfers, infeasible vehicle plans
+  and stale assignments are never presented as exact totals or exact deltas. Missing or
+  invalid components produce `—` (`N/A` in XLSX) with the reason shown. Straight-line
+  stop-to-stop distances and deadhead-time × speed conversions are explicitly labeled `estimate`.
+- **Versioned Save / Reopen.** Save and reopen local `.json` project files (`transitlens-builder-project`
+  v1) with strict schema, version, cost-rate, baseline-presence and prototype-pollution validation.
+  Feed fingerprint mismatches display a warning.
+- **Exports.** Export a formula-safe multi-sheet `.xlsx` workbook (`Summary`, `Directions`,
+  `Assumptions`, `Scenarios`) that neutralizes leading `=`, `+`, `-`, `@`, `\t`, `\r` text
+  cells, and open an in-page **Print / Save PDF report** view (or download standalone HTML).
+
+### Limitations
+
+- Comparison covers one selected line and service date at a time (including overnight trips
+  starting on that date); depot pull-in/out trips, driver duties and cross-line cost allocation
+  are excluded.
+- Without loaded shape geometry, service distance falls back to straight-line stop-to-stop
+  Haversine estimates labeled `estimate` (never exact road km).
+- Original GTFS files and other dates are preserved; exporting GTFS still uses the existing
+  approval and verification flow in Timetable Studio / Vehicle Blocks.
+

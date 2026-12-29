@@ -323,3 +323,33 @@ test('feed without block_id column gets block_id added cleanly when assigned', a
   assert.equal(tripBlock(files['trips.txt'], 'out1'), 'B1');
   assert.equal(tripBlock(files['trips.txt'], 'ret1'), 'B1');
 });
+
+const run = (id, start, end, firstStopId, lastStopId) => ({ id, start, end, firstStopId, lastStopId });
+test('optimizer reroutes a greedy choice, skips unknown transfers and preserves the input', () => {
+  const input = [run('a', 0, 100, 'X', 'A'), run('b', 0, 120, 'X', 'B'),
+    run('c', 180, 300, 'C', 'X'), run('d', 200, 300, 'B', 'X')];
+  const deadheads = B.setDeadhead(B.setDeadhead({}, 'A', 'C', 20), 'B', 'C', 0);
+  const plan = B.optimizeFleet(input, { deadheads, minLayover: 30 });
+  assert.deepEqual(plan.chains.map(c => c.map(r => r.id)), [['a', 'c'], ['b', 'd']]);
+  assert.equal(plan.empty, 20);
+  assert.deepEqual(B.optimizeFleet([...input].reverse(), { deadheads, minLayover: 30 }), plan);
+  assert.equal(B.optimizeFleet(input, { minLayover: 30 }).chains.length, 3);
+  assert.equal(B.optimizeFleet(input).chains.length, 4);
+  assert.equal(input[0].block, undefined);
+});
+test('optimizer minimizes empty time across midnight for equal fleet size', () => {
+  const input = [run('x', 86000, 86500, 'A', 'A'), run('y', 86000, 86600, 'B', 'B'),
+    run('z', 87000, 88000, 'C', 'C')];
+  const deadheads = B.setDeadhead(B.setDeadhead({}, 'A', 'C', 25), 'B', 'C', 45);
+  const plan = B.optimizeFleet(input, { deadheads });
+  assert.equal(plan.empty, 25);
+  assert.equal(plan.chains.length, 2);
+  assert.throws(() => B.optimizeFleet(Array(401).fill(input[0])));
+  assert.throws(() => B.optimizeFleet([run('bad', 10, 0, 'X', 'X')]));
+});
+test('optimizer breaks equal deadhead ties by total vehicle hours', () => {
+  const trips = [run('a', 0, 100, 'A', 'B'), run('b', 0, 300, 'A', 'B'), run('c', 700, 800, 'B', 'C')];
+  const result = B.optimizeFleet(trips);
+  assert.deepEqual(result.chains.map(c => c.map(r => r.id)), [['a'], ['b', 'c']]);
+  assert.equal(result.utilization, 56);
+});

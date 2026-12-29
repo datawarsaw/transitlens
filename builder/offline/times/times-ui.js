@@ -50,13 +50,19 @@ window.TimetableStudio = (function () {
   const edited = () => Boolean(M && M.hist && !Core.sameEdit(M.hist.list[M.hist.now], M.hist.saved));
   // Steps with the same mark, such as several presses of an arrow key, are undone together.
   function change(next, text, focus, mark) {
+    if (M.scn && window.ScenariosUI && ScenariosUI.isBaselineActive(M)) {
+      statusText('Baseline is frozen and immutable. Clone it into a variant under Scenarios to edit.');
+      show(focus);
+      return;
+    }
     const s = history();
     if (next === s.list[s.now]) { statusText(text + ' Nothing is different.'); return; }
     if (mark && s.mark === mark && s.now === s.list.length - 1 && s.now) s.list[s.now] = next; else { s.list = [...s.list.slice(0, s.now + 1), next].slice(-200); s.now = s.list.length - 1; }
     s.mark = mark || null;
+    if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]);
     update(text, focus);
   }
-  function step(by) { const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo'); }
+  function step(by) { const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]); update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo'); }
   function scope() {
     const { from, to, week, kind, day } = M.scope, out = new Set();
     if (kind === 'all') return null;
@@ -568,7 +574,9 @@ window.TimetableStudio = (function () {
     if (M.tab === nextTab) return;
     BlocksUI.stopDrag();
     M.tab = nextTab;
-    update(nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : 'Timetable view.', 'tab ' + nextTab);
+    if (nextTab === 'scenarios' && window.ScenariosUI) ScenariosUI.ensure(M);
+    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
+    update(msg, 'tab ' + nextTab);
   }
   function show(focus) {
     if (!M) return;
@@ -578,13 +586,13 @@ window.TimetableStudio = (function () {
     if (dock) dock.hidden = true;
     const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
     app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
-      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : 'Timetable Studio'), btn('Close', leave)),
-      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
+      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, compare A/B scenarios, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
       h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
       M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
       M.feed && !M.busy && body()));
     if (M.tab === 'blocks') BlocksUI.drawGantt(ctx());
-    else drawDiagram();
+    else if (M.tab === 'timetable') drawDiagram();
     for (const [id, x, y] of spots) { const n = document.getElementById(id); if (n) { n.scrollLeft = x; n.scrollTop = y; } }
     if (focus === 'top') { document.getElementById('studio-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
       const n = find(key);
@@ -609,19 +617,24 @@ window.TimetableStudio = (function () {
     const s = history(), { kind, from, to, week } = M.scope, option = (value, text, more) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'studio-scope', checked: kind === value, 'data-key': 'scope ' + value, onchange: () => when({ kind: value, day: M.day }) }), h('span', null, h('b', null, text), h('span', null, more)));
     const period = (key, text, empty) => h('label', null, text, h('input', { type: 'text', inputmode: 'numeric', value: M.window[key] === null ? '' : hm(M.window[key]), placeholder: empty, 'data-key': 'window ' + key, autocomplete: 'off', onchange: (e) => { const t = Core.read(e.target.value), none = !e.target.value.trim(); if (t === null && !none) { refuse(e.target, 'Write the time as HH:MM, for example 06:00, or 24:30 after midnight.'); return; } M.window = { ...M.window, [key]: none ? null : t }; M.scale = null; update('', 'window ' + key); } }));
     const tabs = h('div', { class: 'studio-tabs', role: 'tablist', 'aria-label': 'Studio view' },
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab !== 'blocks'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'));
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'timetable'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'scenarios'), 'data-key': 'tab scenarios', onclick: () => switchTab('scenarios') }, 'Scenarios (A/B)'));
+    const frozenNote = M.scn && window.ScenariosUI ? ScenariosUI.frozenBanner(M, h, btn, update, statusText) : null;
     const datesBlock = [
-      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), M.tab !== 'blocks' && period('from', 'Show from', 'start'), M.tab !== 'blocks' && period('to', 'to', 'end')),
+      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), M.tab === 'timetable' && period('from', 'Show from', 'start'), M.tab === 'timetable' && period('to', 'to', 'end')),
       h('fieldset', { class: 'update-scope' }, h('legend', null, 'Where the changes apply'), option('all', 'Changes apply on all dates of each departure', 'With the added and removed dates of the feed'), option('day', 'Only on ' + dateText(M.day), 'For example for a holiday. Other dates stay as they are'), option('some', 'Only on some dates', 'On other dates the departures stay as they are'),
         kind === 'some' && h('div', null, h('div', { class: 'pdf-form' }, h('label', null, 'First date', h('input', { type: 'date', value: from, 'data-key': 'from', onchange: (e) => when({ from: e.target.value }) })), h('label', null, 'Last date', h('input', { type: 'date', value: to, 'data-key': 'to', onchange: (e) => when({ to: e.target.value }) }))), h('div', { class: 'pdf-days', role: 'group', 'aria-label': 'Days of the week' }, WEEK.map((d, i) => h('label', null, h('input', { type: 'checkbox', checked: week[i], 'data-key': 'day ' + d, onchange: (e) => when({ week: week.map((x, k) => (k === i ? e.target.checked : x)) }) }), d))))),
     ];
-    const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab !== 'blocks' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
+    const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab === 'timetable' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
+    if (M.tab === 'scenarios') {
+      return [...top, tabs, ...datesBlock, ...(window.ScenariosUI ? ScenariosUI.panel(ctx()) : [])];
+    }
     if (M.tab === 'blocks') {
-      return [...top, tabs, ...datesBlock, undoBar, ...BlocksUI.panel(ctx())];
+      return [...top, tabs, ...datesBlock, frozenNote, undoBar, ...BlocksUI.panel(ctx())];
     }
     return [...top, tabs, ...datesBlock,
-      h('h3', null, 'Timetable'), undoBar,
+      h('h3', null, 'Timetable'), frozenNote, undoBar,
       h('div', { class: 'studio-steps' }, fold('add', 'Add departures', adder), fold('change', 'Move or copy selected departures (' + M.picked.size + ')', bulk), fold('rules', 'Journey time and dwell', rules), fold('check', 'Intervals', intervals)),
       h('fieldset', { class: 'studio-reach' }, h('legend', null, 'A changed time moves'), Object.entries(reaches).map(([k, t]) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-reach', checked: M.reach === k, 'data-key': 'reach ' + k, onchange: () => { M.reach = k; } }), t))),
       M.runs.length ? [matrix(), h('p', { class: 'update-hint', id: 'studio-matrix-help' }, many(M.runs.length, 'departure') + ' on ' + dateText(M.day) + '. Arrow keys move, Enter or a digit types a time, + and − move it by one minute, Space selects a departure.' + (M.hidden ? ' ' + M.hidden + ' more are not shown. Choose a shorter period.' : '')), one(), diagram()] : h('p', { class: 'update-empty' }, 'No departure runs on the chosen dates in this period.'),
@@ -636,7 +649,8 @@ window.TimetableStudio = (function () {
   /* ---------- entry point ---------- */
   document.getElementById('route-open').after(
     h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start('timetable'); } }, 'Open Timetable Studio'),
-    h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks')
+    h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks'),
+    h('button', { type: 'button', id: 'scenarios-open', onclick: () => { if (M || reading) return; start('scenarios'); } }, 'Open Scenario Planning')
   );
   const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
   render = close(render);
