@@ -168,7 +168,9 @@ window.DutiesView = (function () {
           const cls = !dh.known ? 'unk' : (b.start - a.end) < dh.seconds ? 'bad' : isVc ? 'vchg' : 'same';
           const w = x2 - x1;
           if (w >= 2) {
-            const labelKind = isVc ? (dh.kind === 'driver_travel' ? 'Driver travel' : 'Vehicle change') : 'Vehicle deadhead';
+            const labelKind = isVc
+              ? (dh.kind === 'driver_travel' ? 'Driver travel (manual)' : dh.kind === 'vehicle_deadhead_proxy' ? 'Vehicle deadhead proxy' : 'Vehicle change')
+              : 'Vehicle deadhead';
             const tip = !dh.known
               ? `Unknown ${isVc ? 'driver travel' : 'vehicle deadhead'} ${a.lastStopId} → ${b.firstStopId} (gap ${mins(b.start - a.end)}; never assumed zero)`
               : (b.start - a.end) < dh.seconds

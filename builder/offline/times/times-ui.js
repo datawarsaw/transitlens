@@ -565,7 +565,7 @@ window.TimetableStudio = (function () {
   }
 
   /* ---------- screen ---------- */
-  const ctx = () => ({ M, h, btn, edit, change, step, scope, update, statusText, dateText, dates, lineText, show, find, approval, jumpToTimetable });
+  const ctx = () => ({ M, h, btn, edit, change, step, scope, update, statusText, dateText, dates, lineText, show, find, approval, jumpToTimetable, canUndoBlock: () => history().now > 0, undoBlock: () => { const s = history(); if (s.now > 0) { s.now--; update('Block edit undone.'); } } });
   function jumpToTimetable(run) {
     const gi = M.groups.findIndex((g) => g.byId.has(run.made ? run.feedTripId : run.id));
     if (gi >= 0) M.at = gi;

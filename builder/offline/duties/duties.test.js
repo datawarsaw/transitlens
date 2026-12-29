@@ -432,3 +432,102 @@ test('P15.2 flags single-trip naive duty plans and avoids claiming Finnish/EU st
     assert.ok(p.label.includes('planning assumption'));
   }
 });
+
+test('P15.2 protected multi-date references explain single-date no-op and offer safe all-dates & planning-only alternatives', () => {
+  const stops = [{ id: 'T1', name: 'Telakkakatu' }, { id: 'P1', name: 'Pohjolanaukio' }];
+  const routes = [{ id: '1001', short: '1001' }];
+  const days = new Map([['S1', new Set([20825, 20826])]]); // Thu & Fri
+  const trips = [
+    { id: 'H1', route: 0, service: 'S1', block: '', stops: [0, 1], arr: [6 * H, 7 * H], dep: [6 * H, 7 * H], refs: ['trips2.txt'] },
+    { id: 'H2', route: 0, service: 'S1', block: '', stops: [1, 0], arr: [7 * H + 10 * M, 8 * H], dep: [7 * H + 10 * M, 8 * H], refs: ['trips2.txt'] },
+    { id: 'H3', route: 0, service: 'S1', block: '', stops: [0, 1], arr: [8 * H + 10 * M, 9 * H], dep: [8 * H + 10 * M, 9 * H], refs: ['trips2.txt'] },
+  ];
+  const edit = { trips: {}, blocks: {}, made: [] };
+
+  // 1. Single-date scope MUST preserve protection -> explains no-op cleanly!
+  const scoped = DC.proposeMissingBlocks({
+    day: 20825, trips, mates: [], edit, days, scope: new Set([20825]), stops, routes,
+    cfg: { minLayover: 300, deadheads: {}, prefix: 'B' },
+  });
+  assert.equal(scoped.feasible, false);
+  assert.equal(scoped.noOpReason, 'protected_references');
+  assert.equal(scoped.skippedProtected.length, 3);
+  assert.equal(scoped.after.unassignedTrips, 3);
+  assert.ok(scoped.notes.some((n) => n.includes('No-op') && /referenced/i.test(n) && /protection/i.test(n)));
+
+  // 2. Explicit all-date safe proposal chains all 3 trips into 1 block preserving refs!
+  const allDates = DC.proposeMissingBlocks({
+    day: 20825, trips, mates: [], edit, days, scope: new Set([20825]), stops, routes, allDates: true,
+    cfg: { minLayover: 300, deadheads: {}, prefix: 'B' },
+  });
+  assert.equal(allDates.feasible, true);
+  assert.equal(allDates.scopeMode, 'all_dates');
+  assert.equal(allDates.affectedDatesCount, 2);
+  assert.equal(allDates.after.unassignedTrips, 0);
+  assert.equal(allDates.after.vehicleCount, 1);
+
+  // 3. Date-local planning-only overlay chains on 20825 without mutating edit() or leaking to 20826!
+  const dayInfo = makeDayInfo(20825, [], [
+    makeRun('H1', '', 6 * H, 7 * H, 'T1', 'P1'),
+    makeRun('H2', '', 7 * H + 10 * M, 8 * H, 'P1', 'T1'),
+    makeRun('H3', '', 8 * H + 10 * M, 9 * H, 'T1', 'P1'),
+  ]);
+  const planOnly = DC.proposePlanningOnlyBlocks({ day: 20825, dayInfo, cfg: { minLayover: 300, deadheads: {}, prefix: 'PB' } });
+  assert.equal(planOnly.planningOnly, true);
+  assert.equal(planOnly.feasible, true);
+  assert.equal(planOnly.after.unassignedTrips, 0);
+  assert.equal(planOnly.after.vehicleCount, 1);
+  assert.equal(Object.keys(edit.blocks).length, 0, 'planning-only must never touch edit()');
+
+  const overlaid = DC.overlayPlanningBlocks(dayInfo, planOnly.planningBlocks);
+  assert.equal(overlaid.hasPlanningBlocks, true);
+  assert.equal(overlaid.stats.vehicleCount, 1);
+  assert.equal(overlaid.stats.unassignedTrips, 0);
+  const dutState = DC.generateDuties(overlaid);
+  const dutEval = DC.evaluate(dutState, overlaid);
+  assert.equal(dutEval.stats.coveredTrips, 3);
+  assert.equal(dutEval.stats.driverCount, 1);
+});
+
+test('P15.2 driver proxy labeling distinguishes vehicle deadhead proxy from manual driver travel and directed matrix pairs', () => {
+  // Real Nysse 109 directed terminal pair IDs (4078 Kaukajärvi <-> 3521 Hervanta)
+  const dayInfo = makeDayInfo(20801, [
+    { block: 'B1', runs: [makeRun('T1', 'B1', 7 * H, 8 * H, '3521', '4078')] },
+    { block: 'B2', runs: [makeRun('T2', 'B2', 8 * H + 20 * M, 9 * H, '3521', '4078')] },
+  ]);
+  let state = DC.generateDuties(dayInfo);
+  state = DC.assignTrip(state, 'T2', 'D1', dayInfo).state;
+
+  // Vehicle deadhead matrix only (forward 4078->3521 only; reverse unknown!)
+  const trMatrix = DC.mergeTransfers({
+    manualDeadheads: {},
+    deadheadMatrix: {
+      entries: {
+        '4078\n3521': { fromStopId: '4078', toStopId: '3521', durationSec: 10 * M, distanceKm: 6.2, source: 'osrm_public' },
+      },
+    },
+    driverTravel: {},
+  });
+  assert.equal(trMatrix.deadheads['3521\n4078'], undefined, 'directed matrix must not guess reverse');
+  const evProxy = DC.evaluate(state, dayInfo, { deadheads: trMatrix.deadheads, deadheadSources: trMatrix.deadheadSources });
+  assert.equal(evProxy.vehicleChanges[0].transferKind, 'vehicle_deadhead_proxy');
+  assert.ok(evProxy.vehicleChanges[0].transferLabel.includes('Vehicle deadhead proxy'));
+  assert.ok(evProxy.vehicleChanges[0].transferLabel.includes('osrm_public'));
+
+  // With explicit manual driver travel override, label switches to Driver travel (manual) and beats vehicle DH proxy!
+  const trDrv = DC.mergeTransfers({
+    manualDeadheads: { '4078\n3521': 12 * M },
+    deadheadMatrix: {
+      entries: {
+        '4078\n3521': { fromStopId: '4078', toStopId: '3521', durationSec: 10 * M, distanceKm: 6.2, source: 'osrm_public' },
+      },
+    },
+    driverTravel: { '4078\n3521': 25 * M },
+  });
+  assert.equal(trDrv.deadheads['4078\n3521'], 12 * M, 'manual deadhead beats matrix');
+  const evDrv = DC.evaluate(state, dayInfo, { deadheads: trDrv.deadheads, deadheadSources: trDrv.deadheadSources, driverTravel: trDrv.driverTravel });
+  assert.equal(evDrv.vehicleChanges[0].transferKind, 'driver_travel');
+  assert.equal(evDrv.vehicleChanges[0].transferLabel, 'Driver travel (manual)');
+  assert.equal(evDrv.stats.conflictCount, 1, 'gap 20m < driver travel 25m must trigger conflict');
+  assert.ok(evDrv.hardConflicts[0].message.includes('driver travel'));
+});
