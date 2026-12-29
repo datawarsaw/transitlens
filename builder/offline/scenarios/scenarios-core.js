@@ -384,7 +384,7 @@
         }
         continue;
       }
-      const rec = { fromStopId: fromId, toStopId: toId, distanceKm: round2(dist), durationSec: durSec, source: src, notes };
+      const rec = { fromStopId: fromId, toStopId: toId, distanceKm: dist, durationSec: durSec, source: src, notes };
       seen.set(key, rec);
       entries[key] = rec;
       sources.add(src);
@@ -824,6 +824,7 @@
               if (isMatrix) {
                 routedMatrixLinks++;
                 if (dhSource === 'same_stop' || dhSource === 'configured_distance') dhSource = 'routed_matrix';
+                if (dhStatus === 'exact') dhStatus = 'matrix';
               } else {
                 configuredLinks++;
                 if (dhSource === 'same_stop') dhSource = 'configured_distance';
@@ -839,7 +840,13 @@
       }
     }
 
-    const deadheadKm = (dhStatus === 'exact' || dhStatus === 'estimate')
+    const dhNotes = [];
+    if (dhStatus === 'estimate') {
+      dhNotes.push('Estimated from configured deadhead time × ' + cc.deadheadSpeedKmh + ' km/h.');
+    } else if (dhStatus === 'matrix') {
+      dhNotes.push('Imported directed matrix (' + ((deadheadMatrix && deadheadMatrix.source) || 'routed_matrix') + '; not GPS actual).');
+    }
+    const deadheadKm = (dhStatus === 'exact' || dhStatus === 'matrix' || dhStatus === 'estimate')
       ? {
         value: round2(deadheadKmTotal),
         rawKm: deadheadKmTotal,
@@ -849,7 +856,7 @@
         matrixLinks: routedMatrixLinks,
         configuredLinks,
         estimateLinks,
-        reasons: dhStatus === 'estimate' ? ['Estimated from configured deadhead time × ' + cc.deadheadSpeedKmh + ' km/h.'] : [],
+        reasons: dhNotes,
       }
       : { value: null, rawKm: null, seconds: null, status: dhStatus, source: 'unavailable', matrixLinks: 0, configuredLinks: 0, estimateLinks: 0, reasons: dhReasons };
 
@@ -967,7 +974,7 @@
     };
   }
 
-  const COMPARABLE_STATUSES = new Set(['exact', 'gtfs_dist', 'geometry', 'modeled', 'estimate']);
+  const COMPARABLE_STATUSES = new Set(['exact', 'gtfs_dist', 'geometry', 'matrix', 'modeled', 'estimate']);
   function deltaMetric(a, b) {
     const okA = a && a.value !== null && COMPARABLE_STATUSES.has(a.status);
     const okB = b && b.value !== null && COMPARABLE_STATUSES.has(b.status);
@@ -983,9 +990,10 @@
     const pct = a.value !== 0 ? round1(((b.value - a.value) / a.value) * 100) : null;
     const status = (a.status === 'estimate' || b.status === 'estimate') ? 'estimate'
       : (a.status === 'modeled' || b.status === 'modeled') ? 'modeled'
-        : (a.status === 'geometry' || b.status === 'geometry') ? 'geometry'
-          : (a.status === 'gtfs_dist' || b.status === 'gtfs_dist') ? 'gtfs_dist'
-            : 'exact';
+        : (a.status === 'matrix' || b.status === 'matrix') ? 'matrix'
+          : (a.status === 'geometry' || b.status === 'geometry') ? 'geometry'
+            : (a.status === 'gtfs_dist' || b.status === 'gtfs_dist') ? 'gtfs_dist'
+              : 'exact';
     return { delta, pct, status, reason: '' };
   }
 

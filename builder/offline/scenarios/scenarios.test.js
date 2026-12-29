@@ -410,7 +410,7 @@ test('P14.1: directed deadhead CSV/JSON matrix preserves leading zeros, rejects 
   assert.equal(okMetrics.feasible, true);
   assert.equal(okMetrics.deadheadKm.value, 9.71);
   assert.equal(okMetrics.deadheadKm.source, 'routed_matrix');
-  assert.equal(okMetrics.deadheadKm.status, 'exact');
+  assert.equal(okMetrics.deadheadKm.status, 'matrix');
   // No double counting: revenue + deadhead + layover === paidSec
   const tb = okMetrics.timeBreakdown;
   assert.equal(tb.revenueSec + tb.deadheadSec + tb.layoverSec, tb.paidSec);
@@ -479,4 +479,19 @@ test('P14.1 rounding regression: raw seconds and raw km rounded half-up once per
     ),
     m.operatingCost.value
   );
+
+  // Full raw OSRM precision preserved in deadhead matrix (no premature per-link round2!)
+  const rawCsv = [
+    'from_stop_id,to_stop_id,distance_km,duration_sec,source',
+    '3521,4078,3.7471,470,osrm_driving',
+    '4078,3521,3.7150,473,osrm_driving',
+  ].join('\n');
+  const mat = SC.parseDeadheadMatrixCsv(rawCsv, 'osrm.csv');
+  assert.equal(mat.ok, true);
+  assert.equal(mat.matrix.entries[SC.matrixKey('3521', '4078')].distanceKm, 3.7471);
+  assert.equal(mat.matrix.entries[SC.matrixKey('4078', '3521')].distanceKm, 3.715);
+  const rawSum = 2 * 3.7471 + 3.715;
+  assert.ok(Math.abs(rawSum - 11.2092) < 1e-9);
+  assert.equal(SC.roundCents(rawSum * 1.8), 20.18);
+  assert.equal(SC.roundCents(259.07 + 20.18 + 741.75 + 240), 1261);
 });
