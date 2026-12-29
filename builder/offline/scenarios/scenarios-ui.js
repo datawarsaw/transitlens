@@ -213,8 +213,10 @@ window.ScenariosUI = (function () {
       scope: scope(),
       stops: M.feed.stops,
       routes: M.feed.routes,
+      shapes: M.data.shapes || null,
       blkCfg: bCfg,
       costConfig: p.costConfig,
+      deadheadMatrix: p.deadheadMatrix || null,
     });
 
     const mA = metricsOf(compA);
@@ -313,6 +315,32 @@ window.ScenariosUI = (function () {
       openPrintPreview(html, h, () => statusText('Closed printable report preview.'));
     };
 
+    const doImportMatrix = async (file) => {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const isJson = /\.json$/i.test(file.name);
+        const res = isJson ? SC.parseDeadheadMatrixJson(text, file.name) : SC.parseDeadheadMatrixCsv(text, file.name);
+        if (!res.ok) { ui.error = res.error; statusText(res.error); update(); return; }
+        ui.error = '';
+        M.scn = { ...M.scn, deadheadMatrix: res.matrix };
+        statusText('Loaded directed deadhead matrix "' + file.name + '" (' + res.matrix.rowCount + ' rows, source: ' + res.matrix.source + ').');
+        update();
+      } catch (e) {
+        ui.error = 'Could not read deadhead matrix: ' + (e && e.message ? e.message : String(e));
+        statusText(ui.error);
+        update();
+      }
+    };
+
+    const matrixFile = h('input', {
+      type: 'file',
+      accept: '.csv,.json',
+      hidden: true,
+      id: 'scn-matrix-file',
+      onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; doImportMatrix(f); },
+    });
+
     const projectFile = h('input', {
       type: 'file',
       accept: '.json',
@@ -359,7 +387,13 @@ window.ScenariosUI = (function () {
           btn('Freeze snapshot', doFreeze, { 'data-key': 'scn-freeze' }),
           projectFile,
           btn('Export XLSX', doExportXlsx, { 'data-key': 'scn-export-xlsx', disabled: !comparison }),
-          btn('Print / Save PDF report', doPrintPdf, { 'data-key': 'scn-export-pdf', disabled: !comparison })),
+          btn('Print / Save PDF report', doPrintPdf, { 'data-key': 'scn-export-pdf', disabled: !comparison }),
+          btn('Import deadhead matrix', () => matrixFile.click(), { 'data-key': 'scn-import-matrix' }),
+          p.deadheadMatrix && btn('Clear matrix', () => { M.scn = { ...M.scn, deadheadMatrix: null }; statusText('Cleared deadhead matrix.'); update(); }, { 'data-key': 'scn-clear-matrix' }),
+          matrixFile),
+        p.deadheadMatrix && h('div', { class: 'scn-banner scn-banner-ok', role: 'status', id: 'scn-matrix-status' },
+          h('strong', null, 'Deadhead matrix: '), p.deadheadMatrix.filename || 'imported',
+          ' · ', p.deadheadMatrix.rowCount, ' directed pair(s) · source: ', p.deadheadMatrix.source),
         h('div', { class: 'studio-row' },
           h('label', null, 'New variant name', h('input', {
             type: 'text',
@@ -446,6 +480,32 @@ window.ScenariosUI = (function () {
                     dl.status === 'estimate' && h('span', null, ' ', badge('estimate')),
                     dl.reason && h('div', { class: 'scn-note' }, dl.reason))))))),
             h('p', { class: 'scn-note' }, 'Exact totals require complete distances, known transfers, zero conflicts and zero unassigned trips. Incomplete, unknown, infeasible or stale values are shown as “—” instead of partial numbers.'),
+            h('details', { class: 'blk-controls', style: 'margin-top:10px;', open: Boolean(ui.openBreakdown), ontoggle: (e) => { ui.openBreakdown = e.target.open; } },
+              h('summary', { 'data-key': 'scn-breakdown-summary' }, 'Time & Cost Breakdown (paid time includes layovers, no double counting)'),
+              h('div', { class: 'scn-scroll' },
+                h('table', { class: 'scn-table' },
+                  h('thead', null, h('tr', null,
+                    h('th', { scope: 'col' }, 'Component'),
+                    h('th', { scope: 'col' }, compA.name),
+                    h('th', { scope: 'col' }, compB.name),
+                    h('th', { scope: 'col', title: 'Right minus left' }, 'Delta (' + compB.name + ' − ' + compA.name + ')'))),
+                  h('tbody', null, [
+                    ['Revenue trip hours', 'h', comparison.a.timeBreakdown?.revenueHours, comparison.b.timeBreakdown?.revenueHours, comparison.deltas.timeBreakdown?.revenueHours],
+                    ['Deadhead hours', 'h', comparison.a.timeBreakdown?.deadheadHours, comparison.b.timeBreakdown?.deadheadHours, comparison.deltas.timeBreakdown?.deadheadHours],
+                    ['Layover hours', 'h', comparison.a.timeBreakdown?.layoverHours, comparison.b.timeBreakdown?.layoverHours, comparison.deltas.timeBreakdown?.layoverHours],
+                    ['Paid vehicle hours (total)', 'h', comparison.a.timeBreakdown?.paidVehicleHours, comparison.b.timeBreakdown?.paidVehicleHours, comparison.deltas.timeBreakdown?.paidVehicleHours],
+                    ['Service km cost', cc.currency, comparison.a.operatingCost?.breakdown?.serviceCost, comparison.b.operatingCost?.breakdown?.serviceCost, comparison.deltas.costBreakdown?.serviceCost],
+                    ['Deadhead km cost', cc.currency, comparison.a.operatingCost?.breakdown?.deadheadCost, comparison.b.operatingCost?.breakdown?.deadheadCost, comparison.deltas.costBreakdown?.deadheadCost],
+                    ['Paid vehicle time cost', cc.currency, comparison.a.operatingCost?.breakdown?.paidVehicleHoursCost, comparison.b.operatingCost?.breakdown?.paidVehicleHoursCost, comparison.deltas.costBreakdown?.paidVehicleHoursCost],
+                    ['Fixed vehicle/day cost', cc.currency, comparison.a.operatingCost?.breakdown?.vehicleFixedCost, comparison.b.operatingCost?.breakdown?.vehicleFixedCost, comparison.deltas.costBreakdown?.vehicleFixedCost],
+                  ].map(([label, unit, va, vb, dl]) => h('tr', null,
+                    h('th', { scope: 'row' }, label),
+                    h('td', { class: 'num' }, (va !== null && va !== undefined) ? (va + ' ' + unit) : '—'),
+                    h('td', { class: 'num' }, (vb !== null && vb !== undefined) ? (vb + ' ' + unit) : '—'),
+                    h('td', { class: 'num' }, fmtDelta(dl, unit))))))),
+              h('p', { class: 'scn-note' }, 'Service distance coverage (' + compA.name + '): '
+                + comparison.a.serviceKm.source + (comparison.a.serviceKm.coverage ? ' (' + comparison.a.serviceKm.coverage.shapeDistTrips + ' shape_dist, ' + comparison.a.serviceKm.coverage.shapeGeometryTrips + ' shape_geom, ' + comparison.a.serviceKm.coverage.estimateTrips + ' estimate, ' + comparison.a.serviceKm.coverage.missingTrips + ' missing)' : '') + '.'),
+              h('p', { class: 'scn-note' }, 'Assumption: all gaps within a vehicle block (including long layovers) count as paid vehicle time. Driver duties, split shifts, depot pull-in/out and actual accounting totals are excluded.')),
             h('h4', { style: 'margin-top:14px;' }, 'Directional Headways'),
             h('div', { class: 'scn-scroll' },
               h('table', { class: 'scn-table' },
@@ -476,6 +536,10 @@ window.ScenariosUI = (function () {
             'data-key': 'scn-cost-currency',
             onchange: (e) => { ui.costDraft.currency = e.target.value; },
           }, SC.ALLOWED_CURRENCIES.map((cur) => h('option', { value: cur, selected: ui.costDraft.currency === cur }, cur)))),
+          h('label', null, 'shape_dist_traveled unit', h('select', {
+            'data-key': 'scn-cost-shapedist-unit',
+            onchange: (e) => { ui.costDraft.shapeDistUnit = e.target.value; },
+          }, SC.ALLOWED_SHAPE_DIST_UNITS.map((u) => h('option', { value: u, selected: (ui.costDraft.shapeDistUnit || 'unknown') === u }, u === 'unknown' ? 'unknown (ignore column)' : u)))),
           costInput('Cost / service km', 'costPerServiceKm'),
           costInput('Cost / deadhead km', 'costPerDeadheadKm'),
           costInput('Cost / vehicle hour', 'costPerVehicleHour'),

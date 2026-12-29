@@ -288,8 +288,18 @@ network calls or browser storage.
 - Comparison covers one selected line and service date at a time (including overnight trips
   starting on that date); depot pull-in/out trips, driver duties and cross-line cost allocation
   are excluded.
-- Without loaded shape geometry, service distance falls back to straight-line stop-to-stop
-  Haversine estimates labeled `estimate` (never exact road km).
+- **Distance hierarchy (P14.1):** (1) `shape_dist_traveled` (only when an explicit unit — `km`,
+  `m`, or `mi` — is selected and values are complete and non-decreasing); (2) matched `shapes.txt`
+  polyline geometry (`shape_geometry`); (3) straight-line stop-to-stop Haversine fallback labeled
+  `estimate` (never exact road km). Distance coverage counts are shown in UI, XLSX, and PDF.
+- **Directed deadhead matrix (P14.1):** Import a local `.csv` or `.json` file with columns
+  `from_stop_id,to_stop_id,distance_km,duration_sec` (or `duration_min`), plus optional
+  `source,notes` (see `builder/offline/scenarios/deadhead-matrix-sample.csv`). Directions
+  `A → B` and `B → A` are distinct; conflicting duplicates are rejected; matrix durations
+  exceeding the available gap between trips mark the plan `infeasible` (never a fake saving).
+  No online routing calls are made from the Builder.
+- **Paid vehicle time (no double counting):** Each feasible vehicle block pays for
+  `paidVehicleHours = blockSpan = revenueHours + deadheadHours + layoverHours`.
 - Original GTFS files and other dates are preserved; exporting GTFS still uses the existing
   approval and verification flow in Timetable Studio / Vehicle Blocks.
 

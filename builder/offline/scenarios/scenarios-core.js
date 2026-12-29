@@ -20,11 +20,14 @@
   const MAX_NAME_LEN = 80;
   const MAX_SCENARIOS = 40;
   const ALLOWED_CURRENCIES = ['EUR', 'PLN', 'USD', 'GBP', 'SEK', 'NOK', 'CHF'];
+  const ALLOWED_SHAPE_DIST_UNITS = ['unknown', 'km', 'm', 'mi'];
+  const MAX_MATRIX_BYTES = 5 * 1024 * 1024;
   const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
   const DEFAULT_COST_CONFIG = Object.freeze({
     currency: 'EUR',
     distanceUnit: 'km',
+    shapeDistUnit: 'unknown',
     costPerServiceKm: 3.5,
     costPerDeadheadKm: 1.8,
     costPerVehicleHour: 45,
@@ -109,6 +112,10 @@
     if (distanceUnit !== 'km') {
       return { ok: false, error: 'Only km is supported for distanceUnit.' };
     }
+    const shapeDistUnit = raw.shapeDistUnit === undefined ? base.shapeDistUnit : String(raw.shapeDistUnit).trim().toLowerCase();
+    if (!ALLOWED_SHAPE_DIST_UNITS.includes(shapeDistUnit)) {
+      return { ok: false, error: 'Unsupported shapeDistUnit "' + shapeDistUnit + '". Allowed: ' + ALLOWED_SHAPE_DIST_UNITS.join(', ') + '.' };
+    }
     const cSvc = numField('costPerServiceKm', true); if (!cSvc.ok) return cSvc;
     const cDh = numField('costPerDeadheadKm', true); if (!cDh.ok) return cDh;
     const cVehH = numField('costPerVehicleHour', true); if (!cVehH.ok) return cVehH;
@@ -122,6 +129,7 @@
       config: {
         currency,
         distanceUnit: 'km',
+        shapeDistUnit,
         costPerServiceKm: cSvc.value,
         costPerDeadheadKm: cDh.value,
         costPerVehicleHour: cVehH.value,
@@ -300,11 +308,175 @@
     return { ok: true, project: { ...project, activeId: targetId }, scenario: target };
   }
 
+  /* ---------- Deadhead matrix import & validation ---------- */
+  function matrixKey(fromStopId, toStopId) {
+    return BC && BC.deadheadKey ? BC.deadheadKey(fromStopId, toStopId) : (fromStopId + '\n' + toStopId);
+  }
+
+  function parseCsvLine(line) {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = false;
+        } else {
+          cur += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        out.push(cur);
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function validateDeadheadMatrix(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, error: 'Deadhead matrix must be an object.' };
+    }
+    if (!Array.isArray(raw.rows) || !raw.rows.length) {
+      return { ok: false, error: 'Deadhead matrix contains no rows.' };
+    }
+    const entries = {};
+    const seen = new Map();
+    const sources = new Set();
+    for (let idx = 0; idx < raw.rows.length; idx++) {
+      const row = raw.rows[idx];
+      if (!row || typeof row !== 'object') return { ok: false, error: 'Invalid matrix row at index ' + idx + '.' };
+      const fromId = String(row.from_stop_id ?? '').trim();
+      const toId = String(row.to_stop_id ?? '').trim();
+      if (!fromId || !toId) return { ok: false, error: 'Matrix row ' + (idx + 1) + ' is missing from_stop_id or to_stop_id.' };
+      if (/[\x00-\x1f\x7f]/.test(fromId) || /[\x00-\x1f\x7f]/.test(toId)) {
+        return { ok: false, error: 'Matrix row ' + (idx + 1) + ' contains invalid control characters.' };
+      }
+      const dist = Number(row.distance_km);
+      if (!Number.isFinite(dist) || dist < 0) {
+        return { ok: false, error: 'Matrix row ' + (idx + 1) + ' has invalid distance_km.' };
+      }
+      let durSec;
+      if (row.duration_sec !== undefined && row.duration_sec !== null && String(row.duration_sec).trim() !== '') {
+        durSec = Number(row.duration_sec);
+      } else if (row.duration_min !== undefined && row.duration_min !== null && String(row.duration_min).trim() !== '') {
+        durSec = Number(row.duration_min) * 60;
+      } else {
+        return { ok: false, error: 'Matrix row ' + (idx + 1) + ' requires duration_sec or duration_min.' };
+      }
+      if (!Number.isFinite(durSec) || durSec < 0) {
+        return { ok: false, error: 'Matrix row ' + (idx + 1) + ' has invalid duration.' };
+      }
+      durSec = Math.round(durSec);
+      const src = String(row.source || raw.source || 'local_matrix').trim().slice(0, 120) || 'local_matrix';
+      const notes = String(row.notes || '').trim().slice(0, 240);
+      const key = matrixKey(fromId, toId);
+      if (seen.has(key)) {
+        const prev = seen.get(key);
+        if (Math.abs(prev.distanceKm - dist) > 1e-6 || prev.durationSec !== durSec) {
+          return { ok: false, error: 'Conflicting duplicate directed pair in matrix: ' + fromId + ' → ' + toId + '.' };
+        }
+        continue;
+      }
+      const rec = { fromStopId: fromId, toStopId: toId, distanceKm: dist, durationSec: durSec, source: src, notes };
+      seen.set(key, rec);
+      entries[key] = rec;
+      sources.add(src);
+    }
+    return {
+      ok: true,
+      matrix: {
+        filename: String(raw.filename || '').slice(0, 120),
+        source: [...sources].join(', '),
+        importedAt: typeof raw.importedAt === 'string' ? raw.importedAt : new Date().toISOString(),
+        rowCount: Object.keys(entries).length,
+        entries,
+      },
+    };
+  }
+
+  function parseDeadheadMatrixCsv(text, filename) {
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'Deadhead matrix CSV is empty.' };
+    if (text.length > MAX_MATRIX_BYTES) return { ok: false, error: 'Deadhead matrix CSV exceeds 5 MiB limit.' };
+    const cleanText = text.replace(/^\uFEFF/, '');
+    const lines = cleanText.split(/\r?\n/).filter((l) => l.trim() !== '');
+    if (lines.length < 2) return { ok: false, error: 'Deadhead matrix CSV needs a header and at least one data row.' };
+    const header = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+    const idxOf = (name) => header.indexOf(name);
+    const iFrom = idxOf('from_stop_id');
+    const iTo = idxOf('to_stop_id');
+    const iDist = idxOf('distance_km');
+    const iSec = idxOf('duration_sec');
+    const iMin = idxOf('duration_min');
+    const iSrc = idxOf('source');
+    const iNotes = idxOf('notes');
+    if (iFrom < 0 || iTo < 0 || iDist < 0 || (iSec < 0 && iMin < 0)) {
+      return { ok: false, error: 'CSV requires columns: from_stop_id, to_stop_id, distance_km, and duration_sec (or duration_min).' };
+    }
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      rows.push({
+        from_stop_id: cols[iFrom],
+        to_stop_id: cols[iTo],
+        distance_km: cols[iDist],
+        duration_sec: iSec >= 0 ? cols[iSec] : undefined,
+        duration_min: iMin >= 0 ? cols[iMin] : undefined,
+        source: iSrc >= 0 ? cols[iSrc] : undefined,
+        notes: iNotes >= 0 ? cols[iNotes] : undefined,
+      });
+    }
+    return validateDeadheadMatrix({ filename, rows });
+  }
+
+  function parseDeadheadMatrixJson(text, filename) {
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'Deadhead matrix JSON is empty.' };
+    if (text.length > MAX_MATRIX_BYTES) return { ok: false, error: 'Deadhead matrix JSON exceeds 5 MiB limit.' };
+    let data;
+    try { data = JSON.parse(text); } catch { return { ok: false, error: 'Deadhead matrix is not valid JSON.' }; }
+    if (hasForbiddenKey(data, 0)) return { ok: false, error: 'Deadhead matrix contains forbidden object keys.' };
+    if (Array.isArray(data)) return validateDeadheadMatrix({ filename, rows: data });
+    if (data && typeof data === 'object' && Array.isArray(data.rows)) {
+      return validateDeadheadMatrix({ filename: filename || data.filename, source: data.source, importedAt: data.importedAt, rows: data.rows });
+    }
+    return { ok: false, error: 'Deadhead matrix JSON must be an array of rows or an object with a rows array.' };
+  }
+
+  function mergeMatrixIntoBlkCfg(blkCfg, deadheadMatrix) {
+    const base = blkCfg || { minLayover: 300, deadheads: {} };
+    if (!deadheadMatrix || !deadheadMatrix.entries) return base;
+    const deadheads = { ...(base.deadheads || {}) };
+    const deadheadDistances = { ...(base.deadheadDistances || {}) };
+    const deadheadSources = { ...(base.deadheadSources || {}) };
+    for (const [k, rec] of Object.entries(deadheadMatrix.entries)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      deadheads[k] = rec.durationSec;
+      deadheadDistances[k] = rec.distanceKm;
+      deadheadSources[k] = rec.source || 'routed_matrix';
+    }
+    return { ...base, deadheads, deadheadDistances, deadheadSources };
+  }
+
   /* ---------- Geometry & distances ---------- */
   function toCoord(v) {
     if (v === null || v === undefined || v === '') return NaN;
     const n = Number(v);
     return Number.isFinite(n) ? n : NaN;
+  }
+
+  function convertDistanceToKm(value, unit) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return null;
+    if (unit === 'km') return n;
+    if (unit === 'm') return n / 1000;
+    if (unit === 'mi') return n * 1.609344;
+    return null;
   }
 
   function haversineKm(a, b) {
@@ -324,32 +496,75 @@
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
   }
 
+  function sortShapePoints(points) {
+    if (!Array.isArray(points) || !points.length) return [];
+    const hasOrder = points.every((p) => p && Number.isFinite(Number(p.order)));
+    return hasOrder ? [...points].sort((a, b) => Number(a.order) - Number(b.order)) : points;
+  }
+
   function polylineKm(points) {
-    if (!Array.isArray(points) || points.length < 2) return null;
+    const sorted = sortShapePoints(points);
+    if (sorted.length < 2) return null;
     let total = 0;
-    for (let i = 1; i < points.length; i++) {
-      const seg = haversineKm(points[i - 1], points[i]);
+    for (let i = 1; i < sorted.length; i++) {
+      const seg = haversineKm(sorted[i - 1], sorted[i]);
       if (seg === null) return null;
       total += seg;
     }
     return total;
   }
 
-  function tripDistanceKm(run, stops, shapes) {
+  function shapeDistSpanKm(distArray, unit) {
+    if (!ALLOWED_SHAPE_DIST_UNITS.includes(unit) || unit === 'unknown') return null;
+    if (!Array.isArray(distArray) || distArray.length < 2) return null;
+    const nums = distArray.map((v) => (v === null || v === undefined || String(v).trim() === '' ? NaN : Number(v)));
+    if (!Number.isFinite(nums[0]) || !Number.isFinite(nums[nums.length - 1])) return null;
+    for (let i = 1; i < nums.length; i++) {
+      if (Number.isFinite(nums[i]) && Number.isFinite(nums[i - 1]) && nums[i] + 1e-9 < nums[i - 1]) {
+        return null; // decreasing shape_dist_traveled is invalid
+      }
+    }
+    if (nums.some((n) => !Number.isFinite(n))) return null;
+    return convertDistanceToKm(nums[nums.length - 1] - nums[0], unit);
+  }
+
+  function tripDistanceKm(run, stops, shapes, shapeDistUnit) {
     const baseTrip = run.trip || run.base || null;
-    // 1. Explicit precomputed distance on trip or run if available
+    const unit = shapeDistUnit || 'unknown';
+    // 0. Explicit precomputed distance on trip or run (used in fixtures)
     if (run.distanceKm !== undefined && Number.isFinite(run.distanceKm) && run.distanceKm >= 0) {
-      return { km: run.distanceKm, source: 'shape', status: 'exact' };
+      return { km: run.distanceKm, source: 'shape_dist_traveled', status: 'gtfs_dist' };
     }
     if (baseTrip && Number.isFinite(baseTrip.distanceKm) && baseTrip.distanceKm >= 0) {
-      return { km: baseTrip.distanceKm, source: 'shape', status: 'exact' };
+      return { km: baseTrip.distanceKm, source: 'shape_dist_traveled', status: 'gtfs_dist' };
     }
-    // 2. Shape polyline if supplied
+    // 1. Trustworthy GTFS shape_dist_traveled along stop_times (only when unit is explicit!)
+    if (baseTrip && Array.isArray(baseTrip.dist)) {
+      const spanKm = shapeDistSpanKm(baseTrip.dist, unit);
+      if (spanKm !== null && spanKm >= 0) {
+        return { km: spanKm, source: 'shape_dist_traveled', status: 'gtfs_dist' };
+      }
+    }
+    // 2. Matched shape geometry from shapes.txt (shape_dist_traveled if explicit unit & full coverage, else polyline geometry)
     const shapeId = (baseTrip && baseTrip.shape) || run.shape || '';
     if (shapeId && shapes) {
-      const pts = typeof shapes.get === 'function' ? shapes.get(shapeId) : shapes[shapeId];
-      const d = polylineKm(pts);
-      if (d !== null && d >= 0) return { km: d, source: 'shape', status: 'exact' };
+      let pts = null;
+      if (typeof shapes.get === 'function') pts = shapes.get(shapeId);
+      else if (Array.isArray(shapes)) {
+        const hit = shapes.find((entry) => Array.isArray(entry) && entry[0] === shapeId);
+        pts = hit ? hit[1] : null;
+      } else {
+        pts = shapes[shapeId];
+      }
+      const sorted = sortShapePoints(pts);
+      if (sorted.length >= 2) {
+        if (unit !== 'unknown' && sorted.every((p) => p && p.dist !== undefined && String(p.dist).trim() !== '')) {
+          const sKm = shapeDistSpanKm(sorted.map((p) => p.dist), unit);
+          if (sKm !== null && sKm >= 0) return { km: sKm, source: 'shape_dist_traveled', status: 'gtfs_dist' };
+        }
+        const d = polylineKm(sorted);
+        if (d !== null && d >= 0) return { km: d, source: 'shape_geometry', status: 'geometry', points: sorted.length };
+      }
     }
     // 3. Fallback: straight-line stop-to-stop Haversine estimate (never labeled exact)
     const seq = (baseTrip && Array.isArray(baseTrip.stops) && baseTrip.stops) || run.stops || [];
@@ -378,6 +593,12 @@
 
   function round2(n) { return Math.round(n * 100) / 100; }
   function round1(n) { return Math.round(n * 10) / 10; }
+  // Consistent half-away-from-zero cent rounding for monetary amounts.
+  function roundCents(n) {
+    if (!Number.isFinite(n)) return 0;
+    const sign = n < 0 ? -1 : 1;
+    return sign * (Math.floor(Math.abs(n) * 100 + 0.5 + 1e-12) / 100);
+  }
 
   function formatDuration(sec) {
     if (!Number.isFinite(sec)) return '—';
@@ -399,12 +620,13 @@
     shapes,
     blkCfg,
     costConfig,
+    deadheadMatrix,
   }) {
     const costCheck = validateCostConfig(costConfig || DEFAULT_COST_CONFIG);
     const cc = costCheck.ok ? costCheck.config : { ...DEFAULT_COST_CONFIG };
     const safeEdit = cloneEdit(edit);
     const effScope = scope || (Number.isInteger(day) ? new Set([day]) : null);
-    const bCfg = blkCfg || { minLayover: 300, deadheads: {} };
+    const bCfg = mergeMatrixIntoBlkCfg(blkCfg, deadheadMatrix);
 
     // 1. Scheduled trips & directional headways
     const directions = [];
@@ -506,43 +728,76 @@
             ? 'incomplete'
             : 'exact';
 
-    // 3. Service km
+    // 3. Service km with explicit coverage tracking (shape_dist_traveled > shape_geometry > estimate > missing)
     let serviceKmTotal = 0;
-    let serviceStatus = 'exact';
-    let serviceSource = 'shape';
+    let serviceStatus = 'gtfs_dist';
+    let serviceSource = '';
     const serviceReasons = [];
+    const coverage = { totalTrips: editableRuns.length, shapeDistTrips: 0, shapeGeometryTrips: 0, estimateTrips: 0, missingTrips: 0, pctExact: 100 };
     for (const r of editableRuns) {
       const tripObj = r.made ? (lineTripsById.get(r.like) || null) : (lineTripsById.get(r.id) || null);
-      const dist = tripDistanceKm({ ...r, trip: tripObj }, stops, shapes);
+      const dist = tripDistanceKm({ ...r, trip: tripObj }, stops, shapes, cc.shapeDistUnit);
       if (dist.status === 'incomplete') {
+        coverage.missingTrips++;
         serviceStatus = 'incomplete';
-        serviceSource = 'missing';
         if (serviceReasons.length < 3) serviceReasons.push(dist.reason);
       } else {
         serviceKmTotal += dist.km;
-        if (dist.status === 'estimate' && serviceStatus === 'exact') {
-          serviceStatus = 'estimate';
-          serviceSource = 'stop_polyline_estimate';
-        }
+        if (dist.source === 'shape_dist_traveled') coverage.shapeDistTrips++;
+        else if (dist.source === 'shape_geometry') coverage.shapeGeometryTrips++;
+        else coverage.estimateTrips++;
+        if (dist.status === 'estimate') serviceStatus = 'estimate';
+        else if (dist.status === 'geometry' && serviceStatus === 'gtfs_dist') serviceStatus = 'geometry';
       }
     }
+    const exactTrips = coverage.shapeDistTrips + coverage.shapeGeometryTrips;
+    coverage.pctExact = coverage.totalTrips ? Math.round((100 * exactTrips) / coverage.totalTrips) : 100;
+    if (serviceStatus === 'incomplete') {
+      serviceSource = 'missing';
+    } else if (coverage.shapeDistTrips === coverage.totalTrips && coverage.totalTrips > 0) {
+      serviceSource = 'shape_dist_traveled';
+    } else if (coverage.shapeGeometryTrips === coverage.totalTrips && coverage.totalTrips > 0) {
+      serviceSource = 'shape_geometry';
+    } else if (coverage.estimateTrips === coverage.totalTrips && coverage.totalTrips > 0) {
+      serviceSource = 'stop_polyline_estimate';
+    } else if (exactTrips > 0 && coverage.estimateTrips > 0) {
+      serviceSource = 'mixed';
+    } else if (exactTrips > 0) {
+      serviceSource = 'shape_geometry';
+    } else {
+      serviceSource = 'none';
+    }
+    if (serviceSource === 'stop_polyline_estimate') {
+      serviceReasons.push('Straight-line stop-to-stop estimate (no shape geometry loaded).');
+    } else if (serviceSource === 'shape_geometry') {
+      serviceReasons.push('GTFS shapes.txt polyline geometry (not road odometer).');
+    } else if (serviceSource === 'mixed') {
+      serviceReasons.push(exactTrips + '/' + coverage.totalTrips + ' trips use GTFS shape data; ' + coverage.estimateTrips + ' use straight-line estimate.');
+    }
     const serviceKm = serviceStatus === 'incomplete'
-      ? { value: null, status: 'incomplete', source: 'missing', reasons: serviceReasons }
+      ? { value: null, rawKm: null, status: 'incomplete', source: 'missing', coverage, reasons: serviceReasons }
       : {
         value: round2(serviceKmTotal),
+        rawKm: serviceKmTotal,
         status: serviceStatus,
         source: serviceSource,
-        reasons: serviceStatus === 'estimate' ? ['Straight-line stop-to-stop estimate (no shape geometry loaded).'] : [],
+        coverage,
+        reasons: serviceReasons,
       };
 
-    // 4. Deadhead km & vehicle hours
+    // 4. Deadhead km & paid vehicle time breakdown (NO double counting!)
+    //    For every vehicle block: paidSec = blockSpan = revenueSec + deadheadSec + layoverSec
     let deadheadSec = 0;
     let deadheadKmTotal = 0;
+    let layoverSec = 0;
     let dhStatus = feasible ? 'exact' : vehStatus;
     let dhSource = 'same_stop';
     const dhReasons = [...vehReasons];
     let vehicleSpanSec = 0;
     let driveSec = 0;
+    let routedMatrixLinks = 0;
+    let configuredLinks = 0;
+    let estimateLinks = 0;
 
     for (const chain of lineVehicles.values()) {
       if (!chain.length) continue;
@@ -557,31 +812,77 @@
         } else if (link.type !== 'ok') {
           dhStatus = 'infeasible';
           if (dhReasons.length < 5) dhReasons.push('Infeasible transfer (' + link.type + ') between ' + chain[i - 1].id + ' and ' + chain[i].id);
-        } else if (link.deadhead > 0) {
-          deadheadSec += link.deadhead;
-          const pairKey = BC.deadheadKey ? BC.deadheadKey(link.fromStopId, link.toStopId) : (link.fromStopId + '\n' + link.toStopId);
-          const explicitKm = bCfg.deadheadDistances && Number.isFinite(bCfg.deadheadDistances[pairKey]) ? bCfg.deadheadDistances[pairKey] : null;
-          if (explicitKm !== null) {
-            deadheadKmTotal += explicitKm;
-            if (dhSource === 'same_stop') dhSource = 'configured_distance';
-          } else {
-            deadheadKmTotal += (link.deadhead / 3600) * cc.deadheadSpeedKmh;
-            dhSource = 'speed_estimate';
-            if (dhStatus === 'exact') dhStatus = 'estimate';
+        } else {
+          layoverSec += Math.max(0, link.gap - (link.deadhead || 0));
+          if (link.deadhead > 0) {
+            deadheadSec += link.deadhead;
+            const pairKey = matrixKey(link.fromStopId, link.toStopId);
+            const explicitKm = bCfg.deadheadDistances && Number.isFinite(bCfg.deadheadDistances[pairKey]) ? bCfg.deadheadDistances[pairKey] : null;
+            const isMatrix = Boolean(deadheadMatrix && deadheadMatrix.entries && deadheadMatrix.entries[pairKey]);
+            if (explicitKm !== null) {
+              deadheadKmTotal += explicitKm;
+              if (isMatrix) {
+                routedMatrixLinks++;
+                if (dhSource === 'same_stop' || dhSource === 'configured_distance') dhSource = 'routed_matrix';
+                if (dhStatus === 'exact') dhStatus = 'matrix';
+              } else {
+                configuredLinks++;
+                if (dhSource === 'same_stop') dhSource = 'configured_distance';
+              }
+            } else {
+              deadheadKmTotal += (link.deadhead / 3600) * cc.deadheadSpeedKmh;
+              estimateLinks++;
+              dhSource = 'speed_estimate';
+              if (dhStatus === 'exact') dhStatus = 'estimate';
+            }
           }
         }
       }
     }
 
-    const deadheadKm = (dhStatus === 'exact' || dhStatus === 'estimate')
+    const dhNotes = [];
+    if (dhStatus === 'estimate') {
+      dhNotes.push('Estimated from configured deadhead time × ' + cc.deadheadSpeedKmh + ' km/h.');
+    } else if (dhStatus === 'matrix') {
+      dhNotes.push('Imported directed matrix (' + ((deadheadMatrix && deadheadMatrix.source) || 'routed_matrix') + '; not GPS actual).');
+    }
+    const deadheadKm = (dhStatus === 'exact' || dhStatus === 'matrix' || dhStatus === 'estimate')
       ? {
         value: round2(deadheadKmTotal),
+        rawKm: deadheadKmTotal,
         seconds: deadheadSec,
         status: dhStatus,
         source: dhSource,
-        reasons: dhStatus === 'estimate' ? ['Estimated from configured deadhead time × ' + cc.deadheadSpeedKmh + ' km/h.'] : [],
+        matrixLinks: routedMatrixLinks,
+        configuredLinks,
+        estimateLinks,
+        reasons: dhNotes,
       }
-      : { value: null, seconds: null, status: dhStatus, source: 'unavailable', reasons: dhReasons };
+      : { value: null, rawKm: null, seconds: null, status: dhStatus, source: 'unavailable', matrixLinks: 0, configuredLinks: 0, estimateLinks: 0, reasons: dhReasons };
+
+    const timeBreakdown = feasible
+      ? {
+        status: 'exact',
+        revenueHours: round2(driveSec / 3600),
+        deadheadHours: round2(deadheadSec / 3600),
+        layoverHours: round2(layoverSec / 3600),
+        paidVehicleHours: round2(vehicleSpanSec / 3600),
+        revenueSec: driveSec,
+        deadheadSec,
+        layoverSec,
+        paidSec: vehicleSpanSec,
+      }
+      : {
+        status: vehStatus,
+        revenueHours: null,
+        deadheadHours: null,
+        layoverHours: null,
+        paidVehicleHours: null,
+        revenueSec: null,
+        deadheadSec: null,
+        layoverSec: null,
+        paidSec: null,
+      };
 
     const vehicleHours = feasible
       ? { value: round2(vehicleSpanSec / 3600), status: 'exact', reasons: [] }
@@ -603,7 +904,7 @@
     const costReasons = [];
     if (serviceKm.value === null) costReasons.push('Service km incomplete');
     if (deadheadKm.value === null) costReasons.push('Deadhead km unavailable (' + deadheadKm.status + ')');
-    if (vehicleHours.value === null) costReasons.push('Vehicle hours unavailable (' + vehicleHours.status + ')');
+    if (vehicleHours.value === null) costReasons.push('Paid vehicle hours unavailable (' + vehicleHours.status + ')');
     if (vehicles.value === null) costReasons.push('Vehicle count unavailable (' + vehicles.status + ')');
 
     let operatingCost;
@@ -616,18 +917,32 @@
         reasons: costReasons,
       };
     } else {
-      const svcCost = round2(serviceKm.value * cc.costPerServiceKm);
-      const dhCost = round2(deadheadKm.value * cc.costPerDeadheadKm);
-      const vhCost = round2(vehicleHours.value * cc.costPerVehicleHour);
-      const vfCost = round2(vehicles.value * cc.costPerVehicleDay);
-      const totalCost = round2(svcCost + dhCost + vhCost + vfCost);
+      // Compute every monetary component from RAW unrounded km and RAW seconds before half-up cent rounding.
+      const svcKmRaw = serviceKm.rawKm !== null && serviceKm.rawKm !== undefined ? serviceKm.rawKm : serviceKm.value;
+      const dhKmRaw = deadheadKm.rawKm !== null && deadheadKm.rawKm !== undefined ? deadheadKm.rawKm : deadheadKm.value;
+      const svcCost = roundCents(svcKmRaw * cc.costPerServiceKm);
+      const dhCost = roundCents(dhKmRaw * cc.costPerDeadheadKm);
+      const vhCost = roundCents((vehicleSpanSec / 3600) * cc.costPerVehicleHour);
+      const vfCost = roundCents(vehicles.value * cc.costPerVehicleDay);
+      const totalCost = roundCents(svcCost + dhCost + vhCost + vfCost);
       const anyEst = serviceKm.status === 'estimate' || deadheadKm.status === 'estimate';
+      const costNotes = ['Modeled cost from configured rates (not accounting actuals).'];
+      if (anyEst) costNotes.push('Includes estimated distance inputs.');
+      if (layoverSec > driveSec && layoverSec > 0) {
+        costNotes.push('Includes ' + round2(layoverSec / 3600) + ' h layover; all gaps inside a vehicle block count as paid (no driver duties).');
+      }
       operatingCost = {
         value: totalCost,
-        status: anyEst ? 'estimate' : 'exact',
+        status: anyEst ? 'estimate' : 'modeled',
         currency: cc.currency,
-        breakdown: { serviceCost: svcCost, deadheadCost: dhCost, vehicleHoursCost: vhCost, vehicleFixedCost: vfCost },
-        reasons: anyEst ? ['Includes estimated distance inputs.'] : [],
+        breakdown: {
+          serviceCost: svcCost,
+          deadheadCost: dhCost,
+          paidVehicleHoursCost: vhCost,
+          vehicleHoursCost: vhCost, // alias for backward compat
+          vehicleFixedCost: vfCost,
+        },
+        reasons: costNotes,
       };
     }
 
@@ -645,17 +960,24 @@
       serviceKm,
       deadheadKm,
       vehicleHours,
+      timeBreakdown,
       operatingCost,
       feasible,
       costConfig: cc,
       hasFrequency,
       hasInvalidTimes,
+      deadheadMatrix: deadheadMatrix ? {
+        filename: deadheadMatrix.filename || '',
+        source: deadheadMatrix.source || '',
+        rowCount: deadheadMatrix.rowCount || 0,
+      } : null,
     };
   }
 
+  const COMPARABLE_STATUSES = new Set(['exact', 'gtfs_dist', 'geometry', 'matrix', 'modeled', 'estimate']);
   function deltaMetric(a, b) {
-    const okA = a && a.value !== null && (a.status === 'exact' || a.status === 'estimate');
-    const okB = b && b.value !== null && (b.status === 'exact' || b.status === 'estimate');
+    const okA = a && a.value !== null && COMPARABLE_STATUSES.has(a.status);
+    const okB = b && b.value !== null && COMPARABLE_STATUSES.has(b.status);
     if (!okA || !okB) {
       return {
         delta: null,
@@ -664,10 +986,24 @@
         reason: !okA ? (a?.reasons?.[0] || a?.status || 'Baseline unavailable') : (b?.reasons?.[0] || b?.status || 'Variant unavailable'),
       };
     }
-    const delta = round2(b.value - a.value);
+    const delta = roundCents(b.value - a.value);
     const pct = a.value !== 0 ? round1(((b.value - a.value) / a.value) * 100) : null;
-    const status = (a.status === 'estimate' || b.status === 'estimate') ? 'estimate' : 'exact';
+    const status = (a.status === 'estimate' || b.status === 'estimate') ? 'estimate'
+      : (a.status === 'modeled' || b.status === 'modeled') ? 'modeled'
+        : (a.status === 'matrix' || b.status === 'matrix') ? 'matrix'
+          : (a.status === 'geometry' || b.status === 'geometry') ? 'geometry'
+            : (a.status === 'gtfs_dist' || b.status === 'gtfs_dist') ? 'gtfs_dist'
+              : 'exact';
     return { delta, pct, status, reason: '' };
+  }
+
+  function compareSubMetric(aVal, bVal, okA, okB, statusA, statusB, reasonA, reasonB) {
+    if (!okA || !okB || aVal === null || bVal === null) {
+      return { delta: null, pct: null, status: 'unavailable', reason: !okA ? reasonA : reasonB };
+    }
+    const delta = roundCents(bVal - aVal);
+    const pct = aVal !== 0 ? round1(((bVal - aVal) / aVal) * 100) : null;
+    return { delta, pct, status: (statusA === 'estimate' || statusB === 'estimate') ? 'estimate' : 'exact', reason: '' };
   }
 
   function compareMetrics(a, b) {
@@ -687,6 +1023,10 @@
         ? Math.round(pair.b.headwayAvgSec - pair.a.headwayAvgSec)
         : null,
     }));
+    const tbA = a.timeBreakdown || {}, tbB = b.timeBreakdown || {};
+    const okTbA = tbA.status === 'exact', okTbB = tbB.status === 'exact';
+    const cbA = a.operatingCost && a.operatingCost.breakdown, cbB = b.operatingCost && b.operatingCost.breakdown;
+    const okCbA = Boolean(cbA), okCbB = Boolean(cbB);
     return {
       a,
       b,
@@ -697,6 +1037,18 @@
         deadheadKm: deltaMetric(a.deadheadKm, b.deadheadKm),
         vehicleHours: deltaMetric(a.vehicleHours, b.vehicleHours),
         operatingCost: deltaMetric(a.operatingCost, b.operatingCost),
+        timeBreakdown: {
+          revenueHours: compareSubMetric(tbA.revenueHours, tbB.revenueHours, okTbA, okTbB, 'exact', 'exact', tbA.status || 'unavailable', tbB.status || 'unavailable'),
+          deadheadHours: compareSubMetric(tbA.deadheadHours, tbB.deadheadHours, okTbA, okTbB, 'exact', 'exact', tbA.status || 'unavailable', tbB.status || 'unavailable'),
+          layoverHours: compareSubMetric(tbA.layoverHours, tbB.layoverHours, okTbA, okTbB, 'exact', 'exact', tbA.status || 'unavailable', tbB.status || 'unavailable'),
+          paidVehicleHours: compareSubMetric(tbA.paidVehicleHours, tbB.paidVehicleHours, okTbA, okTbB, 'exact', 'exact', tbA.status || 'unavailable', tbB.status || 'unavailable'),
+        },
+        costBreakdown: {
+          serviceCost: compareSubMetric(cbA?.serviceCost, cbB?.serviceCost, okCbA, okCbB, a.serviceKm.status, b.serviceKm.status, a.operatingCost.status, b.operatingCost.status),
+          deadheadCost: compareSubMetric(cbA?.deadheadCost, cbB?.deadheadCost, okCbA, okCbB, a.deadheadKm.status, b.deadheadKm.status, a.operatingCost.status, b.operatingCost.status),
+          paidVehicleHoursCost: compareSubMetric(cbA?.paidVehicleHoursCost, cbB?.paidVehicleHoursCost, okCbA, okCbB, 'exact', 'exact', a.operatingCost.status, b.operatingCost.status),
+          vehicleFixedCost: compareSubMetric(cbA?.vehicleFixedCost, cbB?.vehicleFixedCost, okCbA, okCbB, 'exact', 'exact', a.operatingCost.status, b.operatingCost.status),
+        },
       },
       directions,
     };
@@ -712,6 +1064,21 @@
       lineId: project.lineId,
       day: project.day,
       costConfig: project.costConfig,
+      ...(project.deadheadMatrix ? {
+        deadheadMatrix: {
+          filename: project.deadheadMatrix.filename || '',
+          source: project.deadheadMatrix.source || '',
+          importedAt: project.deadheadMatrix.importedAt || '',
+          rows: Object.values(project.deadheadMatrix.entries || {}).map((r) => ({
+            from_stop_id: r.fromStopId,
+            to_stop_id: r.toStopId,
+            distance_km: r.distanceKm,
+            duration_sec: r.durationSec,
+            source: r.source,
+            notes: r.notes,
+          })),
+        },
+      } : {}),
       activeId: project.activeId,
       compareIds: project.compareIds,
       scenarios: project.scenarios.map((s) => ({
@@ -751,6 +1118,13 @@
 
     const costCheck = validateCostConfig(data.costConfig || DEFAULT_COST_CONFIG);
     if (!costCheck.ok) return { ok: false, error: 'Invalid costConfig: ' + costCheck.error };
+
+    let deadheadMatrix = null;
+    if (data.deadheadMatrix !== undefined && data.deadheadMatrix !== null) {
+      const mCheck = validateDeadheadMatrix(data.deadheadMatrix);
+      if (!mCheck.ok) return { ok: false, error: 'Invalid deadheadMatrix: ' + mCheck.error };
+      deadheadMatrix = mCheck.matrix;
+    }
 
     const seenIds = new Set();
     const seenNames = new Set();
@@ -818,6 +1192,7 @@
         lineId: typeof data.lineId === 'string' ? data.lineId : '',
         day: Number.isInteger(data.day) ? data.day : null,
         costConfig: costCheck.config,
+        ...(deadheadMatrix ? { deadheadMatrix } : {}),
         activeId,
         compareIds: { a: compA, b: compB },
         scenarios,
@@ -891,6 +1266,16 @@
       ['Deadhead distance', cc.distanceUnit, fmtVal(a.deadheadKm), a.deadheadKm.status, fmtVal(b.deadheadKm), b.deadheadKm.status, fmtDelta(deltas.deadheadKm), fmtPct(deltas.deadheadKm), deltas.deadheadKm.reason || deltas.deadheadKm.status],
       ['Vehicle hours', 'hours', fmtVal(a.vehicleHours), a.vehicleHours.status, fmtVal(b.vehicleHours), b.vehicleHours.status, fmtDelta(deltas.vehicleHours), fmtPct(deltas.vehicleHours), deltas.vehicleHours.reason || deltas.vehicleHours.status],
       ['Operating cost', cc.currency, fmtVal(a.operatingCost), a.operatingCost.status, fmtVal(b.operatingCost), b.operatingCost.status, fmtDelta(deltas.operatingCost), fmtPct(deltas.operatingCost), deltas.operatingCost.reason || deltas.operatingCost.status],
+      [],
+      ['Time & Cost Breakdown (no double counting)', 'Unit', nameA, nameA + ' Status', nameB, nameB + ' Status', 'Delta (' + nameB + ' - ' + nameA + ')', 'Delta %', 'Notes'],
+      ['Revenue trip hours', 'hours', a.timeBreakdown?.revenueHours ?? 'N/A', a.timeBreakdown?.status || 'unavailable', b.timeBreakdown?.revenueHours ?? 'N/A', b.timeBreakdown?.status || 'unavailable', fmtDelta(deltas.timeBreakdown?.revenueHours), fmtPct(deltas.timeBreakdown?.revenueHours), 'Scheduled trip durations'],
+      ['Deadhead hours', 'hours', a.timeBreakdown?.deadheadHours ?? 'N/A', a.timeBreakdown?.status || 'unavailable', b.timeBreakdown?.deadheadHours ?? 'N/A', b.timeBreakdown?.status || 'unavailable', fmtDelta(deltas.timeBreakdown?.deadheadHours), fmtPct(deltas.timeBreakdown?.deadheadHours), 'Non-revenue repositioning'],
+      ['Layover hours', 'hours', a.timeBreakdown?.layoverHours ?? 'N/A', a.timeBreakdown?.status || 'unavailable', b.timeBreakdown?.layoverHours ?? 'N/A', b.timeBreakdown?.status || 'unavailable', fmtDelta(deltas.timeBreakdown?.layoverHours), fmtPct(deltas.timeBreakdown?.layoverHours), 'Idle wait between trips'],
+      ['Paid vehicle hours (total)', 'hours', a.timeBreakdown?.paidVehicleHours ?? 'N/A', a.timeBreakdown?.status || 'unavailable', b.timeBreakdown?.paidVehicleHours ?? 'N/A', b.timeBreakdown?.status || 'unavailable', fmtDelta(deltas.timeBreakdown?.paidVehicleHours), fmtPct(deltas.timeBreakdown?.paidVehicleHours), 'Block span = revenue + deadhead + layover'],
+      ['Service km cost', cc.currency, a.operatingCost?.breakdown?.serviceCost ?? 'N/A', a.operatingCost.status, b.operatingCost?.breakdown?.serviceCost ?? 'N/A', b.operatingCost.status, fmtDelta(deltas.costBreakdown?.serviceCost), fmtPct(deltas.costBreakdown?.serviceCost), 'serviceKm * costPerServiceKm'],
+      ['Deadhead km cost', cc.currency, a.operatingCost?.breakdown?.deadheadCost ?? 'N/A', a.operatingCost.status, b.operatingCost?.breakdown?.deadheadCost ?? 'N/A', b.operatingCost.status, fmtDelta(deltas.costBreakdown?.deadheadCost), fmtPct(deltas.costBreakdown?.deadheadCost), 'deadheadKm * costPerDeadheadKm'],
+      ['Paid vehicle time cost', cc.currency, a.operatingCost?.breakdown?.paidVehicleHoursCost ?? 'N/A', a.operatingCost.status, b.operatingCost?.breakdown?.paidVehicleHoursCost ?? 'N/A', b.operatingCost.status, fmtDelta(deltas.costBreakdown?.paidVehicleHoursCost), fmtPct(deltas.costBreakdown?.paidVehicleHoursCost), 'paidVehicleHours * costPerVehicleHour'],
+      ['Fixed vehicle/day cost', cc.currency, a.operatingCost?.breakdown?.vehicleFixedCost ?? 'N/A', a.operatingCost.status, b.operatingCost?.breakdown?.vehicleFixedCost ?? 'N/A', b.operatingCost.status, fmtDelta(deltas.costBreakdown?.vehicleFixedCost), fmtPct(deltas.costBreakdown?.vehicleFixedCost), 'vehicles * costPerVehicleDay'],
     ];
 
     const dirRows = [
@@ -919,6 +1304,9 @@
       ['Formula', 'serviceKm * costPerServiceKm + deadheadKm * costPerDeadheadKm + vehicleHours * costPerVehicleHour + vehicles * costPerVehicleDay', 'Incomplete/unknown/infeasible/stale inputs yield N/A rather than partial totals'],
       ['Baseline distance source', a.serviceKm.source, a.serviceKm.status],
       ['Variant distance source', b.serviceKm.source, b.serviceKm.status],
+      ['shape_dist_traveled unit', cc.shapeDistUnit || 'unknown', 'Explicit unit required before using shape_dist_traveled'],
+      ['Baseline coverage', a.serviceKm.coverage ? (a.serviceKm.coverage.shapeDistTrips + ' shape_dist, ' + a.serviceKm.coverage.shapeGeometryTrips + ' shape_geom, ' + a.serviceKm.coverage.estimateTrips + ' estimate, ' + a.serviceKm.coverage.missingTrips + ' missing') : 'N/A', (a.serviceKm.coverage?.pctExact ?? 0) + '% non-estimate'],
+      ['Deadhead matrix', a.deadheadMatrix ? (a.deadheadMatrix.filename + ' (' + a.deadheadMatrix.rowCount + ' directed rows)') : 'None loaded', a.deadheadMatrix ? a.deadheadMatrix.source : ''],
       ['Notes', cc.assumptionsNote, ''],
     ];
 
@@ -1042,7 +1430,9 @@
       + '<tr><th>Vehicle day rate</th><td>' + escapeHtml(cc.costPerVehicleDay + ' ' + cc.currency + '/vehicle') + '</td></tr>'
       + '<tr><th>Deadhead speed</th><td>' + escapeHtml(cc.deadheadSpeedKmh + ' km/h') + '</td></tr>'
       + '<tr><th>Distance source</th><td>' + escapeHtml(nameA + ': ' + a.serviceKm.source + ' · ' + nameB + ': ' + b.serviceKm.source) + '</td></tr>'
-      + '<tr><th>Formula</th><td>serviceKm × costPerServiceKm + deadheadKm × costPerDeadheadKm + vehicleHours × costPerVehicleHour + vehicles × costPerVehicleDay</td></tr>'
+      + '<tr><th>shape_dist_traveled unit</th><td>' + escapeHtml(cc.shapeDistUnit || 'unknown') + '</td></tr>'
+      + '<tr><th>Deadhead matrix</th><td>' + escapeHtml(a.deadheadMatrix ? (a.deadheadMatrix.filename + ' · ' + a.deadheadMatrix.rowCount + ' directed rows · ' + a.deadheadMatrix.source) : 'None loaded') + '</td></tr>'
+      + '<tr><th>Formula</th><td>serviceKm × costPerServiceKm + deadheadKm × costPerDeadheadKm + paidVehicleHours × costPerVehicleHour + vehicles × costPerVehicleDay (paidVehicleHours = revenue + deadhead + layover, no double counting)</td></tr>'
       + '</tbody></table>'
       + '<p class="note">' + escapeHtml(cc.assumptionsNote) + ' Incomplete distances, unknown transfers, infeasible plans and stale assignments are never reported as exact totals.</p>'
       + '</body></html>';
@@ -1053,6 +1443,8 @@
     PROJECT_VERSION,
     DEFAULT_COST_CONFIG,
     ALLOWED_CURRENCIES,
+    ALLOWED_SHAPE_DIST_UNITS,
+    roundCents,
     cloneEdit,
     validateScenarioName,
     validateCostConfig,
@@ -1064,8 +1456,15 @@
     deleteScenario,
     updateScenarioEdit,
     switchScenario,
+    convertDistanceToKm,
+    matrixKey,
+    validateDeadheadMatrix,
+    parseDeadheadMatrixCsv,
+    parseDeadheadMatrixJson,
+    mergeMatrixIntoBlkCfg,
     haversineKm,
     polylineKm,
+    shapeDistSpanKm,
     tripDistanceKm,
     computeScenarioMetrics,
     compareMetrics,
