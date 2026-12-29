@@ -1,0 +1,3 @@
+from_stop_id,to_stop_id,distance_km,duration_sec,source,notes
+0008,1020,9.61,1020,example_offline_matrix,Directed Keskustori I to Lentavanniemi C (illustrative example matching line 20 shape 413157755)
+1020,0008,9.71,1080,example_offline_matrix,Directed Lentavanniemi C to Keskustori I (illustrative example matching line 20 shape 2319876787)

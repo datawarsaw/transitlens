@@ -152,18 +152,18 @@ test('known fixture calculations: trips, directional headways, overnight, servic
   assert.equal(inDir.tripCount, 2);
   assert.equal(inDir.headwayAvgSec, 900);
 
-  // Service km = 6 trips * 10 km = 60 km exact
+  // Service km = 6 trips * 10 km = 60 km (gtfs_dist, never claiming road odometer exact)
   assert.equal(metrics.serviceKm.value, 60);
-  assert.equal(metrics.serviceKm.status, 'exact');
+  assert.equal(metrics.serviceKm.status, 'gtfs_dist');
 
   // Deadhead km = 5 km explicit (T3 S2 -> T6 S1)
   assert.equal(metrics.deadheadKm.value, 5);
   assert.equal(metrics.deadheadKm.status, 'exact');
 
-  // Operating cost = 60*4 + 5*2 + vehicleHours*50 + 2*100
+  // Operating cost = 60*4 + 5*2 + vehicleHours*50 + 2*100 (modeled, never accounting exact)
   const expected = Math.round((60 * 4 + 5 * 2 + metrics.vehicleHours.value * 50 + 2 * 100) * 100) / 100;
   assert.equal(metrics.operatingCost.value, expected);
-  assert.equal(metrics.operatingCost.status, 'exact');
+  assert.equal(metrics.operatingCost.status, 'modeled');
   assert.equal(metrics.operatingCost.currency, 'EUR');
 });
 
@@ -329,4 +329,105 @@ test('printable HTML report escapes user-supplied HTML/script content', () => {
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(!html.includes('<img src=x'));
   assert.ok(html.includes('Delta (Variant &lt;img src=x onerror=alert(1)&gt; − &lt;b&gt;Baseline&lt;/b&gt;)'));
+});
+
+test('P14.1: shape_dist_traveled requires explicit unit and rejects decreasing/partial values', () => {
+  assert.equal(SC.shapeDistSpanKm([0, 5, 10], 'unknown'), null);
+  assert.equal(SC.shapeDistSpanKm([0, 5, 10], 'km'), 10);
+  assert.equal(SC.shapeDistSpanKm([0, 5000, 10000], 'm'), 10);
+  assert.ok(Math.abs(SC.shapeDistSpanKm([0, 1], 'mi') - 1.609344) < 1e-6);
+  assert.equal(SC.shapeDistSpanKm([0, 6, 4], 'km'), null); // decreasing
+  assert.equal(SC.shapeDistSpanKm([0, '', 10], 'km'), null); // partial coverage
+
+  const stops = [
+    { id: '0008', name: 'Keskustori I', lat: '61.4981', lon: '23.7609' },
+    { id: '1020', name: 'Lentavanniemi C', lat: '61.5190', lon: '23.6880' },
+  ];
+  const tripWithDist = { id: 'T1', stops: [0, 1], dist: ['0', '9610'], shape: 'S1' };
+  const shapes = new Map([['S1', [
+    { lat: '61.4981', lon: '23.7609', order: 1 },
+    { lat: '61.5100', lon: '23.7200', order: 2 },
+    { lat: '61.5190', lon: '23.6880', order: 3 },
+  ]]]);
+
+  // unknown unit -> ignores shape_dist_traveled, uses matched shape_geometry (NOT stop estimate, NOT exact odometer)
+  const gRes = SC.tripDistanceKm({ id: 'T1', trip: tripWithDist }, stops, shapes, 'unknown');
+  assert.equal(gRes.source, 'shape_geometry');
+  assert.equal(gRes.status, 'geometry');
+
+  // explicit m -> uses shape_dist_traveled = 9.61 km (gtfs_dist)
+  const dRes = SC.tripDistanceKm({ id: 'T1', trip: tripWithDist }, stops, shapes, 'm');
+  assert.equal(dRes.source, 'shape_dist_traveled');
+  assert.equal(dRes.status, 'gtfs_dist');
+  assert.ok(Math.abs(dRes.km - 9.61) < 1e-6);
+});
+
+test('P14.1: directed deadhead CSV/JSON matrix preserves leading zeros, rejects conflicts, and flags infeasible gaps', () => {
+  const csv = [
+    'from_stop_id,to_stop_id,distance_km,duration_sec,source,notes',
+    '0008,1020,9.61,1020,nysse_shape_proxy,Directed 0008->1020',
+    '1020,0008,9.71,1080,nysse_shape_proxy,Directed 1020->0008',
+  ].join('\n');
+  const parsed = SC.parseDeadheadMatrixCsv(csv, 'matrix.csv');
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.matrix.rowCount, 2);
+  assert.equal(parsed.matrix.entries[SC.matrixKey('0008', '1020')].distanceKm, 9.61);
+  assert.equal(parsed.matrix.entries[SC.matrixKey('1020', '0008')].distanceKm, 9.71);
+
+  // Conflicting duplicate directed pair rejected
+  const badDup = csv + '\n0008,1020,12.0,1020,other,conflict';
+  assert.equal(SC.parseDeadheadMatrixCsv(badDup, 'bad.csv').ok, false);
+  // Missing required column rejected
+  assert.equal(SC.parseDeadheadMatrixCsv('from_stop_id,to_stop_id\n0008,1020', 'bad.csv').ok, false);
+  // Negative distance rejected
+  assert.equal(SC.parseDeadheadMatrixCsv('from_stop_id,to_stop_id,distance_km,duration_sec\n0008,1020,-1,60', 'bad.csv').ok, false);
+
+  // Test non-zero directed deadhead + paid vehicle time (NO double counting)
+  const stops = [
+    { id: '0008', name: 'Keskustori I', lat: '61.4981', lon: '23.7609' },
+    { id: '1020', name: 'Lentavanniemi C', lat: '61.5190', lon: '23.6880' },
+  ];
+  const routes = [{ id: '20', short: '20', long: 'Test', type: 3 }];
+  const day = 20824;
+  const days = new Map([['WK', new Set([day])]]);
+  // Two outbound trips on SAME block B1 -> requires deadhead 1020 -> 0008 between them!
+  const t1 = { id: 'T1', route: 0, service: 'WK', direction: '0', dir: 0, block: 'B1', headsign: 'L', stops: [0, 1], arr: [3600, 4620], dep: [3600, 4620], refs: [], frequency: false, shape: '', distanceKm: 9.61 };
+  const t2 = { id: 'T2', route: 0, service: 'WK', direction: '0', dir: 0, block: 'B1', headsign: 'L', stops: [0, 1], arr: [6000, 7020], dep: [6000, 7020], refs: [], frequency: false, shape: '', distanceKm: 9.61 };
+  const trips = [t1, t2];
+  const groups = [{ key: 'out', stops: [0, 1], headsigns: ['L'], trips, byId: new Map(trips.map((t) => [t.id, t])), rows: new Map(trips.map((t) => [t.id, [0, 1]])) }];
+
+  // Gap = 6000 - 4620 = 1380 s. Matrix 1020->0008 duration = 1080 s, minLayover = 300 s -> layover = 300 s (EXACT BOUNDARY!)
+  const okMetrics = SC.computeScenarioMetrics({
+    edit: TC.start(), groups, allTrips: trips, mates: [], days, day, scope: new Set([day]), stops, routes,
+    blkCfg: { minLayover: 300, deadheads: {} },
+    deadheadMatrix: parsed.matrix,
+  });
+  assert.equal(okMetrics.feasible, true);
+  assert.equal(okMetrics.deadheadKm.value, 9.71);
+  assert.equal(okMetrics.deadheadKm.source, 'routed_matrix');
+  assert.equal(okMetrics.deadheadKm.status, 'exact');
+  // No double counting: revenue + deadhead + layover === paidSec
+  const tb = okMetrics.timeBreakdown;
+  assert.equal(tb.revenueSec + tb.deadheadSec + tb.layoverSec, tb.paidSec);
+  assert.equal(tb.deadheadSec, 1080);
+  assert.equal(tb.layoverSec, 300);
+
+  // Matrix duration exceeding available gap -> MUST be infeasible, zero bogus saving!
+  const tooSlow = SC.parseDeadheadMatrixCsv('from_stop_id,to_stop_id,distance_km,duration_sec,source\n1020,0008,9.71,1500,too_slow', 'slow.csv');
+  const badMetrics = SC.computeScenarioMetrics({
+    edit: TC.start(), groups, allTrips: trips, mates: [], days, day, scope: new Set([day]), stops, routes,
+    blkCfg: { minLayover: 300, deadheads: {} },
+    deadheadMatrix: tooSlow.matrix,
+  });
+  assert.equal(badMetrics.feasible, false);
+  assert.equal(badMetrics.operatingCost.value, null);
+  assert.equal(badMetrics.deadheadKm.value, null);
+  assert.equal(badMetrics.deadheadKm.status, 'infeasible');
+
+  // Round-trip save/reopen preserves deadheadMatrix AND backward-compat v1 without matrix works!
+  let proj = SC.createProject({ feedMeta: { name: 't.zip', fingerprint: 'f' }, lineId: '20', day, initialEdit: TC.start() });
+  proj = { ...proj, deadheadMatrix: parsed.matrix };
+  const reopened = SC.parseAndValidateProject(SC.serializeProject(proj), { fingerprint: 'f' });
+  assert.equal(reopened.ok, true);
+  assert.equal(reopened.project.deadheadMatrix.rowCount, 2);
 });
