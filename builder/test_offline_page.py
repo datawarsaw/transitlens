@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 OFFLINE = Path(__file__).resolve().parent / "offline"
-SHA256 = "be1dd6c355f099dc44208692eeb070733f355f0c1da28305ef19e75d8349cfc7"
+SHA256 = "d7db78363b3cb61773bc92173adf006acdc73a7fd4f0d3e0d8d79e99045b2946"
 
 
 class OfflinePageTest(unittest.TestCase):
@@ -79,6 +79,8 @@ class OfflinePageTest(unittest.TestCase):
             self.assertIn((OFFLINE / "blocks" / name).read_text(encoding="utf-8").strip(), self.page, name)
         for name in ("duties-core.js", "duties-view.js", "duties-ui.js", "duties-ui.css"):
             self.assertIn((OFFLINE / "duties" / name).read_text(encoding="utf-8").strip(), self.page, name)
+        for name in ("transfers-core.js", "transfers-view.js", "transfers-ui.js", "transfers-ui.css"):
+            self.assertIn((OFFLINE / "transfers" / name).read_text(encoding="utf-8").strip(), self.page, name)
         for name in ("scenarios-core.js", "scenarios-routing.js", "scenarios-view.js", "scenarios-ui.js", "scenarios-ui.css"):
             self.assertIn((OFFLINE / "scenarios" / name).read_text(encoding="utf-8").strip(), self.page, name)
         for name in ("times-core.js", "times-view.js", "times-ui.js", "times-ui.css"):

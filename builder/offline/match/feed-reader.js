@@ -162,7 +162,7 @@
     if (!zip && !/\.(?:txt|csv)$/i.test(fileName)) fail('Choose a GTFS .zip file or its stops.txt.');
     const stops = [], routes = [], notes = [], index = new Map(), twice = new Set();
     let blank = 0;
-    const stopTable = table('stops.txt', ['stop_id', 'stop_name'], ['stop_lat', 'stop_lon', 'platform_code', 'location_type', 'stop_code'], ([id, name, lat, lon, platform, type, code]) => {
+    const stopTable = table('stops.txt', ['stop_id', 'stop_name'], ['stop_lat', 'stop_lon', 'platform_code', 'location_type', 'stop_code', 'parent_station'], ([id, name, lat, lon, platform, type, code, parent]) => {
       id = id.trim(); name = clean(name);
       if (!id || !name) { blank++; return; }
       if (index.has(id)) { twice.add(id); return; }
@@ -170,7 +170,7 @@
       lat = number(lat, 90); lon = number(lon, 180);
       if (!lat || !lon || (+lat === 0 && +lon === 0)) lat = lon = '';
       index.set(id, stops.length);
-      stops.push({ id, name, lat, lon, platform: clean(platform), code: clean(code), type: type.trim() || '0' });
+      stops.push({ id, name, lat, lon, platform: clean(platform), code: clean(code), parent: clean(parent), type: type.trim() || '0' });
     });
     let files = null, odd = 0;
     if (zip) {

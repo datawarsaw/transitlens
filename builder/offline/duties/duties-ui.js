@@ -31,7 +31,21 @@ window.DutiesUI = (function () {
     const manualDeadheads = (M.blk && M.blk.deadheads) ? M.blk.deadheads : {};
     const deadheadMatrix = (M.scn && M.scn.deadheadMatrix) ? M.scn.deadheadMatrix : null;
     const driverTravel = u.driverTravel || {};
-    return DC.mergeTransfers({ manualDeadheads, deadheadMatrix, driverTravel });
+    const base = DC.mergeTransfers({ manualDeadheads, deadheadMatrix, driverTravel });
+    if (window.TransfersUI && M.trf) {
+      const trf = window.TransfersUI.effectiveTransfers(M, base.deadheads);
+      const deadheadSources = { ...base.deadheadSources, ...(trf.vehicleSources || {}) };
+      const mergedDriver = { ...base.driverTravel, ...(trf.driverTravel || {}) };
+      return {
+        deadheads: trf.vehicleDeadheads,
+        deadheadSources,
+        driverTravel: mergedDriver,
+        manualCount: base.manualCount,
+        matrixCount: base.matrixCount,
+        driverTravelCount: Object.keys(mergedDriver).length,
+      };
+    }
+    return base;
   }
 
   function cfgFromUi(M) {

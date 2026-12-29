@@ -46,7 +46,8 @@ window.BlocksUI = (function () {
     const routes = M.feed.routes;
     const days = M.data.days;
     const mates = M.data.mates;
-    const bCfg = { minLayover: cfg.minLayover, deadheads: cfg.deadheads, allBlocks: M.data.allBlocks || [] };
+    const eff = (window.TransfersUI && M.trf) ? window.TransfersUI.effectiveTransfers(M, cfg.deadheads) : { vehicleDeadheads: cfg.deadheads };
+    const bCfg = { minLayover: cfg.minLayover, deadheads: eff.vehicleDeadheads, allBlocks: M.data.allBlocks || [] };
     const dayInfo = M.dayList.length
       ? BC.buildDay(M.day, allTrips, mates, edit, days, scope, stops, routes, bCfg, false)
       : { day: M.day, vehicles: [], unassigned: [], conflicts: [], unknownTransfers: [], stats: { vehicleCount: 0, assignedTrips: 0, unassignedTrips: 0, conflictCount: 0, unknownTransferCount: 0, overlapCount: 0, deadheadConflictCount: 0, shortLayoverCount: 0, overnightCount: 0 } };

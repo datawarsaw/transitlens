@@ -2,6 +2,6 @@
   "name": "transitlens-pdf-import",
   "private": true,
   "description": "Builds the PDF import, stop matching, feed update, route editor and Timetable Studio parts of builder/offline/index.html",
-  "scripts": { "build": "node build.mjs", "check": "node build.mjs --check", "test": "node --test pdf-table.test.js ../match/match.test.js ../update/update.test.js ../update/new-stops.test.js ../route/roads.test.js ../route/route.test.js ../times/times.test.js ../blocks/blocks.test.js ../duties/duties.test.js ../scenarios/scenarios.test.js" },
+  "scripts": { "build": "node build.mjs", "check": "node build.mjs --check", "test": "node --test pdf-table.test.js ../match/match.test.js ../update/update.test.js ../update/new-stops.test.js ../route/roads.test.js ../route/route.test.js ../times/times.test.js ../blocks/blocks.test.js ../duties/duties.test.js ../transfers/transfers.test.js ../scenarios/scenarios.test.js" },
   "devDependencies": { "esbuild": "0.28.2", "pdfjs-dist": "6.5.438" }
 }
