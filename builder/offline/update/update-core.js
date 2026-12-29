@@ -378,7 +378,7 @@
     return { items: list, outside: [...outside.values()], scope: sorted(scope), more: sorted(extra), beyond: sorted(beyond) };
   }
   // Changes if anything that the user saw changes. An approval counts only for exactly this content.
-  const stamp = (it) => JSON.stringify([it.id, it.days, it.next ? [it.next.arr, it.next.dep, it.next.stops, it.next.est, it.next.added, it.next.shape && it.next.shape.key] : null, it.trip ? [it.trip.service, it.trip.arr, it.trip.dep] : null, it.like ? it.like.id : null, it.blocked, it.notes]);
+  const stamp = (it) => JSON.stringify([it.id, it.days, it.next ? [it.next.arr, it.next.dep, it.next.stops, it.next.est, it.next.added, it.next.shape && it.next.shape.key, it.next.block === undefined ? null : it.next.block] : null, it.trip ? [it.trip.service, it.trip.arr, it.trip.dep, it.trip.block || ''] : null, it.like ? it.like.id : null, it.blocked, it.notes]);
 
   /* ---------- plan ---------- */
   // Approved items -> what happens to each trip, new trips and new services.
@@ -403,7 +403,7 @@
       const { arr, dep, est, put, stops, from, along, shape, added } = it.next;
       for (const s of added) if (!result.stops.some((x) => x.stop === s.stop)) result.stops.push(s);
       if (shape && !result.shapes.some((x) => x.key === shape.key)) result.shapes.push(shape);
-      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(it.next.exact ? { exact: true } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
+      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(it.next.exact ? { exact: true } : {}), ...(it.next.block !== undefined ? { block: it.next.block } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
     };
     for (const it of approved) {
       if (it.kind === 'added') continue;
@@ -425,13 +425,14 @@
     for (const it of approved) {
       if (it.kind !== 'added') continue;
       result.expect[it.like.id] = proof(it.like);
-      // A new trip has no vehicle block, because nobody has planned a vehicle for it.
-      result.added.push({ ...version(it), like: it.like.id, service: serviceFor(it.like.service, new Set(it.days)), noBlock: true, fresh: true });
+      // A new trip has no vehicle block unless one was explicitly assigned.
+      const v = version(it);
+      result.added.push({ ...v, like: it.like.id, service: serviceFor(it.like.service, new Set(it.days)), ...(v.block !== undefined ? { noBlock: v.block === '' } : { noBlock: true }), fresh: true });
     }
-    // A moved trip must not overlap another trip of the same vehicle block.
+    // A moved trip must not overlap another trip of the same vehicle block (unless block was explicitly managed in Vehicle Blocks).
     const still = mates.filter((m) => !result.trips[m.id]).map((m) => ({ id: m.id, block: m.block, days: days.get(m.service), span: m.span }));
     for (const a of running) {
-      if (!a.at || !a.trip.block) continue;
+      if (!a.at || a.at.block !== undefined || !a.trip.block) continue;
       const others = [...still.filter((m) => m.block === a.trip.block), ...running.filter((b) => b !== a && b.trip.block === a.trip.block && !(b.at && b.at.noBlock))];
       if (others.some((b) => a.span[0] < b.span[1] && b.span[0] < a.span[1] && [...a.days].some((d) => b.days.has(d)))) { a.at.noBlock = true; result.cleared.push(a.trip.id); }
     }
@@ -460,7 +461,25 @@
       const a = want.get(d) || new Map(), b = have.get(d) || new Map();
       if (a.size !== b.size || [...a].some(([k, n]) => b.get(k) !== n)) wrong.push(d);
     }
-    return { days: want.size, wrong: sorted(wrong) };
+    // Check block_id integrity whenever any approved item explicitly specifies a block assignment.
+    if (approved.some((it) => it.next && it.next.block !== undefined)) {
+      const blockRuns = (feed, blockFor) => {
+        const out = new Map();
+        for (const t of feed.trips) for (const d of feed.days.get(t.service) || []) { if (!out.has(d)) out.set(d, new Map()); const m = out.get(d), k = JSON.stringify([signature(t), blockFor(t)]); m.set(k, (m.get(k) || 0) + 1); }
+        return out;
+      };
+      const wantB = blockRuns(before, (t) => t.block || ''), haveB = blockRuns(after, (t) => t.block || '');
+      const changeB = (d, k, by) => { if (!wantB.has(d)) wantB.set(d, new Map()); const m = wantB.get(d), n = (m.get(k) || 0) + by; if (n) m.set(k, n); else m.delete(k); };
+      for (const it of approved) for (const d of it.days) {
+        if (it.trip) changeB(d, JSON.stringify([signature(it.trip), it.trip.block || '']), -1);
+        if (it.next) { const blk = it.next.block !== undefined ? it.next.block : (it.trip ? (it.trip.block || '') : ''); changeB(d, JSON.stringify([signature(it.trip || it.like, it.next), blk]), 1); }
+      }
+      for (const d of new Set([...wantB.keys(), ...haveB.keys()])) {
+        const a = wantB.get(d) || new Map(), b = haveB.get(d) || new Map();
+        if (a.size !== b.size || [...a].some(([k, n]) => b.get(k) !== n)) wrong.push(d);
+      }
+    }
+    return { days: want.size, wrong: sorted(new Set(wrong)) };
   }
 
   /* ---------- before and after ---------- */
@@ -543,14 +562,14 @@
 
   /* ---------- report ---------- */
   // "after", trips, services, shapes and dates of approved changes come from the finished ZIP (done.applied), not from the plan.
-  function report({ feed, timetable, updated, result, items, done, routes, stops, edit, studio }) {
+  function report({ feed, timetable, updated, result, items, done, routes, stops, edit, studio, blocks }) {
     const hm = (t) => (t === null || t === undefined ? '–' : hours(t)), full = (t) => (t === null ? '' : hours(t) + ':' + String(t % 60).padStart(2, '0')), id = (s) => stops[s].id;
     const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: it.trip ? it.trip.id : null, based_on: it.like ? it.like.id : null, dates: it.days.map(fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
     const names = new Map(stops.map((s) => [s.id, s.name]));
     let estimated = 0;
     const applied = (it) => {
       const w = done.applied.find((a) => a.item === it.id), gone = it.kind === 'missing';
-      const written = { trip_id: w.trip, service_id: w.service, shape_id: w.shape, other_dates: w.rest.map(fromDay) };
+      const written = { trip_id: w.trip, service_id: w.service, shape_id: w.shape, ...(blocks || (it.next && it.next.block !== undefined) ? { block_id: w.block ?? '' } : {}), other_dates: w.rest.map(fromDay) };
       const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c) => {
         const { j } = c, off = gone || j < 0, now = off ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = off ? id(c.stop) : w.stops[j];
         if (c.estimated) estimated++;
@@ -565,7 +584,7 @@
       estimated_times: estimated, estimate_note: studio ? 'No time is an estimate. "set_by" says how each time was set: typed or dragged (hand), moved with the departure (moved), or calculated from the journey time or dwell that the user set (rule).' : edit ? 'Times with "estimated": true are calculated from the length of the way and the speed. Nobody has confirmed them.' : 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
       new_stops: done.stops.map((s) => ({ stop_id: s.id, stop_name: s.name, stop_lat: s.lat, stop_lon: s.lon, empty_columns: s.empty })),
       new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: s.note || 'Straight lines to the new stops. They do not follow roads.' })),
-      ...(edit ? { route_edit: edit } : {}), ...(studio ? { timetable_edit: studio } : {}),
+      ...(edit ? { route_edit: edit } : {}), ...(studio ? { timetable_edit: studio } : {}), ...(blocks ? { vehicle_blocks: blocks } : {}),
       approved, not_approved: result.items.filter((i) => i.kind !== 'same' && !items.includes(i)).map((i) => ({ ...row(i), blocked: i.blocked || null })), unchanged: result.items.filter((i) => i.kind === 'same').map((i) => i.trip.id), not_compared: result.outside.map((o) => o.trip.id),
       new_trips: done.added, new_services: done.services, files: done.files, check: done.check,
     };

@@ -67,19 +67,31 @@
         if (!id || all.has(id)) fail('trips.txt contains trip ' + id + ' twice.');
         all.add(id);
         const r = wanted.get(route.trim());
-        if (r === undefined) { if (block) { if (!blocks.has(block)) blocks.set(block, []); blocks.get(block).push([id, service]); } return; }
+        if (r === undefined) { if (block) { if (!blocks.has(block)) blocks.set(block, []); blocks.get(block).push([id, service, route.trim(), clean(headsign), direction.trim()]); } return; }
         if (!days.has(service)) fail('Trip ' + id + ' uses service ' + service + ', which has no calendar.');
         if (trips.size >= LIMIT.trips) fail('These lines have more than ' + LIMIT.trips + ' trips.');
         trips.set(id, { id, route: r, service, headsign: clean(headsign), direction: direction.trim(), shape, block, refs: [], frequency: false, stops: [], arr: [], dep: [], seq: [], tp: [], dist: [] });
       });
-      // Other trips of the same vehicles, on any line.
+      // Other trips sharing vehicle blocks on any line. When the whole feed fits inside LIMIT.mates, include
+      // other-line blocks too so manual reassignment onto another line's block is checked for overlaps.
       const used = new Set([...trips.values()].map((t) => t.block).filter(Boolean));
-      for (const b of used) for (const [id, service] of blocks.get(b) || []) { if (mates.size >= LIMIT.mates) fail('Too many trips share the vehicle blocks of these lines.'); mates.set(id, { id, block: b, service, span: [Infinity, -Infinity] }); }
+      let totalMateCount = 0;
+      for (const list of blocks.values()) totalMateCount += list.length;
+      const blockKeys = totalMateCount <= LIMIT.mates ? blocks.keys() : used;
+      for (const b of blockKeys) for (const [id, service, routeId, headsign, direction] of blocks.get(b) || []) { if (mates.size >= LIMIT.mates) fail('Too many trips share the vehicle blocks of these lines.'); mates.set(id, { id, block: b, service, routeId, headsign, direction, span: [Infinity, -Infinity], firstSeq: Infinity, lastSeq: -Infinity, firstStop: -1, lastStop: -1 }); }
       const both = { has: (id) => trips.has(id) || mates.has(id) };
       let kept = 0;
       await read('stop_times.txt', ['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'], ['timepoint', 'shape_dist_traveled'], ([id, arrive, leave, stop, order, tp, dist]) => {
         const t = trips.get(id), m = mates.get(id), a = seconds(arrive), d = seconds(leave);
-        if (m) { for (const x of [a, d]) if (x !== null) { if (x < m.span[0]) m.span[0] = x; if (x > m.span[1]) m.span[1] = x; } return; }
+        if (m) {
+          const s = index.get(stop.trim()), ord = /^\s*\d+\s*$/.test(order) ? +order : NaN;
+          for (const x of [a, d]) if (x !== null) { if (x < m.span[0]) m.span[0] = x; if (x > m.span[1]) m.span[1] = x; }
+          if (s !== undefined && !Number.isNaN(ord)) {
+            if (ord < m.firstSeq) { m.firstSeq = ord; m.firstStop = s; }
+            if (ord > m.lastSeq) { m.lastSeq = ord; m.lastStop = s; }
+          }
+          return;
+        }
         if (!t) return;
         if (++kept > LIMIT.times) fail('These lines have too many stop times.');
         const s = index.get(stop.trim());
@@ -104,7 +116,17 @@
       }
       const shapes = await readShapes(new Set([...trips.values()].map((t) => t.shape).filter(Boolean)));
       loaded = { trips, mates, all, routes: chosen, shapes };
-      return { shapes: [...shapes], trips: [...trips.values()].map(({ seq, ...t }) => t), days: [...days].map(([id, set]) => [id, Core.sorted(set)]), weekly: [...weekly], mates: [...[...mates.values()].filter((m) => m.span[0] < Infinity), ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, span: Core.span(t) }))] };
+      return {
+        shapes: [...shapes],
+        trips: [...trips.values()].map(({ seq, ...t }) => t),
+        days: [...days].map(([id, set]) => [id, Core.sorted(set)]),
+        weekly: [...weekly],
+        allBlocks: [...new Set([...blocks.keys(), ...used])],
+        mates: [
+          ...[...mates.values()].filter((m) => m.span[0] < Infinity).map(({ firstSeq, lastSeq, ...m }) => m),
+          ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, routeId: summary.routes[t.route].id, headsign: t.headsign, direction: t.direction, span: Core.span(t), firstStop: t.stops[0], lastStop: t.stops[t.stops.length - 1] })),
+        ],
+      };
     }
     // The shapes of these trips, as text. Only the map and new stops need them, so a damaged shapes.txt is no reason to stop.
     async function readShapes(wanted) {
@@ -151,7 +173,7 @@
 
     // edit(cells, columns) returns true to keep the row text, null to drop it, LATER to hold it back, changed cells, or
     // {before, cells, after} with new rows around it. extra() returns new rows for the end. stats.same says that all old text is there, unchanged and first.
-    async function rewrite(entry, name, key, wanted, edit, extra, tell) {
+    async function rewrite(entry, name, key, wanted, edit, extra, tell, addCol) {
       const packer = new CompressionStream('deflate-raw'), writer = packer.writable.getWriter(), encoder = new TextEncoder(), parts = [];
       let crc = 0xffffffff, size = 0, packed = 0;
       const collect = (async () => { const r = packer.readable.getReader(); for (;;) { const { done, value } = await r.read(); if (done) return; parts.push(value); packed += value.length; } })();
@@ -162,20 +184,34 @@
       function handle(record) {
         if (!columns) {
           const cells = parse(record.replace(/^\ufeff/, ''));
+          if (addCol && !cells.some((c) => c.v.trim().toLowerCase() === addCol)) {
+            cells.push({ v: addCol, q: false });
+            columns = Object.fromEntries(cells.map((c, i) => [c.v.trim().toLowerCase(), i]));
+            at = columns[key]; eol = /\r\n$/.test(record) ? '\r\n' : '\n'; style = cells;
+            const end = (/(\r?\n)$/.exec(record) || [''])[0];
+            return (/^\ufeff/.test(record) ? '\ufeff' : '') + join(cells) + end;
+          }
           columns = Object.fromEntries(cells.map((c, i) => [c.v.trim().toLowerCase(), i]));
           at = columns[key]; eol = /\r\n$/.test(record) ? '\r\n' : '\n'; style = cells;
           return record;
         }
-        if (at === 0) {
+        const padEnd = (rec) => {
+          if (!addCol) return rec;
+          const end = (/(\r?\n)$/.exec(rec) || [''])[0];
+          const body = end ? rec.slice(0, -end.length) : rec;
+          return body + ',' + end;
+        };
+        if (at === 0 && !addCol) {
           const id = record[0] === '"' ? record.slice(1, record.indexOf('"', 1)) : record.slice(0, record.search(/[,\r\n]|$/));
           if (!wanted.has(id) && !(record[0] === '"' && record[record.indexOf('"', 1) + 1] === '"')) { stats.kept++; return record; }
         }
         if (!record.trim()) return record;
         const cells = parse(record);
-        if (!wanted.has(cells[at].v)) { stats.kept++; return record; }
+        if (addCol && cells.length < style.length) while (cells.length < style.length) cells.push({ v: '', q: false });
+        if (!wanted.has(cells[at].v)) { stats.kept++; return padEnd(record); }
         const done = edit(cells, columns);
         if (done === LATER) return ''; // Comes back with the last row of the trip.
-        if (done === true) { stats.kept++; return record; }
+        if (done === true) { stats.kept++; return padEnd(record); }
         if (done === null) { stats.dropped++; return ''; }
         if (done.count) for (const k of ['kept', 'changed', 'dropped']) stats[k] += done.count[k]; else stats.changed++;
         const end = (/(\r?\n)$/.exec(record) || [''])[0];
@@ -254,16 +290,20 @@
       }
 
       if (wanted.size) {
+        const tripsHead = await firstRow(at('trips.txt'), 'trips.txt');
+        const needsBlockCol = !tripsHead.includes('block_id') && ([...edits.values()].some((e) => e.block) || added.some((a) => a.block));
         files.set('trips.txt', await rewrite(at('trips.txt'), 'trips.txt', 'trip_id', wanted, (cells, col) => {
           const id = cells[col.trip_id].v, e = edits.get(id);
-          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.noBlock) set(n, col, 'block_id', ''); if (a.shape) set(n, col, 'shape_id', shapeIds.get(a.shape)); later.push(n); }
+          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.block !== undefined) set(n, col, 'block_id', a.block); else if (a.noBlock) set(n, col, 'block_id', ''); if (a.shape) set(n, col, 'shape_id', shapeIds.get(a.shape)); later.push(n); }
           if (!e) return true;
           if (e.drop) return null;
           const next = serviceId(e.service);
-          if (next === cells[col.service_id].v && !e.shape && !(e.noBlock && col.block_id !== undefined && cells[col.block_id].v)) return true;
-          set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', ''); if (e.shape) set(cells, col, 'shape_id', shapeIds.get(e.shape));
+          const wantBlock = e.block !== undefined ? e.block : (e.noBlock ? '' : undefined);
+          const blockChanged = wantBlock !== undefined && col.block_id !== undefined && cells[col.block_id].v !== wantBlock;
+          if (next === cells[col.service_id].v && !e.shape && !blockChanged) return true;
+          set(cells, col, 'service_id', next); if (wantBlock !== undefined) set(cells, col, 'block_id', wantBlock); if (e.shape) set(cells, col, 'shape_id', shapeIds.get(e.shape));
           return cells;
-        }, () => later.splice(0), tell));
+        }, () => later.splice(0), tell, needsBlockCol ? 'block_id' : null));
         const held = new Map(), collect = (id, i, cells) => { if (!((edits.get(id) || {}).edit || (copies.get(id) || []).some((a) => a.edit))) return null; if (!held.has(id)) held.set(id, new Map()); const h = held.get(id); h.set(i, copy(cells)); return h.size === trips.get(id).seq.length ? h : null; };
         const spot = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
         files.set('stop_times.txt', await rewrite(at('stop_times.txt'), 'stop_times.txt', 'trip_id', wanted, (cells, col) => {
@@ -362,7 +402,7 @@
       // What the finished ZIP really contains for each approved change.
       const running = new Map(got.days), applied = approved.map((it) => {
         const now = it.kind === 'missing' ? null : added.find((a) => a.item === it.id) || { id: it.trip.id }, t = now && got.trips.find((x) => x.id === now.id), old = it.trip && (!now || now.id !== it.trip.id) && got.trips.find((x) => x.id === it.trip.id);
-        return { item: it.id, trip: t ? t.id : null, service: t ? t.service : null, shape: t ? t.shape : null, days: t ? running.get(t.service) : [], stops: t ? t.stops.map((i) => got.stops[i].id) : [], arr: t ? t.arr : [], dep: t ? t.dep : [], rest: old ? running.get(old.service) : [] };
+        return { item: it.id, trip: t ? t.id : null, service: t ? t.service : null, shape: t ? t.shape : null, block: t ? (t.block || '') : null, days: t ? running.get(t.service) : [], stops: t ? t.stops.map((i) => got.stops[i].id) : [], arr: t ? t.arr : [], dep: t ? t.dep : [], rest: old ? running.get(old.service) : [] };
       });
       return { blob, check, applied, source: await hash(file), sha256: await hash(blob), stops: fresh.map(({ id, name, lat, lon }) => ({ id, name: clean(name), lat, lon, empty })), shapes: drawn.map((s) => ({ id: shapeIds.get(s.key), from: s.from, ...(s.note ? { note: s.note } : {}) })), files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
     }
