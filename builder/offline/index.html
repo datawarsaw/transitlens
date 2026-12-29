@@ -14537,6 +14537,1959 @@ window.BlocksUI = (function () {
 }());
 </script>
 <!-- vehicle-blocks:end -->
+<!-- driver-duties:start (built by builder/offline/pdf/build.mjs) -->
+<style>
+/* Driver Duties & Crew Gantt (P15.0 + P15.1). Matches tokens in blocks-ui.css & update-ui.css. */
+.dty-banner{border:1px solid #8ca89f;border-left:4px solid #19393a;border-radius:10px;background:#eef5f1;padding:10px 14px;margin:10px 0;font-size:13px}
+.dty-banner b{color:#19393a}
+.dty-assumptions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:0;list-style:none}
+.dty-assumptions li{background:#fff;border:1px solid #cbd5ce;border-radius:999px;padding:3px 10px;font-size:12px;color:#2b3e40}
+#studio-review .dty-stats{margin:10px 0 14px}
+#studio-review .dty-stats .bad b{color:#a8371f}
+#studio-review .dty-stats .unk b{color:#9a5400}
+#studio-review .dty-stats .ok b{color:#155640}
+.dty-controls{border:1px solid #deded3;border-radius:10px;background:#f7f8f3;padding:12px 14px;margin:10px 0}
+.dty-controls .studio-row{margin:6px 0}
+.dty-gantt-wrap{display:flex;border:1px solid #c9d0c6;border-radius:10px;background:#fff;margin-top:8px;overflow:hidden}
+.dty-labels{flex:none;border-right:1px solid #c9d0c6;display:block}
+.dty-corner,.dty-header-bg{fill:#eef1ea}
+.dty-corner-text{font:700 12px "Segoe UI",Arial,sans-serif;fill:#3f5557}
+.dty-label-bg{fill:#fafbf8}
+.dty-label-row.unassigned .dty-label-bg{fill:#f9f4eb}
+.dty-label-row.bad .dty-label-bg{fill:#fff2ee}
+.dty-label-row.unk .dty-label-bg{fill:#fdf8ec}
+.dty-label-name{font:700 12.5px "Segoe UI",Arial,sans-serif;fill:#192f32}
+.dty-label-sub{font:400 10.5px "Segoe UI",Arial,sans-serif;fill:#496162}
+.dty-row-flag{font:700 12px "Segoe UI",Arial,sans-serif}
+.dty-row-flag.bad{fill:#a8371f}
+.dty-row-flag.unk{fill:#9a5400}
+.dty-scroll{overflow-x:auto;overflow-y:hidden;flex:1 1 0;min-width:0}
+.dty-plot{display:block;user-select:none;-webkit-user-select:none}
+.dty-lane{fill:#fff}
+.dty-lane.alt{fill:#fafbf9}
+.dty-lane.unassigned{fill:#fbf6ee}
+.dty-gridline{stroke:#e2e6de;stroke-width:1}
+.dty-tick{stroke:#e6e9e2;fill:none;stroke-width:1}
+.dty-tick.midnight{stroke:#8a978d;stroke-width:1.5;stroke-dasharray:4 3}
+.dty-hour{font:12px "Segoe UI",Arial,sans-serif;fill:#3f5557;font-variant-numeric:tabular-nums}
+.dty-hour.midnight{font-weight:700;fill:#192f32}
+.dty-bar{cursor:pointer}
+.dty-bar-rect{stroke-width:1.5}
+.dty-bar.trip.dir0 .dty-bar-rect{fill:#1f6b60;stroke:#144941}
+.dty-bar.trip.dir1 .dty-bar-rect{fill:#245582;stroke:#173857}
+.dty-bar.trip.dirx .dty-bar-rect{fill:#4f6466;stroke:#334244}
+.dty-bar.trip.unassigned .dty-bar-rect{fill:#8c6d3f;stroke:#604825;stroke-dasharray:4 2}
+.dty-bar.trip.overnight .dty-bar-rect{stroke-dasharray:5 2}
+.dty-bar.brk .dty-bar-rect{fill:#f3e8c8;stroke:#9a6b00;stroke-width:1.8;stroke-dasharray:4 2}
+.dty-bar.unk .dty-bar-rect{stroke:#b45309;stroke-width:2.5}
+.dty-bar.bad .dty-bar-rect{stroke:#a8371f;stroke-width:3}
+.dty-bar.on .dty-bar-rect{stroke:#f2c14e;stroke-width:3.5}
+.dty-bar:focus{outline:none}
+.dty-bar:focus .dty-bar-rect{stroke:#1d5c9e;stroke-width:4}
+.dty-bar-txt{font:600 11px "Segoe UI",Arial,sans-serif;fill:#fff;pointer-events:none}
+.dty-bar-txt.brk{fill:#5a3d00}
+.dty-badge.bad{fill:#a8371f;stroke:#fff;stroke-width:1}
+.dty-badge.unk{fill:#b45309;stroke:#fff;stroke-width:1}
+.dty-badge-txt{font:700 9.5px "Segoe UI",Arial,sans-serif;fill:#fff;pointer-events:none}
+.dty-stripe.brk{stroke:#c79b30;stroke-width:1;stroke-opacity:.5;pointer-events:none}
+.dty-stripe.bad{stroke:#c2410c;stroke-width:1.4;stroke-opacity:.6;pointer-events:none}
+.dty-link-line{stroke-width:2.5;stroke-linecap:round}
+.dty-link.same .dty-link-line{stroke:#6c9c8e}
+.dty-link.vchg .dty-link-line{stroke:#245582;stroke-dasharray:5 3;stroke-width:3}
+.dty-link.bad .dty-link-line{stroke:#a8371f;stroke-width:3.5}
+.dty-link.unk .dty-link-line{stroke:#b45309;stroke-width:3;stroke-dasharray:3 3}
+.dty-link-txt{font:600 10px "Segoe UI",Arial,sans-serif;fill:#192f32;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
+.dty-link.unk .dty-link-txt{fill:#9a5400}
+.dty-link.bad .dty-link-txt{fill:#a8371f}
+.dty-link.vchg .dty-link-txt{fill:#173857}
+.dty-overlap{fill:#ffe0cc;fill-opacity:.72;stroke:#a8371f;stroke-width:2;stroke-dasharray:4 2}
+.dty-diamond{fill:#fff;stroke:#19393a;stroke-width:1.8}
+.dty-handover.bad .dty-diamond{fill:#ffe0cc;stroke:#a8371f}
+.dty-handover.unk .dty-diamond{fill:#fdf8ec;stroke:#b45309}
+.dty-drop-target{fill:#d7eee3;fill-opacity:.45;stroke:#0f8f5f;stroke-width:2;stroke-dasharray:5 3}
+.dty-drop-bad{fill:#ffe0cc;fill-opacity:.5;stroke:#a8371f;stroke-width:2;stroke-dasharray:5 3}
+.dty-legend-chip{display:inline-block;width:22px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1.5px solid #192f32}
+.dty-legend-chip.trip0{background:#1f6b60;border-color:#144941}
+.dty-legend-chip.trip1{background:#245582;border-color:#173857}
+.dty-legend-chip.brk{background:repeating-linear-gradient(45deg,#f3e8c8,#f3e8c8 3px,#d9bc66 3px,#d9bc66 5px);border-color:#9a6b00;border-style:dashed}
+.dty-legend-chip.vchg{height:0;border:0;border-top:3px dashed #245582;vertical-align:2px}
+.dty-legend-chip.ho{width:10px;height:10px;background:#fff;border:1.8px solid #19393a;transform:rotate(45deg);border-radius:0;margin:0 8px 0 4px}
+.dty-legend-chip.unk{height:0;border:0;border-top:3px dashed #b45309;vertical-align:2px}
+.dty-legend-chip.bad{background:#ffe0cc;border-color:#a8371f;border-width:2px}
+#studio-review .dty-one{border:1px solid #9db7d3;border-radius:10px;background:#f6f9fd;padding:10px 14px;margin:10px 0}
+#studio-review .dty-one h4{margin:0 0 4px}
+#studio-review .dty-one p{margin:4px 0;font-size:13px}
+.dty-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+#studio-review .dty-table :is(th,td){font:13px/1.35 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32;padding:6px 8px;border-bottom:1px solid #e8e8de;white-space:normal}
+.dty-status-msg{margin:8px 0;padding:8px 12px;border-radius:8px;font-size:13px;background:#eef5f1;border:1px solid #9bbba4;color:#155640}
+.dty-status-msg.err{background:#ffe0cc;border-color:#a8371f;color:#902c0f}
+@media(max-width:820px){#studio-review .dty-stats{grid-template-columns:1fr 1fr}#studio-review .dty-table{font-size:12px}}
+</style>
+<script>
+/* DutiesCore: deterministic driver duties from vehicle blocks for a selected service date (P15.0 + P15.1).
+   No DOM, no network, no file access. Times are seconds from the start of the service day (24:10 is 87000).
+
+   Key safety & determinism invariants:
+   - Read-only with respect to GTFS feed, vehicle blocks (block_id) and all other service dates.
+   - Each eligible trip is assigned to EXACTLY ONE driver duty, OR explicitly listed in unassigned with a reason.
+   - Duplicate assignments and invalid/overlapping manual moves are rejected by mutation helpers.
+   - Same-stop transfers have 0 deadhead; different-stop transfers require an explicit configured deadhead time.
+     Missing deadheads are flagged as unknown transfers and NEVER silently assumed to be zero.
+   - Overnight continuations (previous day's trip ending >= 24:00) occupy [0, end - 86400] on the selected day
+     as read-only context and participate in overlap, handover and transfer checks.
+   - Planning rules (max driving, max span, break duration, handover buffer) are labeled as planning assumptions.
+     Regulatory compliance, optimization and roster exports are explicitly outside this release. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('../blocks/blocks-core.js'));
+  } else {
+    root.DutiesCore = factory(root.BlocksCore);
+  }
+}(typeof self !== 'undefined' ? self : this, function (BC) {
+  'use strict';
+
+  const DAY = BC ? BC.DAY : 86400;
+  const BAD_ID = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/;
+  const compareId = (a, b) => String(a).localeCompare(String(b), 'fi', { numeric: true }) || (a < b ? -1 : a > b ? 1 : 0);
+  const hm = BC ? BC.hm : (t) => {
+    const neg = t < 0, s = Math.abs(Math.round(t));
+    return (neg ? '-' : '') + String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + (s % 60 ? ':' + String(s % 60).padStart(2, '0') : '');
+  };
+
+  const DEFAULT_CONFIG = Object.freeze({
+    maxContinuousSec: 270 * 60,   // Planning assumption: 4h30 before relief/break
+    maxDutySpanSec: 600 * 60,     // Planning assumption: 10h00 total duty span
+    breakDurationSec: 30 * 60,    // Planning assumption: 30 min break duration
+    breakAfterSec: 180 * 60,      // Planning assumption: insert auto-break after 3h00 work if gap fits
+    minHandoverSec: 5 * 60,       // Planning assumption: 5 min driver relief/handover buffer
+    prefix: 'D',
+    deadheads: {},
+    allowVehicleChanges: false,   // Deterministic cross-block chaining disabled by default (manual moves always allowed)
+    includeUnblocked: false,      // Explain unblocked trips instead of auto-assigning them
+  });
+
+  function normalizeConfig(raw = {}) {
+    const num = (v, def, min, max) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : def;
+    };
+    const prefix = String(raw.prefix || DEFAULT_CONFIG.prefix).trim().slice(0, 12) || 'D';
+    return {
+      maxContinuousSec: num(raw.maxContinuousSec, DEFAULT_CONFIG.maxContinuousSec, 30 * 60, 16 * 3600),
+      maxDutySpanSec: num(raw.maxDutySpanSec, DEFAULT_CONFIG.maxDutySpanSec, 60 * 60, 20 * 3600),
+      breakDurationSec: num(raw.breakDurationSec, DEFAULT_CONFIG.breakDurationSec, 5 * 60, 4 * 3600),
+      breakAfterSec: num(raw.breakAfterSec, DEFAULT_CONFIG.breakAfterSec, 15 * 60, 12 * 3600),
+      minHandoverSec: num(raw.minHandoverSec, DEFAULT_CONFIG.minHandoverSec, 0, 120 * 60),
+      prefix,
+      deadheads: raw.deadheads && typeof raw.deadheads === 'object' ? { ...raw.deadheads } : {},
+      allowVehicleChanges: Boolean(raw.allowVehicleChanges),
+      includeUnblocked: Boolean(raw.includeUnblocked),
+    };
+  }
+
+  function planningAssumptions(cfgRaw) {
+    const c = normalizeConfig(cfgRaw);
+    return [
+      { key: 'max_continuous', label: 'Max continuous work (planning assumption)', value: Math.round(c.maxContinuousSec / 60) + ' min' },
+      { key: 'max_span', label: 'Max duty span (planning assumption)', value: Math.round(c.maxDutySpanSec / 60) + ' min' },
+      { key: 'break_duration', label: 'Break duration (planning assumption)', value: Math.round(c.breakDurationSec / 60) + ' min' },
+      { key: 'break_after', label: 'Auto-break threshold (planning assumption)', value: Math.round(c.breakAfterSec / 60) + ' min' },
+      { key: 'min_handover', label: 'Min handover buffer (planning assumption)', value: Math.round(c.minHandoverSec / 60) + ' min' },
+      { key: 'deadhead_rule', label: 'Different-stop transfer rule', value: 'Configured deadhead only (never assumed zero)' },
+      { key: 'scope_note', label: 'Outside P15 release', value: 'Regulatory/labor compliance, optimization, roster exports' },
+    ];
+  }
+
+  function validateDriverId(id) {
+    if (typeof id !== 'string' || !id.trim()) return 'Driver ID is required.';
+    if (id !== id.trim() || BAD_ID.test(id)) return 'Driver ID cannot start/end with spaces or contain control characters.';
+    if (id.length > 64) return 'Driver ID is too long (64 characters max).';
+    return '';
+  }
+
+  function nextId(used, prefix) {
+    const clean = String(prefix || 'D').trim() || 'D';
+    for (let n = 1; ; n++) {
+      const id = clean + n;
+      if (!used.has(id)) { used.add(id); return id; }
+    }
+  }
+
+  function deadheadOf(fromStopId, toStopId, deadheads) {
+    if (BC && BC.deadheadOf) return BC.deadheadOf(fromStopId, toStopId, deadheads);
+    if (!fromStopId || !toStopId) return { known: false, seconds: null, sameStop: false };
+    if (fromStopId === toStopId) return { known: true, seconds: 0, sameStop: true };
+    const key = fromStopId + '\n' + toStopId;
+    if (deadheads && Object.prototype.hasOwnProperty.call(deadheads, key)) {
+      const v = deadheads[key];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return { known: true, seconds: v, sameStop: false };
+    }
+    return { known: false, seconds: null, sameStop: false };
+  }
+
+  function cloneState(state) {
+    return {
+      day: state.day,
+      drivers: (state.drivers || []).map((d) => ({ ...d })),
+      assignments: { ...(state.assignments || {}) }, // tripId -> driverId
+      breaks: (state.breaks || []).map((b) => ({ ...b })),
+      unassignedReasons: { ...(state.unassignedReasons || {}) }, // tripId -> reason code
+      nextBreakSeq: state.nextBreakSeq || 1,
+    };
+  }
+
+  /* ---------- eligible & context trips from BlocksCore.buildDay ---------- */
+  function extractRuns(dayInfo) {
+    const eligible = [];
+    const context = []; // mate / overnight ghost runs (read-only)
+    const byId = new Map();
+    const vehicles = (dayInfo && dayInfo.vehicles) || [];
+    for (const v of vehicles) {
+      for (const r of v.runs || []) {
+        const snap = { ...r, block: r.block || v.block || '' };
+        if (snap.ghost || snap.mate) {
+          context.push(snap);
+        } else {
+          eligible.push(snap);
+          byId.set(snap.id, snap);
+        }
+      }
+    }
+    for (const r of (dayInfo && dayInfo.unassigned) || []) {
+      const snap = { ...r, block: r.block || '' };
+      if (!snap.ghost && !snap.mate) {
+        eligible.push(snap);
+        byId.set(snap.id, snap);
+      }
+    }
+    eligible.sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+    context.sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+    return { eligible, context, byId };
+  }
+
+  function emptyState(day) {
+    return { day: day ?? 0, drivers: [], assignments: {}, breaks: [], unassignedReasons: {}, nextBreakSeq: 1 };
+  }
+
+  function reasonText(code) {
+    switch (code) {
+      case 'frequency_trip': return 'Frequency-based trip (excluded from deterministic duty generation)';
+      case 'no_vehicle_block': return 'Trip has no vehicle block assigned on this date';
+      case 'invalid_times': return 'Trip has missing or invalid start/end times';
+      case 'manually_unassigned': return 'Unassigned manually in Duties view';
+      case 'overlap_rejected': return 'Could not assign without overlapping existing work';
+      case 'unassigned':
+      default: return 'Not assigned to any driver duty';
+    }
+  }
+
+  /* ---------- deterministic duty generation from vehicle blocks ---------- */
+  function generateDuties(dayInfo, rawCfg = {}) {
+    const cfg = normalizeConfig(rawCfg);
+    const { eligible } = extractRuns(dayInfo);
+    const state = emptyState(dayInfo ? dayInfo.day : 0);
+    const usedDriverIds = new Set();
+    let breakSeq = 1;
+
+    // Group eligible trips by vehicle block (deterministic order).
+    const byBlock = new Map();
+    for (const r of eligible) {
+      if (r.frequency) {
+        state.unassignedReasons[r.id] = 'frequency_trip';
+        continue;
+      }
+      if (!Number.isFinite(r.start) || !Number.isFinite(r.end) || r.end < r.start) {
+        state.unassignedReasons[r.id] = 'invalid_times';
+        continue;
+      }
+      if (!r.block) {
+        if (!cfg.includeUnblocked) {
+          state.unassignedReasons[r.id] = 'no_vehicle_block';
+          continue;
+        }
+      }
+      const key = r.block || '__UNBLOCKED__';
+      if (!byBlock.has(key)) byBlock.set(key, []);
+      byBlock.get(key).push(r);
+    }
+
+    const blockKeys = [...byBlock.keys()].sort((a, b) => {
+      if (a === '__UNBLOCKED__') return 1;
+      if (b === '__UNBLOCKED__') return -1;
+      return compareId(a, b);
+    });
+
+    const segments = []; // built per block first, then optionally chained across blocks
+    for (const bk of blockKeys) {
+      const list = byBlock.get(bk).sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+      let cur = null;
+
+      const closeCur = () => {
+        if (cur && cur.trips.length) segments.push(cur);
+        cur = null;
+      };
+
+      for (const r of list) {
+        if (!cur) {
+          cur = {
+            trips: [r],
+            breaks: [],
+            start: r.start,
+            end: r.end,
+            workSinceBreak: r.end - r.start,
+            blockId: r.block || '',
+          };
+          continue;
+        }
+        const prev = cur.trips[cur.trips.length - 1];
+        const gap = r.start - prev.end;
+        const dh = r.block && prev.block === r.block
+          ? deadheadOf(prev.lastStopId, r.firstStopId, cfg.deadheads)
+          : { known: false, seconds: null, sameStop: false };
+        const canBreakHere = gap >= cfg.breakDurationSec && (dh.sameStop || (dh.known && gap - dh.seconds >= cfg.breakDurationSec));
+        const wouldSpan = r.end - cur.start > cfg.maxDutySpanSec;
+        const wouldContinuous = cur.workSinceBreak + (r.end - r.start) > cfg.maxContinuousSec;
+        const isOverlap = gap < 0;
+        const isUnknownOrInfeasible = r.block && prev.block === r.block && (!dh.known || gap < dh.seconds);
+
+        // If continuous work exceeds assumption AND we have enough gap for a break, insert an explicit break!
+        if (!isOverlap && !isUnknownOrInfeasible && !wouldSpan && wouldContinuous && canBreakHere) {
+          const dhPad = dh.sameStop ? 0 : dh.seconds;
+          const bStart = prev.end + dhPad;
+          const bEnd = bStart + cfg.breakDurationSec;
+          if (bEnd <= r.start) {
+            cur.breaks.push({
+              id: 'BRK-' + (breakSeq++),
+              start: bStart,
+              end: bEnd,
+              stopId: prev.lastStopId || r.firstStopId || '',
+              blockId: r.block || '',
+              label: 'Break (assumed)',
+              auto: true,
+            });
+            cur.trips.push(r);
+            cur.end = r.end;
+            cur.workSinceBreak = r.end - r.start;
+            continue;
+          }
+        }
+
+        // Also proactively insert a break once workSinceBreak >= breakAfterSec if there is a clean break-sized gap.
+        if (!isOverlap && !isUnknownOrInfeasible && !wouldSpan && cur.workSinceBreak >= cfg.breakAfterSec && canBreakHere && !wouldContinuous) {
+          const dhPad = dh.sameStop ? 0 : dh.seconds;
+          const bStart = prev.end + dhPad;
+          const bEnd = bStart + cfg.breakDurationSec;
+          if (bEnd <= r.start) {
+            cur.breaks.push({
+              id: 'BRK-' + (breakSeq++),
+              start: bStart,
+              end: bEnd,
+              stopId: prev.lastStopId || r.firstStopId || '',
+              blockId: r.block || '',
+              label: 'Break (assumed)',
+              auto: true,
+            });
+            cur.trips.push(r);
+            cur.end = r.end;
+            cur.workSinceBreak = r.end - r.start;
+            continue;
+          }
+        }
+
+        // Split into a new driver duty segment on overlap, span limit, continuous limit (without break), or missing block.
+        if (isOverlap || wouldSpan || wouldContinuous || (!r.block && bk === '__UNBLOCKED__')) {
+          closeCur();
+          cur = {
+            trips: [r],
+            breaks: [],
+            start: r.start,
+            end: r.end,
+            workSinceBreak: r.end - r.start,
+            blockId: r.block || '',
+          };
+          continue;
+        }
+
+        cur.trips.push(r);
+        cur.end = r.end;
+        cur.workSinceBreak += r.end - r.start;
+      }
+      closeCur();
+    }
+
+    // Optional deterministic cross-block chaining (vehicle changes) when explicitly enabled.
+    const driversOut = [];
+    segments.sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.trips[0].id, b.trips[0].id));
+    for (const seg of segments) {
+      let target = null;
+      if (cfg.allowVehicleChanges && seg.blockId) {
+        const firstTrip = seg.trips[0];
+        for (const d of driversOut) {
+          const lastTrip = d.lastTrip;
+          if (!lastTrip || lastTrip.block === seg.blockId) continue;
+          const gap = firstTrip.start - lastTrip.end;
+          if (gap < 0) continue;
+          const dh = deadheadOf(lastTrip.lastStopId, firstTrip.firstStopId, cfg.deadheads);
+          if (!dh.known || gap < dh.seconds + cfg.minHandoverSec) continue;
+          if (seg.end - d.start > cfg.maxDutySpanSec) continue;
+          const segWork = seg.trips.reduce((acc, t) => acc + (t.end - t.start), 0);
+          if (d.workSinceBreak + segWork > cfg.maxContinuousSec && gap < dh.seconds + cfg.breakDurationSec) continue;
+          target = d;
+          break;
+        }
+      }
+      if (!target) {
+        const id = nextId(usedDriverIds, cfg.prefix);
+        target = { id, label: 'Driver ' + id.replace(/^\D+/, '') || id, start: seg.start, end: seg.end, lastTrip: seg.trips[seg.trips.length - 1], workSinceBreak: 0 };
+        state.drivers.push({ id: target.id, label: target.label });
+        driversOut.push(target);
+      } else {
+        const prev = target.lastTrip;
+        const firstTrip = seg.trips[0];
+        const dh = deadheadOf(prev.lastStopId, firstTrip.firstStopId, cfg.deadheads);
+        const gap = firstTrip.start - prev.end;
+        if (dh.known && gap - dh.seconds >= cfg.breakDurationSec) {
+          const bStart = prev.end + dh.seconds;
+          state.breaks.push({
+            id: 'BRK-' + (breakSeq++),
+            driverId: target.id,
+            start: bStart,
+            end: bStart + cfg.breakDurationSec,
+            stopId: prev.lastStopId || '',
+            blockId: firstTrip.block || '',
+            label: 'Break / changeover',
+            auto: true,
+          });
+          target.workSinceBreak = 0;
+        }
+        target.end = seg.end;
+        target.lastTrip = seg.trips[seg.trips.length - 1];
+      }
+      for (const t of seg.trips) {
+        state.assignments[t.id] = target.id;
+        target.workSinceBreak += t.end - t.start;
+      }
+      for (const b of seg.breaks) {
+        state.breaks.push({ ...b, driverId: target.id });
+        target.workSinceBreak = seg.trips[seg.trips.length - 1].end - seg.trips[seg.trips.length - 1].start;
+      }
+    }
+
+    state.nextBreakSeq = breakSeq;
+    return state;
+  }
+
+  /* ---------- full evaluation: duties, handovers, vehicle changes, conflicts, coverage ---------- */
+  function evaluate(state, dayInfo, rawCfg = {}) {
+    const cfg = normalizeConfig(rawCfg);
+    const { eligible, context, byId } = extractRuns(dayInfo);
+    const st = state || emptyState(dayInfo ? dayInfo.day : 0);
+    const driverMap = new Map();
+    for (const d of st.drivers || []) {
+      driverMap.set(d.id, {
+        id: d.id,
+        label: d.label || d.id,
+        trips: [],
+        breaks: [],
+        items: [],
+        vehicleIds: [],
+        spanSec: 0,
+        drivingSec: 0,
+        breakSec: 0,
+        hasConflict: false,
+        hasUnknown: false,
+        hasOvernight: false,
+      });
+    }
+
+    const conflicts = [];
+    const seenTripOwner = new Map();
+    const unassigned = [];
+
+    // Check duplicate assignments & map trips into driver duties.
+    for (const r of eligible) {
+      const driverId = st.assignments && Object.prototype.hasOwnProperty.call(st.assignments, r.id) ? st.assignments[r.id] : '';
+      if (!driverId || !driverMap.has(driverId)) {
+        const reason = (st.unassignedReasons && st.unassignedReasons[r.id])
+          || (r.frequency ? 'frequency_trip' : !r.block ? 'no_vehicle_block' : 'unassigned');
+        unassigned.push({ trip: r, reason, text: reasonText(reason) });
+        continue;
+      }
+      if (seenTripOwner.has(r.id)) {
+        conflicts.push({
+          type: 'duplicate_assignment',
+          driverId,
+          ids: [r.id],
+          start: r.start,
+          end: r.end,
+          message: 'Trip ' + r.id + ' is assigned to multiple drivers (' + seenTripOwner.get(r.id) + ' and ' + driverId + ').',
+          key: 'dup|' + r.id,
+        });
+        continue;
+      }
+      seenTripOwner.set(r.id, driverId);
+      const drv = driverMap.get(driverId);
+      drv.trips.push(r);
+      if (r.rawEnd >= DAY || r.ghost) drv.hasOvernight = true;
+    }
+
+    // Map breaks into driver duties.
+    for (const b of st.breaks || []) {
+      const drv = driverMap.get(b.driverId);
+      if (!drv) continue;
+      if (!Number.isFinite(b.start) || !Number.isFinite(b.end) || b.end <= b.start) {
+        conflicts.push({
+          type: 'invalid_break',
+          driverId: b.driverId,
+          ids: [b.id],
+          start: b.start,
+          end: b.end,
+          message: 'Break ' + b.id + ' on ' + drv.id + ' has invalid start/end times.',
+          key: 'brk_bad|' + b.id,
+        });
+        continue;
+      }
+      drv.breaks.push({ ...b });
+    }
+
+    const vehicleChanges = [];
+    const byDriver = new Map();
+    const byTrip = new Map();
+    const pushDriverConflict = (c) => {
+      conflicts.push(c);
+      if (c.driverId) {
+        if (!byDriver.has(c.driverId)) byDriver.set(c.driverId, []);
+        byDriver.get(c.driverId).push(c);
+        const drv = driverMap.get(c.driverId);
+        if (drv) {
+          if (c.type === 'unknown_transfer' || c.type === 'assumption_span' || c.type === 'assumption_continuous') {
+            if (c.type === 'unknown_transfer') drv.hasUnknown = true;
+          } else {
+            drv.hasConflict = true;
+          }
+        }
+      }
+      for (const id of c.ids || []) {
+        if (!byTrip.has(id)) byTrip.set(id, []);
+        byTrip.get(id).push(c);
+      }
+    };
+
+    // Per-driver timeline, overlap, transfer, break and assumption checks.
+    const duties = [];
+    for (const drv of [...driverMap.values()].sort((a, b) => compareId(a.id, b.id))) {
+      drv.trips.sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+      drv.breaks.sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+      drv.items = [
+        ...drv.trips.map((t) => ({ kind: 'trip', id: t.id, start: t.start, end: t.end, data: t })),
+        ...drv.breaks.map((b) => ({ kind: 'break', id: b.id, start: b.start, end: b.end, data: b })),
+      ].sort((a, b) => a.start - b.start || (a.kind === 'break' ? -1 : 1) || a.end - b.end || compareId(a.id, b.id));
+
+      drv.vehicleIds = [...new Set(drv.trips.map((t) => t.block).filter(Boolean))].sort(compareId);
+      drv.drivingSec = drv.trips.reduce((sum, t) => sum + Math.max(0, t.end - t.start), 0);
+      drv.breakSec = drv.breaks.reduce((sum, b) => sum + Math.max(0, b.end - b.start), 0);
+      if (drv.items.length) {
+        drv.spanSec = Math.max(...drv.items.map((x) => x.end)) - Math.min(...drv.items.map((x) => x.start));
+      }
+
+      // Check overlaps between any two items (trip-trip, trip-break, break-break).
+      for (let i = 0; i < drv.items.length; i++) {
+        for (let j = i + 1; j < drv.items.length; j++) {
+          const a = drv.items[i], b = drv.items[j];
+          if (b.start >= a.end) break;
+          const overlapType = (a.kind === 'break' || b.kind === 'break') ? 'break_overlap' : 'overlap';
+          pushDriverConflict({
+            type: overlapType,
+            driverId: drv.id,
+            ids: [a.id, b.id],
+            from: a,
+            to: b,
+            gap: b.start - a.end,
+            message: (overlapType === 'break_overlap' ? 'Break overlap' : 'Trip overlap') + ' on ' + drv.id + ': ' + a.id + ' (' + hm(a.start) + '–' + hm(a.end) + ') and ' + b.id + ' (' + hm(b.start) + '–' + hm(b.end) + ').',
+            key: [overlapType, drv.id, a.id, b.id].join('|'),
+          });
+        }
+      }
+
+      // Check consecutive trips for transfers, deadheads & vehicle changes.
+      for (let i = 0; i < drv.trips.length - 1; i++) {
+        const a = drv.trips[i], b = drv.trips[i + 1];
+        const gap = b.start - a.end;
+        const dh = deadheadOf(a.lastStopId, b.firstStopId, cfg.deadheads);
+        const isVehicleChange = Boolean(a.block && b.block && a.block !== b.block);
+        let status = 'ok';
+        if (gap < 0) status = 'overlap';
+        else if (!dh.known) {
+          status = 'unknown_transfer';
+          pushDriverConflict({
+            type: 'unknown_transfer',
+            driverId: drv.id,
+            ids: [a.id, b.id],
+            fromStopId: a.lastStopId,
+            toStopId: b.firstStopId,
+            gap,
+            deadhead: null,
+            message: 'Unknown transfer on ' + drv.id + ': ' + a.lastStopId + ' → ' + b.firstStopId + ' (gap ' + Math.round(gap / 60) + ' min; deadhead not configured).',
+            key: ['unk', drv.id, a.id, b.id].join('|'),
+          });
+        } else if (gap < dh.seconds) {
+          status = 'infeasible_transfer';
+          pushDriverConflict({
+            type: 'infeasible_transfer',
+            driverId: drv.id,
+            ids: [a.id, b.id],
+            fromStopId: a.lastStopId,
+            toStopId: b.firstStopId,
+            gap,
+            deadhead: dh.seconds,
+            message: 'Infeasible transfer on ' + drv.id + ': ' + a.lastStopId + ' → ' + b.firstStopId + ' (gap ' + Math.round(gap / 60) + ' min < deadhead ' + Math.round(dh.seconds / 60) + ' min).',
+            key: ['infeas', drv.id, a.id, b.id].join('|'),
+          });
+        } else if (isVehicleChange && gap < dh.seconds + cfg.minHandoverSec) {
+          status = 'short_handover';
+          pushDriverConflict({
+            type: 'short_handover',
+            driverId: drv.id,
+            ids: [a.id, b.id],
+            fromStopId: a.lastStopId,
+            toStopId: b.firstStopId,
+            gap,
+            deadhead: dh.seconds,
+            message: 'Short vehicle-change buffer on ' + drv.id + ': ' + a.block + ' → ' + b.block + ' (' + Math.round((gap - dh.seconds) / 60) + ' min after deadhead).',
+            key: ['vc_short', drv.id, a.id, b.id].join('|'),
+          });
+        }
+        if (isVehicleChange) {
+          vehicleChanges.push({
+            driverId: drv.id,
+            fromTripId: a.id,
+            toTripId: b.id,
+            fromBlock: a.block,
+            toBlock: b.block,
+            fromStopId: a.lastStopId,
+            toStopId: b.firstStopId,
+            time: a.end,
+            nextTime: b.start,
+            gap,
+            deadhead: dh.known ? dh.seconds : null,
+            status,
+          });
+        }
+      }
+
+      // Labeled planning assumption notices (not regulatory compliance).
+      if (drv.spanSec > cfg.maxDutySpanSec) {
+        pushDriverConflict({
+          type: 'assumption_span',
+          driverId: drv.id,
+          ids: drv.trips.map((t) => t.id).slice(0, 2),
+          message: 'Planning assumption exceeded on ' + drv.id + ': span ' + Math.round(drv.spanSec / 60) + ' min > ' + Math.round(cfg.maxDutySpanSec / 60) + ' min (not a legal compliance check).',
+          key: 'span|' + drv.id,
+        });
+      }
+      // Track continuous work without break.
+      let continuous = 0, maxCont = 0;
+      for (const it of drv.items) {
+        if (it.kind === 'break') { continuous = 0; continue; }
+        continuous += Math.max(0, it.end - it.start);
+        if (continuous > maxCont) maxCont = continuous;
+      }
+      if (maxCont > cfg.maxContinuousSec) {
+        pushDriverConflict({
+          type: 'assumption_continuous',
+          driverId: drv.id,
+          ids: drv.trips.map((t) => t.id).slice(0, 2),
+          message: 'Planning assumption exceeded on ' + drv.id + ': continuous work ' + Math.round(maxCont / 60) + ' min > ' + Math.round(cfg.maxContinuousSec / 60) + ' min (not a legal compliance check).',
+          key: 'cont|' + drv.id,
+        });
+      }
+
+      duties.push(drv);
+    }
+
+    // Driver relief / handovers on the same vehicle block.
+    const handovers = [];
+    for (const v of (dayInfo && dayInfo.vehicles) || []) {
+      const sorted = [...(v.runs || [])].filter((r) => !r.mate).sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+      for (let i = 0; i < sorted.length - 1; i++) {
+        const a = sorted[i], b = sorted[i + 1];
+        const da = a.ghost ? 'PREV_DAY' : (seenTripOwner.get(a.id) || '');
+        const db = b.ghost ? 'PREV_DAY' : (seenTripOwner.get(b.id) || '');
+        if (!da || !db || da === db || (a.ghost && b.ghost)) continue;
+        const gap = b.start - a.end;
+        const dh = deadheadOf(a.lastStopId, b.firstStopId, cfg.deadheads);
+        let status = 'ok';
+        if (gap < 0) status = 'overlap';
+        else if (!dh.known) status = 'unknown_transfer';
+        else if (gap < dh.seconds) status = 'infeasible_transfer';
+        else if (gap < dh.seconds + cfg.minHandoverSec) status = 'short_handover';
+        handovers.push({
+          blockId: v.block,
+          fromDriver: da,
+          toDriver: db,
+          fromTripId: a.id,
+          toTripId: b.id,
+          time: a.end,
+          nextTime: b.start,
+          fromStopId: a.lastStopId,
+          toStopId: b.firstStopId,
+          sameStop: a.lastStopId === b.firstStopId,
+          gap,
+          deadhead: dh.known ? dh.seconds : null,
+          status,
+          overnightFromPrevDay: Boolean(a.ghost),
+        });
+      }
+    }
+
+    const hardConflicts = conflicts.filter((c) => c.type !== 'unknown_transfer' && c.type !== 'assumption_span' && c.type !== 'assumption_continuous');
+    const unknownTransfers = conflicts.filter((c) => c.type === 'unknown_transfer');
+    const assumptions = conflicts.filter((c) => c.type === 'assumption_span' || c.type === 'assumption_continuous');
+    const coveredCount = seenTripOwner.size;
+    const totalEligible = eligible.length;
+
+    return {
+      day: dayInfo ? dayInfo.day : st.day,
+      config: cfg,
+      assumptionsList: planningAssumptions(cfg),
+      duties,
+      unassigned,
+      contextRuns: context,
+      handovers,
+      vehicleChanges,
+      conflicts,
+      hardConflicts,
+      unknownTransfers,
+      assumptionNotices: assumptions,
+      byDriver,
+      byTrip,
+      byId,
+      stats: {
+        driverCount: duties.filter((d) => d.trips.length || d.breaks.length).length,
+        totalDrivers: duties.length,
+        eligibleTrips: totalEligible,
+        coveredTrips: coveredCount,
+        unassignedTrips: unassigned.length,
+        coveragePct: totalEligible ? Math.round((100 * coveredCount) / totalEligible) : 100,
+        breakCount: duties.reduce((s, d) => s + d.breaks.length, 0),
+        handoverCount: handovers.length,
+        vehicleChangeCount: vehicleChanges.length,
+        conflictCount: hardConflicts.length,
+        unknownTransferCount: unknownTransfers.length,
+        assumptionNoticeCount: assumptions.length,
+        overnightCount: eligible.filter((r) => r.rawEnd >= DAY).length + context.filter((r) => r.ghost).length,
+        coverageInvariantOk: coveredCount + unassigned.length === totalEligible && !conflicts.some((c) => c.type === 'duplicate_assignment'),
+      },
+    };
+  }
+
+  /* ---------- validated mutations (prevent invalid & duplicate assignments) ---------- */
+  function assignTrip(state, tripId, targetDriverId, dayInfo, rawCfg = {}) {
+    const cfg = normalizeConfig(rawCfg);
+    const { byId } = extractRuns(dayInfo);
+    const trip = byId.get(tripId);
+    if (!trip) return { ok: false, code: 'unknown_trip', error: 'Trip ' + tripId + ' is not eligible on the selected date.' };
+    if (trip.frequency) return { ok: false, code: 'frequency_trip', error: 'Frequency trip ' + tripId + ' cannot be assigned to a duty.' };
+
+    const next = cloneState(state);
+    if (!targetDriverId) {
+      delete next.assignments[tripId];
+      next.unassignedReasons[tripId] = 'manually_unassigned';
+      return { ok: true, state: next };
+    }
+
+    const bad = validateDriverId(targetDriverId);
+    if (bad) return { ok: false, code: 'invalid_driver', error: bad };
+
+    // Ensure driver exists.
+    if (!next.drivers.some((d) => d.id === targetDriverId)) {
+      next.drivers.push({ id: targetDriverId, label: 'Driver ' + targetDriverId.replace(/^\D+/, '') || targetDriverId });
+    }
+
+    // Reject if already on the same driver (no-op duplicate guard).
+    if (next.assignments[tripId] === targetDriverId) {
+      return { ok: false, code: 'duplicate', error: 'Trip ' + tripId + ' is already assigned to ' + targetDriverId + '.' };
+    }
+
+    // Reject hard overlaps on target driver (trips or breaks).
+    for (const [otherId, owner] of Object.entries(next.assignments)) {
+      if (owner !== targetDriverId || otherId === tripId) continue;
+      const other = byId.get(otherId);
+      if (!other) continue;
+      if (trip.start < other.end && other.start < trip.end) {
+        return {
+          ok: false,
+          code: 'overlap',
+          error: 'Cannot assign trip ' + tripId + ' (' + hm(trip.start) + '–' + hm(trip.end) + ') to ' + targetDriverId + ': overlaps trip ' + otherId + ' (' + hm(other.start) + '–' + hm(other.end) + ').',
+        };
+      }
+    }
+    for (const b of next.breaks) {
+      if (b.driverId !== targetDriverId) continue;
+      if (trip.start < b.end && b.start < trip.end) {
+        return {
+          ok: false,
+          code: 'break_overlap',
+          error: 'Cannot assign trip ' + tripId + ' to ' + targetDriverId + ': overlaps break ' + b.id + ' (' + hm(b.start) + '–' + hm(b.end) + '). Move or remove the break first.',
+        };
+      }
+    }
+
+    // Move atomically so a trip can never exist in two duties at once.
+    next.assignments[tripId] = targetDriverId;
+    delete next.unassignedReasons[tripId];
+    return { ok: true, state: next, config: cfg };
+  }
+
+  function addDriver(state, customId = '') {
+    const next = cloneState(state);
+    const used = new Set(next.drivers.map((d) => d.id));
+    let id = customId ? String(customId).trim() : nextId(used, DEFAULT_CONFIG.prefix);
+    const bad = validateDriverId(id);
+    if (bad) return { ok: false, code: 'invalid_driver', error: bad };
+    if (next.drivers.some((d) => d.id === id)) return { ok: false, code: 'duplicate_driver', error: 'Driver ' + id + ' already exists.' };
+    next.drivers.push({ id, label: 'Driver ' + id.replace(/^\D+/, '') || id });
+    return { ok: true, state: next, driverId: id };
+  }
+
+  function validateBreakPlacement(next, driverId, start, end, ignoreBreakId, byId) {
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return 'Break times must be valid numbers.';
+    if (start < 0) return 'Break start cannot be before 00:00.';
+    if (end <= start) return 'Break duration must be at least 1 minute.';
+    if (end - start > 12 * 3600) return 'Break duration cannot exceed 12 hours.';
+    if (end > 48 * 3600) return 'Break cannot end after 48:00.';
+    for (const [tid, owner] of Object.entries(next.assignments)) {
+      if (owner !== driverId) continue;
+      const t = byId.get(tid);
+      if (!t) continue;
+      if (start < t.end && t.start < end) {
+        return 'Break (' + hm(start) + '–' + hm(end) + ') overlaps trip ' + tid + ' (' + hm(t.start) + '–' + hm(t.end) + ') on ' + driverId + '.';
+      }
+    }
+    for (const b of next.breaks) {
+      if (b.driverId !== driverId || b.id === ignoreBreakId) continue;
+      if (start < b.end && b.start < end) {
+        return 'Break overlaps existing break ' + b.id + ' (' + hm(b.start) + '–' + hm(b.end) + ') on ' + driverId + '.';
+      }
+    }
+    return '';
+  }
+
+  function addBreak(state, driverId, start, durationSec, stopId, label, dayInfo) {
+    const { byId } = extractRuns(dayInfo);
+    const badId = validateDriverId(driverId);
+    if (badId) return { ok: false, code: 'invalid_driver', error: badId };
+    const next = cloneState(state);
+    if (!next.drivers.some((d) => d.id === driverId)) return { ok: false, code: 'unknown_driver', error: 'Driver ' + driverId + ' does not exist.' };
+    const dur = Math.round(Number(durationSec));
+    const st = Math.round(Number(start));
+    const err = validateBreakPlacement(next, driverId, st, st + dur, '', byId);
+    if (err) return { ok: false, code: 'invalid_break', error: err };
+    const id = 'BRK-' + (next.nextBreakSeq++);
+    next.breaks.push({
+      id,
+      driverId,
+      start: st,
+      end: st + dur,
+      stopId: String(stopId || '').trim(),
+      blockId: '',
+      label: String(label || 'Break').trim().slice(0, 48) || 'Break',
+      auto: false,
+    });
+    return { ok: true, state: next, breakId: id };
+  }
+
+  function moveBreak(state, breakId, targetDriverId, nextStart, nextDurationSec, stopId, label, dayInfo) {
+    const { byId } = extractRuns(dayInfo);
+    const next = cloneState(state);
+    const idx = next.breaks.findIndex((b) => b.id === breakId);
+    if (idx < 0) return { ok: false, code: 'unknown_break', error: 'Break ' + breakId + ' was not found.' };
+    const cur = next.breaks[idx];
+    const driverId = targetDriverId || cur.driverId;
+    if (!next.drivers.some((d) => d.id === driverId)) return { ok: false, code: 'unknown_driver', error: 'Driver ' + driverId + ' does not exist.' };
+    const st = nextStart !== undefined && nextStart !== null ? Math.round(Number(nextStart)) : cur.start;
+    const dur = nextDurationSec !== undefined && nextDurationSec !== null ? Math.round(Number(nextDurationSec)) : (cur.end - cur.start);
+    const err = validateBreakPlacement(next, driverId, st, st + dur, breakId, byId);
+    if (err) return { ok: false, code: 'invalid_break', error: err };
+    next.breaks[idx] = {
+      ...cur,
+      driverId,
+      start: st,
+      end: st + dur,
+      stopId: stopId !== undefined ? String(stopId || '').trim() : cur.stopId,
+      label: label !== undefined ? (String(label || 'Break').trim().slice(0, 48) || 'Break') : cur.label,
+    };
+    return { ok: true, state: next };
+  }
+
+  function removeBreak(state, breakId) {
+    const next = cloneState(state);
+    const before = next.breaks.length;
+    next.breaks = next.breaks.filter((b) => b.id !== breakId);
+    if (next.breaks.length === before) return { ok: false, code: 'unknown_break', error: 'Break ' + breakId + ' was not found.' };
+    return { ok: true, state: next };
+  }
+
+  /* ---------- calendar exceptions summary for selected date ---------- */
+  function calendarExceptionsForDay(day, services, calendarExceptions) {
+    if (!Array.isArray(calendarExceptions) || !calendarExceptions.length) return [];
+    const filter = services ? new Set(services) : null;
+    return calendarExceptions.filter((ex) => ex.day === day && (!filter || filter.has(ex.service)));
+  }
+
+  return Object.freeze({
+    DAY,
+    DEFAULT_CONFIG,
+    hm,
+    compareId,
+    normalizeConfig,
+    planningAssumptions,
+    validateDriverId,
+    deadheadOf,
+    emptyState,
+    cloneState,
+    extractRuns,
+    reasonText,
+    generateDuties,
+    evaluate,
+    assignTrip,
+    addDriver,
+    addBreak,
+    moveBreak,
+    removeBreak,
+    calendarExceptionsForDay,
+  });
+}));
+</script>
+<script>
+/* DutiesView: renders the interactive per-driver Gantt chart (P15.1).
+   Rows are drivers (plus Unassigned at the bottom). Displays trips with vehicle IDs,
+   breaks, driver relief / handovers, vehicle changes, overnight continuations, and conflicts.
+   Differentiates states by pattern, border, icon/text, and color. */
+window.DutiesView = (function () {
+  'use strict';
+
+  const DC = window.DutiesCore, TOP = 28, ROW_H = 48, BAR_H = 28, PAD = 16;
+  const STEPS = [15, 30, 60, 120, 180, 240];
+
+  function s(tag, props, ...kids) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(props || {})) if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+    n.append(...kids.flat(3).filter((c) => c !== null && c !== undefined && c !== false));
+    return n;
+  }
+
+  const mins = (sec) => {
+    const neg = sec < 0, a = Math.abs(Math.round(sec));
+    const m = Math.floor(a / 60), r = a % 60;
+    return (neg ? '−' : '') + m + (r ? ':' + String(r).padStart(2, '0') : '') + 'm';
+  };
+  const cut = (text, max) => (text.length > max ? text.slice(0, max - 1) + '…' : text);
+
+  function gantt(m) {
+    const { evalData, selKind, selId, width, narrow } = m;
+    const rows = evalData.duties.map((d) => ({
+      id: d.id,
+      label: d.id,
+      sub: d.trips.length + 't' + (d.breaks.length ? ' · ' + d.breaks.length + 'b' : '') + (d.vehicleIds.length > 1 ? ' · ' + d.vehicleIds.length + 'v' : '') + (d.hasOvernight ? ' ☾' : ''),
+      items: d.items,
+      trips: d.trips,
+      breaks: d.breaks,
+      vehicleIds: d.vehicleIds,
+      unassigned: false,
+      hasConflict: d.hasConflict,
+      hasUnknown: d.hasUnknown,
+    }));
+    if (evalData.unassigned.length) {
+      rows.push({
+        id: '',
+        label: 'Unassigned',
+        sub: evalData.unassigned.length + (evalData.unassigned.length === 1 ? ' trip' : ' trips'),
+        items: evalData.unassigned.map((u) => ({ kind: 'trip', id: u.trip.id, start: u.trip.start, end: u.trip.end, data: u.trip, reason: u.text })),
+        trips: evalData.unassigned.map((u) => u.trip),
+        breaks: [],
+        vehicleIds: [],
+        unassigned: true,
+        hasConflict: false,
+        hasUnknown: false,
+      });
+    }
+
+    const left = narrow ? 92 : 132;
+    const room = Math.max(220, width - left - 2);
+    const allItems = rows.flatMap((r) => r.items);
+    const minT = allItems.length ? Math.min(...allItems.map((x) => x.start)) : 5 * 3600;
+    const maxT = allItems.length ? Math.max(...allItems.map((x) => x.end)) : 24 * 3600;
+    const from = Math.floor((Math.min(minT, maxT - 3600) - 900) / 3600) * 3600;
+    const to = Math.ceil((Math.max(maxT, from + 3600) + 900) / 3600) * 3600;
+    const fit = (room - 2 * PAD) / Math.max(60, (to - from) / 60);
+    m.fit = fit;
+    m.scale = Math.min(18, Math.max(fit, m.scale ?? Math.max(fit, narrow ? 0.55 : 0.95)));
+    m.from = from;
+    m.to = to;
+    m.wide = Math.max(room, (to - from) / 60 * m.scale + 2 * PAD);
+    m.x = (t) => (t - from) / 60 * m.scale + PAD;
+    m.timeAtX = (x) => from + ((x - PAD) / m.scale) * 60;
+    m.rows = rows;
+    m.rowY = (idx) => TOP + idx * ROW_H;
+    m.rowAtY = (y) => {
+      if (!rows.length) return -1;
+      const idx = Math.floor((y - TOP) / ROW_H);
+      return Math.max(0, Math.min(rows.length - 1, idx));
+    };
+
+    const high = TOP + Math.max(1, rows.length) * ROW_H + 10;
+    const step = STEPS.find((n) => n * m.scale >= 50) || 240;
+    const ticks = [], hours = [];
+    for (let t = Math.ceil(from / 60 / step) * step * 60; t <= to; t += step * 60) {
+      const x = m.x(t);
+      const isMid = t > 0 && t % DC.DAY === 0;
+      ticks.push(s('path', { class: isMid ? 'dty-tick midnight' : 'dty-tick', d: `M${x.toFixed(1)} ${TOP}V${high}` }));
+      hours.push(s('text', { class: isMid ? 'dty-hour midnight' : 'dty-hour', x: x.toFixed(1), y: 18, 'text-anchor': 'middle' }, DC.hm(t)));
+    }
+
+    const labelNodes = [];
+    rows.forEach((row, i) => {
+      const y = m.rowY(i);
+      labelNodes.push(
+        s('g', { class: 'dty-label-row' + (row.unassigned ? ' unassigned' : '') + (row.hasConflict ? ' bad' : row.hasUnknown ? ' unk' : ''), 'data-row-idx': i, 'data-driver': row.id },
+          s('rect', { x: 0, y, width: left, height: ROW_H, class: 'dty-label-bg' }),
+          s('line', { x1: 0, y1: y + ROW_H, x2: left, y2: y + ROW_H, class: 'dty-gridline' }),
+          s('text', { x: 10, y: y + 20, class: 'dty-label-name' }, s('title', {}, row.label), cut(row.label, narrow ? 10 : 14)),
+          s('text', { x: 10, y: y + 36, class: 'dty-label-sub' }, row.sub),
+          (row.hasConflict || row.hasUnknown) && s('text', { x: left - 12, y: y + 24, class: row.hasConflict ? 'dty-row-flag bad' : 'dty-row-flag unk', 'text-anchor': 'middle', 'aria-hidden': 'true' }, row.hasConflict ? '!' : '?')
+        )
+      );
+    });
+    const labels = s('svg', { class: 'dty-labels', width: left, height: high, viewBox: `0 0 ${left} ${high}`, 'aria-hidden': 'true' },
+      s('rect', { x: 0, y: 0, width: left, height: TOP, class: 'dty-corner' }),
+      s('text', { x: 10, y: 18, class: 'dty-corner-text' }, 'Driver'),
+      s('line', { x1: 0, y1: TOP, x2: left, y2: TOP, class: 'dty-gridline' }),
+      ...labelNodes
+    );
+
+    const rowBg = [], linkNodes = [], barNodes = [], markerNodes = [];
+    const dropLayer = s('g', { class: 'dty-drop-layer', 'aria-hidden': 'true' });
+
+    const hatch = (x, y, w, h, st, cls) => {
+      if (w < 6 || h < 6) return null;
+      let d = '';
+      for (let i = -h; i < w; i += st) {
+        const ax = Math.max(x, x + i), bx = Math.min(x + w, x + i + h);
+        const ay = y + (ax - (x + i)), by = y + (bx - (x + i));
+        if (bx > ax) d += `M${ax.toFixed(1)} ${by.toFixed(1)}L${bx.toFixed(1)} ${ay.toFixed(1)}`;
+      }
+      return d ? s('path', { d, class: cls, 'aria-hidden': 'true' }) : null;
+    };
+
+    // Map handovers by driver for crisp diamond markers on timeline.
+    const handoverByDriver = new Map();
+    for (const h of evalData.handovers || []) {
+      for (const who of [h.fromDriver, h.toDriver]) {
+        if (!handoverByDriver.has(who)) handoverByDriver.set(who, []);
+        handoverByDriver.get(who).push(h);
+      }
+    }
+
+    rows.forEach((row, i) => {
+      const y = m.rowY(i), midY = y + ROW_H / 2, barY = y + (ROW_H - BAR_H) / 2;
+      rowBg.push(s('rect', { x: 0, y, width: m.wide, height: ROW_H, class: 'dty-lane' + (row.unassigned ? ' unassigned' : i % 2 ? ' alt' : ''), 'data-row-idx': i, 'data-driver': row.id }));
+      rowBg.push(s('line', { x1: 0, y1: y + ROW_H, x2: m.wide, y2: y + ROW_H, class: 'dty-gridline' }));
+
+      // Trip-to-trip connectors within a driver duty (vehicle change, unknown, infeasible).
+      if (!row.unassigned) {
+        for (let k = 0; k < row.trips.length - 1; k++) {
+          const a = row.trips[k], b = row.trips[k + 1];
+          const x1 = m.x(a.end), x2 = m.x(b.start);
+          if (b.start < a.end) {
+            const ox1 = Math.max(m.x(a.start), m.x(b.start)), ox2 = Math.min(m.x(a.end), m.x(b.end));
+            const ow = Math.max(3, ox2 - ox1);
+            linkNodes.push(s('g', {},
+              s('title', {}, `Overlap on ${row.label}: ${a.id} and ${b.id}`),
+              s('rect', { x: ox1, y: y + 5, width: ow, height: ROW_H - 10, class: 'dty-overlap', rx: 3 }),
+              hatch(ox1, y + 5, ow, ROW_H - 10, 7, 'dty-stripe bad')
+            ));
+            continue;
+          }
+          const dh = DC.deadheadOf(a.lastStopId, b.firstStopId, evalData.config.deadheads);
+          const isVc = a.block && b.block && a.block !== b.block;
+          const cls = !dh.known ? 'unk' : (b.start - a.end) < dh.seconds ? 'bad' : isVc ? 'vchg' : 'same';
+          const w = x2 - x1;
+          if (w >= 2) {
+            const tip = !dh.known
+              ? `Unknown transfer ${a.lastStopId} → ${b.firstStopId} (gap ${mins(b.start - a.end)})`
+              : (b.start - a.end) < dh.seconds
+                ? `Infeasible transfer ${a.lastStopId} → ${b.firstStopId}: gap ${mins(b.start - a.end)} < deadhead ${mins(dh.seconds)}`
+                : isVc
+                  ? `Vehicle change ${a.block} → ${b.block} (${mins(b.start - a.end)})`
+                  : `Gap ${mins(b.start - a.end)} on ${a.block || 'unblocked'}`;
+            linkNodes.push(s('g', { class: 'dty-link ' + cls },
+              s('title', {}, tip),
+              s('line', { x1, y1: midY, x2, y2: midY, class: 'dty-link-line' }),
+              w >= 24 && s('text', { x: (x1 + x2) / 2, y: midY - 6, 'text-anchor': 'middle', class: 'dty-link-txt' },
+                !dh.known ? '?' : (b.start - a.end) < dh.seconds ? '!' : isVc ? '⇄ ' + b.block : mins(b.start - a.end))
+            ));
+          }
+        }
+      }
+
+      // Draw bars (trips and breaks).
+      for (const it of row.items) {
+        const x1 = m.x(it.start), x2 = m.x(it.end), w = Math.max(10, x2 - x1);
+        const selected = selKind === it.kind && selId === it.id;
+
+        if (it.kind === 'break') {
+          const b = it.data;
+          const aria = `Break ${b.id}, ${b.label || 'Break'}, driver ${row.label}, ${DC.hm(b.start)} to ${DC.hm(b.end)}${b.stopId ? ' at ' + b.stopId : ''}`;
+          barNodes.push(
+            s('g', {
+              class: 'dty-bar brk' + (selected ? ' on' : '') + (b.auto ? ' auto' : ''),
+              'data-kind': 'break',
+              'data-item-id': b.id,
+              'data-driver': row.id,
+              'data-row-idx': i,
+              'data-key': 'dty break ' + b.id,
+              role: 'button',
+              tabindex: selected ? '0' : '-1',
+              'aria-label': aria,
+              'aria-pressed': String(selected),
+            },
+              s('title', {}, aria),
+              s('rect', { x: x1, y: barY + 2, width: w, height: BAR_H - 4, rx: 5, class: 'dty-bar-rect' }),
+              hatch(x1 + 1, barY + 3, w - 2, BAR_H - 6, 7, 'dty-stripe brk'),
+              w >= 26 && s('text', { x: x1 + w / 2, y: barY + 18, 'text-anchor': 'middle', class: 'dty-bar-txt brk' }, w >= 60 ? 'Break ' + mins(b.end - b.start) : 'BRK')
+            )
+          );
+          continue;
+        }
+
+        const r = it.data;
+        const tConflicts = (evalData.byTrip.get(r.id) || []).filter((c) => c.driverId === row.id);
+        const hasHard = tConflicts.some((c) => c.type !== 'unknown_transfer' && c.type !== 'assumption_span' && c.type !== 'assumption_continuous');
+        const hasUnk = tConflicts.some((c) => c.type === 'unknown_transfer');
+        const vTag = r.block ? '[' + r.block + '] ' : '';
+        const text = w >= 92 ? vTag + (r.routeShort || r.routeId) + ' ' + DC.hm(r.start)
+          : w >= 54 ? (r.block || r.routeShort || r.routeId)
+            : w >= 24 ? (r.routeShort || '') : '';
+        const aria = `Trip ${r.id}, route ${r.routeShort || r.routeId}, vehicle ${r.block || 'none'}, ${DC.hm(r.start)} to ${DC.hm(r.end)}, stops ${r.firstStopId} to ${r.lastStopId}, driver ${row.label}` + (it.reason ? ', ' + it.reason : '') + (hasHard ? ', has conflict' : hasUnk ? ', unknown transfer' : '');
+        const dirCls = r.direction === '0' ? 'dir0' : r.direction === '1' ? 'dir1' : 'dirx';
+        const cls = ['dty-bar', 'trip', dirCls, r.rawEnd >= DC.DAY && 'overnight', hasHard && 'bad', !hasHard && hasUnk && 'unk', selected && 'on', row.unassigned && 'unassigned'].filter(Boolean).join(' ');
+        barNodes.push(
+          s('g', {
+            class: cls,
+            'data-kind': 'trip',
+            'data-item-id': r.id,
+            'data-driver': row.id,
+            'data-row-idx': i,
+            'data-key': 'dty trip ' + r.id,
+            role: 'button',
+            tabindex: selected ? '0' : '-1',
+            'aria-label': aria,
+            'aria-pressed': String(selected),
+          },
+            s('title', {}, aria),
+            s('rect', { x: x1, y: barY, width: w, height: BAR_H, rx: 5, class: 'dty-bar-rect' }),
+            text && s('text', { x: x1 + 5, y: barY + 18, class: 'dty-bar-txt' }, cut(text, Math.floor((w - 8) / 6.2))),
+            (hasHard || hasUnk) && w >= 18 && s('circle', { cx: x1 + w - 7, cy: barY + 7, r: 5.5, class: hasHard ? 'dty-badge bad' : 'dty-badge unk' }),
+            (hasHard || hasUnk) && w >= 18 && s('text', { x: x1 + w - 7, y: barY + 10.5, 'text-anchor': 'middle', class: 'dty-badge-txt', 'aria-hidden': 'true' }, hasHard ? '!' : '?')
+          )
+        );
+      }
+
+      // Handover / relief diamond markers
+      const hoList = handoverByDriver.get(row.id) || [];
+      for (const ho of hoList) {
+        const hx = m.x(ho.fromDriver === row.id ? ho.time : ho.nextTime);
+        const badHo = ho.status === 'overlap' || ho.status === 'infeasible_transfer';
+        const unkHo = ho.status === 'unknown_transfer';
+        const dir = ho.fromDriver === row.id ? 'out' : 'in';
+        const tip = `Handover (${ho.blockId}): ${ho.fromDriver} → ${ho.toDriver} at ${ho.fromStopId}${ho.sameStop ? '' : ' → ' + ho.toStopId} (${DC.hm(ho.time)}, gap ${mins(ho.gap)})`;
+        markerNodes.push(
+          s('g', { class: 'dty-handover ' + dir + (badHo ? ' bad' : unkHo ? ' unk' : '') },
+            s('title', {}, tip),
+            s('polygon', { points: `${hx},${y + 4} ${hx + 5},${y + 9} ${hx},${y + 14} ${hx - 5},${y + 9}`, class: 'dty-diamond' })
+          )
+        );
+      }
+    });
+
+    const plot = s('svg', {
+      class: 'dty-plot',
+      width: m.wide,
+      height: high,
+      viewBox: `0 0 ${m.wide} ${high}`,
+      role: 'group',
+      'aria-label': `Driver duties Gantt chart: ${evalData.duties.length} drivers, ${evalData.unassigned.length} unassigned trips, ${DC.hm(from)} to ${DC.hm(to)}.`,
+    },
+      s('g', { 'aria-hidden': 'true' },
+        s('rect', { x: 0, y: 0, width: m.wide, height: TOP, class: 'dty-header-bg' }),
+        ...rowBg, ...ticks, ...hours,
+        s('line', { x1: 0, y1: TOP, x2: m.wide, y2: TOP, class: 'dty-gridline' })
+      ),
+      s('g', { class: 'dty-links' }, ...linkNodes),
+      dropLayer,
+      s('g', { class: 'dty-bars' }, ...barNodes),
+      s('g', { class: 'dty-markers' }, ...markerNodes)
+    );
+
+    return { labels, plot };
+  }
+
+  return { gantt, mins };
+}());
+</script>
+<script>
+/* DutiesUI: interactive Driver Duties & Crew Gantt tab inside Timetable Studio (P15.0 + P15.1).
+   Reads vehicle blocks for the selected service date without mutating GTFS trips, block_id, or other dates.
+   Supports isolated Undo/Redo, drag/drop, keyboard navigation & moves, and validated form controls. */
+window.DutiesUI = (function () {
+  'use strict';
+
+  const DC = window.DutiesCore, DV = window.DutiesView;
+  let drag = null;
+
+  const minsText = (sec) => {
+    const m = sec / 60;
+    return Number.isInteger(m) ? String(m) : (Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'));
+  };
+  const parseMins = (text) => {
+    const m = /^\s*(\d{1,4})(?::([0-5]\d))?\s*$/.exec(String(text || ''));
+    if (!m) return null;
+    const secs = (+m[1]) * 60 + (+(m[2] || 0));
+    return secs <= 1200 * 60 ? secs : null;
+  };
+  const parseTime = (text) => {
+    const m = /^\s*(\d{1,2}):([0-5]\d)(?::([0-5]\d))?\s*$/.exec(String(text || ''));
+    if (!m) return null;
+    const h = +m[1], mi = +m[2], se = +(m[3] || 0);
+    if (h > 48) return null;
+    return h * 3600 + mi * 60 + se;
+  };
+  const many = (n, one, more = one + 's') => n + ' ' + (n === 1 ? one : more);
+
+  function cfgFromUi(M) {
+    const u = M.dty;
+    const deadheads = (M.blk && M.blk.deadheads) ? M.blk.deadheads : {};
+    return DC.normalizeConfig({
+      maxContinuousSec: u.maxContinuousMin * 60,
+      maxDutySpanSec: u.maxDutySpanMin * 60,
+      breakDurationSec: u.breakDurationMin * 60,
+      breakAfterSec: u.breakAfterMin * 60,
+      minHandoverSec: u.minHandoverMin * 60,
+      prefix: u.prefix,
+      deadheads,
+      allowVehicleChanges: u.allowVehicleChanges,
+      includeUnblocked: u.includeUnblocked,
+    });
+  }
+
+  function ensureState(M) {
+    if (!M.dty) {
+      M.dty = {
+        maxContinuousMin: 270,
+        maxDutySpanMin: 600,
+        breakDurationMin: 30,
+        breakAfterMin: 180,
+        minHandoverMin: 5,
+        prefix: 'D',
+        allowVehicleChanges: false,
+        includeUnblocked: false,
+        scale: null,
+        selKind: '',
+        selId: '',
+        lastDay: null,
+        lastLine: null,
+        hist: null, // { list: [], now: 0 }
+        msg: '',
+        msgErr: false,
+        newDriverName: '',
+        addBreakDriver: '',
+        addBreakStart: '10:00',
+        addBreakMin: '30',
+        addBreakStop: '',
+        addBreakLabel: 'Break',
+        editBreakStart: '',
+        editBreakMin: '',
+        editBreakStop: '',
+        editBreakLabel: '',
+        editBreakId: '',
+        openHandovers: true,
+        openChanges: false,
+        openUnassigned: true,
+        openConflicts: true,
+      };
+    }
+    const u = M.dty;
+    // Reset duty state cleanly when the selected service date or line changes so other dates never bleed in.
+    if (u.lastDay !== M.day || u.lastLine !== M.line || !u.hist) {
+      u.lastDay = M.day;
+      u.lastLine = M.line;
+      const generated = M.blkData && M.blkData.dayInfo
+        ? DC.generateDuties(M.blkData.dayInfo, cfgFromUi(M))
+        : DC.emptyState(M.day);
+      u.hist = { list: [generated], now: 0 };
+      u.selKind = '';
+      u.selId = '';
+      u.msg = '';
+      u.msgErr = false;
+      u.editBreakId = '';
+    }
+    return u;
+  }
+
+  function currentDutyState(M) {
+    const u = ensureState(M);
+    return u.hist.list[u.hist.now];
+  }
+
+  function pushDutyState(M, nextState, msg, isErr = false) {
+    const u = ensureState(M);
+    u.hist.list = u.hist.list.slice(0, u.hist.now + 1);
+    u.hist.list.push(DC.cloneState(nextState));
+    if (u.hist.list.length > 80) u.hist.list.shift();
+    u.hist.now = u.hist.list.length - 1;
+    u.msg = msg || '';
+    u.msgErr = Boolean(isErr);
+  }
+
+  function stepHistory(M, by, show, focusKey) {
+    const u = ensureState(M);
+    const to = Math.max(0, Math.min(u.hist.list.length - 1, u.hist.now + by));
+    if (to === u.hist.now) return;
+    u.hist.now = to;
+    u.msg = by < 0 ? 'Duty change undone.' : 'Duty change redone.';
+    u.msgErr = false;
+    u.editBreakId = '';
+    show(focusKey || (by < 0 ? 'dty undo' : 'dty redo'));
+  }
+
+  function stopLabel(M, id) {
+    if (!id) return '—';
+    const s = M.feed.stops.find((x) => x.id === id);
+    return s ? s.name + ' [' + id + ']' : id;
+  }
+
+  function stopDrag() {
+    if (!drag) return;
+    const ls = drag.listeners;
+    drag = null;
+    for (const [type, fn] of ls) window.removeEventListener(type, fn, type === 'keydown');
+  }
+
+  function compute(M) {
+    const u = ensureState(M);
+    const cfg = cfgFromUi(M);
+    const dayInfo = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    const st = currentDutyState(M);
+    const evalData = DC.evaluate(st, dayInfo, cfg);
+    M.dutyEval = evalData;
+    return evalData;
+  }
+
+  function calendarExceptionsSummary(M) {
+    if (!M || !M.feed) return [];
+    const ex = M.feed.exceptions || M.feed.calendarExceptions || [];
+    if (!Array.isArray(ex) || !ex.length) return [];
+    const lineServices = new Set((M.data && M.data.trips ? M.data.trips : []).map((t) => t.service));
+    return ex.filter((item) => item && item.day === M.day && (!lineServices.size || lineServices.has(item.service)));
+  }
+
+  function panel(ctx) {
+    const { M, h, btn, statusText, dateText, show, jumpToTimetable } = ctx;
+    const u = ensureState(M);
+    const cfg = cfgFromUi(M);
+    const dayInfo = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    const evalData = compute(M);
+    const st = evalData.stats;
+    const state = currentDutyState(M);
+
+    // Ensure selection still exists.
+    if (u.selKind === 'trip' && !evalData.byId.has(u.selId)) { u.selKind = ''; u.selId = ''; }
+    if (u.selKind === 'break' && !state.breaks.some((b) => b.id === u.selId)) { u.selKind = ''; u.selId = ''; }
+    if (!u.selKind) {
+      if (evalData.duties.length && evalData.duties[0].trips.length) {
+        u.selKind = 'trip'; u.selId = evalData.duties[0].trips[0].id;
+      } else if (evalData.unassigned.length) {
+        u.selKind = 'trip'; u.selId = evalData.unassigned[0].trip.id;
+      }
+    }
+
+    const doGenerate = () => {
+      const next = DC.generateDuties(dayInfo, cfgFromUi(M));
+      pushDutyState(M, next, 'Generated deterministic duties for ' + dateText(M.day) + '. GTFS and vehicle blocks are unchanged.');
+      u.selKind = ''; u.selId = ''; u.editBreakId = '';
+      statusText(u.msg);
+      show('dty generate');
+    };
+
+    const doAddDriver = () => {
+      const res = DC.addDriver(state, u.newDriverName);
+      if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(res.error); show('dty new-driver-id'); return; }
+      u.newDriverName = '';
+      pushDutyState(M, res.state, 'Added driver ' + res.driverId + '.');
+      statusText(u.msg);
+      show('dty add-driver');
+    };
+
+    const doAssignTrip = (tripId, targetDriverId, focusKey) => {
+      const res = DC.assignTrip(state, tripId, targetDriverId, dayInfo, cfg);
+      if (!res.ok) {
+        u.msg = res.error; u.msgErr = true;
+        statusText(res.error);
+        show(focusKey || ('dty trip ' + tripId));
+        return;
+      }
+      u.selKind = 'trip'; u.selId = tripId;
+      pushDutyState(M, res.state, targetDriverId ? 'Trip ' + tripId + ' assigned to ' + targetDriverId + '.' : 'Trip ' + tripId + ' moved to Unassigned.');
+      statusText(u.msg);
+      show(focusKey || ('dty trip ' + tripId));
+    };
+
+    const doAddBreak = () => {
+      const driverId = u.addBreakDriver || (evalData.duties[0] ? evalData.duties[0].id : '');
+      const stSec = parseTime(u.addBreakStart);
+      const durSec = parseMins(u.addBreakMin);
+      if (stSec === null) { u.msg = 'Write break start time as HH:MM (00:00 to 48:00).'; u.msgErr = true; statusText(u.msg); show('dty brk-start'); return; }
+      if (!durSec || durSec < 60) { u.msg = 'Write break duration in minutes (1 to 720).'; u.msgErr = true; statusText(u.msg); show('dty brk-dur'); return; }
+      const res = DC.addBreak(state, driverId, stSec, durSec, u.addBreakStop, u.addBreakLabel, dayInfo);
+      if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(res.error); show('dty brk-add'); return; }
+      u.selKind = 'break'; u.selId = res.breakId;
+      pushDutyState(M, res.state, 'Added break ' + res.breakId + ' on ' + driverId + ' (' + DC.hm(stSec) + '–' + DC.hm(stSec + durSec) + ').');
+      statusText(u.msg);
+      show('dty break ' + res.breakId);
+    };
+
+    const doSaveBreak = (brk, targetDriverId) => {
+      const stSec = parseTime(u.editBreakStart);
+      const durSec = parseMins(u.editBreakMin);
+      if (stSec === null) { u.msg = 'Write break start time as HH:MM (00:00 to 48:00).'; u.msgErr = true; statusText(u.msg); show('dty edit-brk-start'); return; }
+      if (!durSec || durSec < 60) { u.msg = 'Write break duration in minutes (1 to 720).'; u.msgErr = true; statusText(u.msg); show('dty edit-brk-dur'); return; }
+      const res = DC.moveBreak(state, brk.id, targetDriverId || brk.driverId, stSec, durSec, u.editBreakStop, u.editBreakLabel, dayInfo);
+      if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(res.error); show('dty edit-brk-save'); return; }
+      u.editBreakId = '';
+      pushDutyState(M, res.state, 'Updated break ' + brk.id + ' on ' + (targetDriverId || brk.driverId) + '.');
+      statusText(u.msg);
+      show('dty break ' + brk.id);
+    };
+
+    const doRemoveBreak = (breakId) => {
+      const res = DC.removeBreak(state, breakId);
+      if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(res.error); show(); return; }
+      u.selKind = ''; u.selId = ''; u.editBreakId = '';
+      pushDutyState(M, res.state, 'Removed break ' + breakId + '.');
+      statusText(u.msg);
+      show('dty generate');
+    };
+
+    // Selected item inspector & accessible form controls
+    const driverOptions = evalData.duties.map((d) => d.id);
+    if (!u.addBreakDriver && driverOptions.length) u.addBreakDriver = driverOptions[0];
+
+    const selectedPanel = () => {
+      if (u.selKind === 'break') {
+        const brk = state.breaks.find((b) => b.id === u.selId);
+        if (!brk) return null;
+        if (u.editBreakId !== brk.id) {
+          u.editBreakId = brk.id;
+          u.editBreakStart = DC.hm(brk.start);
+          u.editBreakMin = minsText(brk.end - brk.start);
+          u.editBreakStop = brk.stopId || '';
+          u.editBreakLabel = brk.label || 'Break';
+        }
+        let targetDrv = brk.driverId;
+        return h('section', { id: 'duties-one', class: 'dty-one', 'aria-labelledby': 'duties-one-title' },
+          h('h4', { id: 'duties-one-title' }, 'Break ' + brk.id + ' · ' + brk.driverId + ' · ' + DC.hm(brk.start) + '–' + DC.hm(brk.end)),
+          h('p', {}, (brk.auto ? 'Auto-inserted (planning assumption)' : 'Manual break') + (brk.stopId ? ' · Stop: ' + stopLabel(M, brk.stopId) : '')),
+          h('div', { class: 'studio-row' },
+            h('label', {}, 'Driver',
+              h('select', { 'data-key': 'dty edit-brk-drv', onchange: (e) => { targetDrv = e.target.value; } },
+                driverOptions.map((did) => h('option', { value: did, selected: did === brk.driverId }, did))
+              )
+            ),
+            h('label', {}, 'Start (HH:MM)',
+              h('input', { type: 'text', value: u.editBreakStart, 'data-key': 'dty edit-brk-start', oninput: (e) => { u.editBreakStart = e.target.value; } })
+            ),
+            h('label', {}, 'Duration (min)',
+              h('input', { type: 'text', inputmode: 'numeric', value: u.editBreakMin, 'data-key': 'dty edit-brk-dur', oninput: (e) => { u.editBreakMin = e.target.value; } })
+            ),
+            h('label', {}, 'Label',
+              h('input', { type: 'text', value: u.editBreakLabel, maxlength: '48', 'data-key': 'dty edit-brk-label', oninput: (e) => { u.editBreakLabel = e.target.value; } })
+            )
+          ),
+          h('div', { class: 'pdf-actions' },
+            btn('Save break', () => {
+              const drvSel = ctx.find('dty edit-brk-drv');
+              doSaveBreak(brk, drvSel ? drvSel.value : targetDrv);
+            }, { class: 'primary', 'data-key': 'dty edit-brk-save' }),
+            btn('−5 min', () => {
+              const res = DC.moveBreak(state, brk.id, brk.driverId, Math.max(0, brk.start - 300), brk.end - brk.start, brk.stopId, brk.label, dayInfo);
+              if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(res.error); show('dty edit-brk-prev'); return; }
+              u.editBreakId = '';
+              pushDutyState(M, res.state, 'Moved break ' + brk.id + ' 5 min earlier.');
+              show('dty edit-brk-prev');
+            }, { 'data-key': 'dty edit-brk-prev' }),
+            btn('+5 min', () => {
+              const res = DC.moveBreak(state, brk.id, brk.driverId, brk.start + 300, brk.end - brk.start, brk.stopId, brk.label, dayInfo);
+              if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(res.error); show('dty edit-brk-next'); return; }
+              u.editBreakId = '';
+              pushDutyState(M, res.state, 'Moved break ' + brk.id + ' 5 min later.');
+              show('dty edit-brk-next');
+            }, { 'data-key': 'dty edit-brk-next' }),
+            btn('Remove break', () => doRemoveBreak(brk.id), { 'data-key': 'dty edit-brk-del' })
+          )
+        );
+      }
+
+      if (u.selKind === 'trip') {
+        const trip = evalData.byId.get(u.selId);
+        if (!trip) return null;
+        const owner = state.assignments[trip.id] || '';
+        const tConflicts = evalData.byTrip.get(trip.id) || [];
+        const allLanes = [...driverOptions, ''];
+        const curIdx = allLanes.indexOf(owner);
+        const moveLane = (delta, key) => {
+          const idx = curIdx < 0 ? allLanes.length - 1 : curIdx;
+          const nextIdx = Math.max(0, Math.min(allLanes.length - 1, idx + delta));
+          if (nextIdx !== idx) doAssignTrip(trip.id, allLanes[nextIdx], key);
+        };
+        const unassignedItem = evalData.unassigned.find((x) => x.trip.id === trip.id);
+        return h('section', { id: 'duties-one', class: 'dty-one', 'aria-labelledby': 'duties-one-title' },
+          h('h4', { id: 'duties-one-title' }, 'Trip ' + trip.id + ' · ' + (trip.routeShort || trip.routeId) + ' · ' + DC.hm(trip.start) + '–' + DC.hm(trip.end)),
+          h('p', {}, [
+            'Vehicle: ' + (trip.block || 'None'),
+            'Stops: ' + stopLabel(M, trip.firstStopId) + ' → ' + stopLabel(M, trip.lastStopId),
+            'Service ' + trip.service,
+            trip.rawEnd >= DC.DAY ? 'Overnight (ends ' + DC.hm(trip.rawEnd) + ')' : '',
+            trip.frequency ? 'Frequency trip (excluded)' : '',
+            unassignedItem ? 'Reason: ' + unassignedItem.text : '',
+          ].filter(Boolean).join(' · ')),
+          tConflicts.length > 0 && h('p', { class: 'match-note' }, tConflicts.map((c) => c.message).join(' ')),
+          h('div', { class: 'studio-row' },
+            h('label', {}, 'Assign to driver',
+              h('select', { 'data-key': 'dty assign-select', disabled: trip.frequency, onchange: (e) => {
+                const val = e.target.value;
+                if (val === '__NEW__') {
+                  const res = DC.addDriver(state);
+                  if (!res.ok) { u.msg = res.error; u.msgErr = true; show('dty assign-select'); return; }
+                  const ass = DC.assignTrip(res.state, trip.id, res.driverId, dayInfo, cfg);
+                  if (!ass.ok) { u.msg = ass.error; u.msgErr = true; show('dty assign-select'); return; }
+                  u.selKind = 'trip'; u.selId = trip.id;
+                  pushDutyState(M, ass.state, 'Created ' + res.driverId + ' and assigned trip ' + trip.id + '.');
+                  show('dty assign-select');
+                } else {
+                  doAssignTrip(trip.id, val, 'dty assign-select');
+                }
+              } },
+                h('option', { value: '', selected: !owner }, 'Unassigned'),
+                driverOptions.map((did) => h('option', { value: did, selected: owner === did }, did)),
+                h('option', { value: '__NEW__' }, '+ New driver')
+              )
+            )
+          ),
+          h('div', { class: 'pdf-actions' },
+            btn('Move up a driver', () => moveLane(-1, 'dty move-up'), { 'data-key': 'dty move-up', disabled: trip.frequency || curIdx <= 0 }),
+            btn('Move down a driver', () => moveLane(1, 'dty move-down'), { 'data-key': 'dty move-down', disabled: trip.frequency || !owner }),
+            btn('Unassign', () => doAssignTrip(trip.id, '', 'dty unassign'), { 'data-key': 'dty unassign', disabled: trip.frequency || !owner }),
+            !trip.mate && btn('Open in Timetable', () => jumpToTimetable(trip), { 'data-key': 'dty to-timetable' })
+          )
+        );
+      }
+
+      return h('section', { id: 'duties-one', class: 'dty-one' }, h('p', {}, 'Select a trip or break bar on the Gantt chart to inspect or move it.'));
+    };
+
+    const zoomTool = (sign, label, onclick) => btn(sign, onclick, { 'data-key': 'dty-zoom ' + label, 'aria-label': label, title: label });
+    const zoomBy = (factor) => {
+      if (!M.dutyDraw) return;
+      const box = document.getElementById('duties-scroll');
+      const midT = factor ? M.dutyDraw.timeAtX(box.scrollLeft + box.clientWidth / 2) : null;
+      u.scale = factor ? Math.max(M.dutyDraw.fit, M.dutyDraw.scale * factor) : null;
+      show();
+      if (midT !== null && M.dutyDraw) {
+        const next = document.getElementById('duties-scroll');
+        if (next) next.scrollLeft = M.dutyDraw.x(midT) - next.clientWidth / 2;
+      }
+    };
+    const pan = (by) => { const box = document.getElementById('duties-scroll'); if (box) box.scrollLeft += by * box.clientWidth * 0.7; };
+
+    const exList = calendarExceptionsSummary(M);
+    const hasOvernight = evalData.contextRuns.some((r) => r.ghost);
+
+    return [
+      h('h3', {}, 'Driver Duties & Crew Gantt'),
+      h('div', { class: 'dty-banner', role: 'note' },
+        h('b', {}, 'Planning assumptions (read-only over GTFS & vehicle blocks): '),
+        'Duties are built deterministically for ', h('b', {}, dateText(M.day)),
+        ' only. GTFS files, vehicle blocks (', h('code', {}, 'block_id'), '), and all other dates are preserved unchanged. ',
+        h('strong', {}, 'Regulatory/labor compliance, optimization, and roster exports are outside P15.'),
+        h('ul', { class: 'dty-assumptions' },
+          evalData.assumptionsList.slice(0, 5).map((a) => h('li', {}, a.label.replace(' (planning assumption)', '') + ': ' + a.value))
+        )
+      ),
+      h('div', { class: 'update-counts dty-stats', role: 'region', 'aria-label': 'Driver duties summary' },
+        h('div', { class: 'ok' }, h('b', { id: 'dty-stat-drivers' }, String(st.driverCount)), h('span', {}, 'Active drivers')),
+        h('div', { class: st.coveragePct === 100 ? 'ok' : 'unk' }, h('b', { id: 'dty-stat-coverage' }, st.coveredTrips + '/' + st.eligibleTrips + ' (' + st.coveragePct + '%)'), h('span', {}, 'Trip coverage')),
+        h('div', { class: st.unassignedTrips ? 'unk' : 'ok' }, h('b', { id: 'dty-stat-unassigned' }, String(st.unassignedTrips)), h('span', {}, 'Unassigned')),
+        h('div', {}, h('b', { id: 'dty-stat-breaks' }, String(st.breakCount)), h('span', {}, 'Breaks')),
+        h('div', {}, h('b', { id: 'dty-stat-handovers' }, String(st.handoverCount)), h('span', {}, 'Handovers')),
+        h('div', { class: st.conflictCount ? 'bad' : 'ok' }, h('b', { id: 'dty-stat-conflicts' }, String(st.conflictCount)), h('span', {}, 'Conflicts')),
+        h('div', { class: st.unknownTransferCount ? 'unk' : 'ok' }, h('b', { id: 'dty-stat-unknown' }, String(st.unknownTransferCount)), h('span', {}, 'Unknown transfers'))
+      ),
+      (exList.length > 0 || hasOvernight) && h('p', { class: 'update-hint' },
+        exList.length > 0 ? 'Calendar exceptions on ' + dateText(M.day) + ': ' + exList.length + ' service exception(s) applied from feed.' : '',
+        exList.length > 0 && hasOvernight ? ' · ' : '',
+        hasOvernight ? 'Includes overnight continuation(s) from the previous service day as read-only context.' : ''
+      ),
+      u.msg && h('div', { id: 'dty-msg', class: 'dty-status-msg' + (u.msgErr ? ' err' : ''), role: u.msgErr ? 'alert' : 'status' }, u.msg),
+      h('div', { class: 'pdf-actions' },
+        btn('Undo duty edit', () => stepHistory(M, -1, show, 'dty undo'), { 'data-key': 'dty undo', disabled: !u.hist.now, 'aria-keyshortcuts': 'Control+Z' }),
+        btn('Redo duty edit', () => stepHistory(M, 1, show, 'dty redo'), { 'data-key': 'dty redo', disabled: u.hist.now >= u.hist.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }),
+        btn('Rebuild duties from blocks', doGenerate, { 'data-key': 'dty generate', class: 'primary' })
+      ),
+      h('details', { class: 'dty-controls' },
+        h('summary', { 'data-key': 'dty cfg-summary' }, 'Planning assumption settings (no compliance or optimization)'),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Max continuous (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.maxContinuousMin), 'data-key': 'dty max-cont', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 30 * 60) { u.maxContinuousMin = Math.round(s / 60); show('dty max-cont'); } } })),
+          h('label', {}, 'Max span (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.maxDutySpanMin), 'data-key': 'dty max-span', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 60 * 60) { u.maxDutySpanMin = Math.round(s / 60); show('dty max-span'); } } })),
+          h('label', {}, 'Break duration (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.breakDurationMin), 'data-key': 'dty brk-def', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 5 * 60) { u.breakDurationMin = Math.round(s / 60); show('dty brk-def'); } } })),
+          h('label', {}, 'Min handover (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.minHandoverMin), 'data-key': 'dty min-ho', onchange: (e) => { const s = parseMins(e.target.value); if (s !== null) { u.minHandoverMin = Math.round(s / 60); show('dty min-ho'); } } })),
+          h('label', {}, 'Prefix', h('input', { type: 'text', value: u.prefix, maxlength: '12', 'data-key': 'dty prefix', oninput: (e) => { u.prefix = e.target.value; } }))
+        ),
+        h('div', { class: 'studio-row' },
+          h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: u.allowVehicleChanges, 'data-key': 'dty allow-vc', onchange: (e) => { u.allowVehicleChanges = e.target.checked; } }), 'Allow deterministic vehicle changes across blocks (known transfers only)'),
+          h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: u.includeUnblocked, 'data-key': 'dty inc-unblk', onchange: (e) => { u.includeUnblocked = e.target.checked; } }), 'Include unblocked trips in auto-generation')
+        )
+      ),
+      h('section', { 'aria-labelledby': 'duties-gantt-title' },
+        h('h4', { id: 'duties-gantt-title' }, 'Per-driver Gantt · ' + dateText(M.day)),
+        h('div', { class: 'pdf-actions route-tools' },
+          zoomTool('+', 'Zoom in', () => zoomBy(1.6)),
+          zoomTool('−', 'Zoom out', () => zoomBy(1 / 1.6)),
+          btn('Whole day', () => zoomBy(0), { 'data-key': 'dty-zoom whole' }),
+          zoomTool('←', 'Earlier', () => pan(-1)),
+          zoomTool('→', 'Later', () => pan(1))
+        ),
+        h('div', { id: 'duties-gantt', class: 'dty-gantt-wrap' }),
+        h('ul', { class: 'update-key', 'aria-label': 'Duties legend' },
+          h('li', {}, h('span', { class: 'dty-legend-chip trip0', 'aria-hidden': 'true' }), 'Trip dir 0 [vehicle]'),
+          h('li', {}, h('span', { class: 'dty-legend-chip trip1', 'aria-hidden': 'true' }), 'Trip dir 1 [vehicle]'),
+          h('li', {}, h('span', { class: 'dty-legend-chip brk', 'aria-hidden': 'true' }), 'Break'),
+          h('li', {}, h('span', { class: 'dty-legend-chip vchg', 'aria-hidden': 'true' }), 'Vehicle change'),
+          h('li', {}, h('span', { class: 'dty-legend-chip ho', 'aria-hidden': 'true' }), 'Driver handover'),
+          h('li', {}, h('span', { class: 'dty-legend-chip unk', 'aria-hidden': 'true' }), 'Unknown transfer (?)'),
+          h('li', {}, h('span', { class: 'dty-legend-chip bad', 'aria-hidden': 'true' }), 'Conflict (!)')
+        ),
+        h('p', { class: 'update-hint', id: 'duties-gantt-help' }, 'Drag a trip up/down across drivers, or drag a break left/right (Shift snaps 5 min) and up/down. Keyboard: Arrow keys navigate, Shift+↑/↓ reassigns across drivers, Shift+←/→ nudges a break by 5 min, Enter focuses the form panel below. Invalid or duplicate moves are rejected.')
+      ),
+      selectedPanel(),
+      h('div', { class: 'dty-controls' },
+        h('h4', { style: 'margin:0 0 6px' }, 'Add driver or break'),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'New driver ID', h('input', { type: 'text', value: u.newDriverName, placeholder: 'D' + (evalData.duties.length + 1), 'data-key': 'dty new-driver-id', oninput: (e) => { u.newDriverName = e.target.value; } })),
+          btn('Add driver', doAddDriver, { 'data-key': 'dty add-driver' })
+        ),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Driver',
+            h('select', { 'data-key': 'dty brk-drv', onchange: (e) => { u.addBreakDriver = e.target.value; } },
+              driverOptions.map((did) => h('option', { value: did, selected: u.addBreakDriver === did }, did))
+            )
+          ),
+          h('label', {}, 'Start (HH:MM)', h('input', { type: 'text', value: u.addBreakStart, placeholder: '10:00', 'data-key': 'dty brk-start', oninput: (e) => { u.addBreakStart = e.target.value; } })),
+          h('label', {}, 'Minutes', h('input', { type: 'text', inputmode: 'numeric', value: u.addBreakMin, 'data-key': 'dty brk-dur', oninput: (e) => { u.addBreakMin = e.target.value; } })),
+          h('label', {}, 'Label', h('input', { type: 'text', value: u.addBreakLabel, maxlength: '48', 'data-key': 'dty brk-label', oninput: (e) => { u.addBreakLabel = e.target.value; } })),
+          btn('Add break', doAddBreak, { 'data-key': 'dty brk-add', disabled: !driverOptions.length })
+        )
+      ),
+      evalData.unassigned.length > 0 && h('details', { class: 'dty-controls', open: u.openUnassigned, ontoggle: (e) => { u.openUnassigned = e.target.open; } },
+        h('summary', { 'data-key': 'dty unassigned-summary' }, 'Unassigned work (' + many(evalData.unassigned.length, 'trip') + ')'),
+        h('div', { class: 'pdf-scroll' },
+          h('table', { class: 'dty-table', id: 'dty-unassigned-table' },
+            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Trip'), h('th', { scope: 'col' }, 'Time'), h('th', { scope: 'col' }, 'Vehicle'), h('th', { scope: 'col' }, 'Explanation'))),
+            h('tbody', {}, evalData.unassigned.slice(0, 80).map((item) => h('tr', {},
+              h('td', {}, item.trip.id),
+              h('td', {}, DC.hm(item.trip.start) + '–' + DC.hm(item.trip.end)),
+              h('td', {}, item.trip.block || '—'),
+              h('td', {}, item.text)
+            )))
+          )
+        )
+      ),
+      evalData.handovers.length > 0 && h('details', { class: 'dty-controls', open: u.openHandovers, ontoggle: (e) => { u.openHandovers = e.target.open; } },
+        h('summary', { 'data-key': 'dty handovers-summary' }, 'Driver handovers & relief (' + evalData.handovers.length + ')'),
+        h('div', { class: 'pdf-scroll' },
+          h('table', { class: 'dty-table', id: 'dty-handovers-table' },
+            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Vehicle'), h('th', { scope: 'col' }, 'From → To'), h('th', { scope: 'col' }, 'Time'), h('th', { scope: 'col' }, 'Location'), h('th', { scope: 'col' }, 'Gap / status'))),
+            h('tbody', {}, evalData.handovers.map((ho) => h('tr', {},
+              h('td', {}, ho.blockId),
+              h('td', {}, ho.fromDriver + ' → ' + ho.toDriver + (ho.overnightFromPrevDay ? ' (overnight)' : '')),
+              h('td', {}, DC.hm(ho.time) + ' → ' + DC.hm(ho.nextTime)),
+              h('td', {}, stopLabel(M, ho.fromStopId) + (ho.sameStop ? '' : ' → ' + stopLabel(M, ho.toStopId))),
+              h('td', {}, DV.mins(ho.gap) + ' · ' + ho.status)
+            )))
+          )
+        )
+      ),
+      evalData.vehicleChanges.length > 0 && h('details', { class: 'dty-controls', open: u.openChanges, ontoggle: (e) => { u.openChanges = e.target.open; } },
+        h('summary', { 'data-key': 'dty changes-summary' }, 'Vehicle changes within duties (' + evalData.vehicleChanges.length + ')'),
+        h('div', { class: 'pdf-scroll' },
+          h('table', { class: 'dty-table', id: 'dty-changes-table' },
+            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Driver'), h('th', { scope: 'col' }, 'Vehicles'), h('th', { scope: 'col' }, 'Time'), h('th', { scope: 'col' }, 'Stops'), h('th', { scope: 'col' }, 'Gap / status'))),
+            h('tbody', {}, evalData.vehicleChanges.map((vc) => h('tr', {},
+              h('td', {}, vc.driverId),
+              h('td', {}, vc.fromBlock + ' → ' + vc.toBlock),
+              h('td', {}, DC.hm(vc.time) + ' → ' + DC.hm(vc.nextTime)),
+              h('td', {}, stopLabel(M, vc.fromStopId) + (vc.fromStopId === vc.toStopId ? '' : ' → ' + stopLabel(M, vc.toStopId))),
+              h('td', {}, DV.mins(vc.gap) + ' · ' + vc.status)
+            )))
+          )
+        )
+      ),
+      h('details', { class: 'dty-controls', open: u.openConflicts, ontoggle: (e) => { u.openConflicts = e.target.open; } },
+        h('summary', { 'data-key': 'dty conflicts-summary' }, 'Conflicts, unknown transfers & planning notices (' + evalData.conflicts.length + ')'),
+        evalData.conflicts.length === 0
+          ? h('p', {}, 'No duty conflicts, unknown transfers, or assumption notices on ' + dateText(M.day) + '.')
+          : h('ul', { class: 'studio-clashes', id: 'dty-conflicts-list' },
+            evalData.conflicts.slice(0, 80).map((c) => h('li', { 'data-type': c.type },
+              h('span', { class: 'match-tag ' + (c.type.startsWith('assumption_') ? 'yes' : 'open') },
+                c.type.startsWith('assumption_') ? 'Assumption' : c.type === 'unknown_transfer' ? 'Unknown' : 'Conflict'
+              ), ' ', c.message
+            ))
+          )
+      ),
+    ];
+  }
+
+  function drawGantt(ctx) {
+    const { M, show, statusText } = ctx;
+    const host = document.getElementById('duties-gantt');
+    if (!host || !M.dutyEval) return;
+    stopDrag();
+    const u = ensureState(M);
+    const cfg = cfgFromUi(M);
+    const dayInfo = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    const oldScroll = document.getElementById('duties-scroll');
+    const prevLeft = oldScroll ? oldScroll.scrollLeft : 0;
+    const wide = Math.max(260, (host.parentElement ? host.parentElement.clientWidth : innerWidth - 48));
+    const m = {
+      evalData: M.dutyEval,
+      selKind: u.selKind,
+      selId: u.selId,
+      width: wide,
+      scale: u.scale,
+      narrow: innerWidth <= 820,
+    };
+    const { labels, plot } = DV.gantt(m);
+    M.dutyDraw = m;
+    const scrollBox = document.createElement('div');
+    scrollBox.id = 'duties-scroll';
+    scrollBox.className = 'dty-scroll';
+    scrollBox.append(plot);
+    host.replaceChildren(labels, scrollBox);
+    scrollBox.scrollLeft = prevLeft;
+
+    const selectItem = (kind, id) => {
+      u.selKind = kind;
+      u.selId = id;
+      show('dty ' + kind + ' ' + id);
+    };
+
+    const moveTrip = (tripId, targetDriverId) => {
+      const state = currentDutyState(M);
+      const res = DC.assignTrip(state, tripId, targetDriverId, dayInfo, cfg);
+      if (!res.ok) {
+        u.msg = res.error; u.msgErr = true;
+        statusText(res.error);
+        show('dty trip ' + tripId);
+        return;
+      }
+      u.selKind = 'trip'; u.selId = tripId;
+      pushDutyState(M, res.state, targetDriverId ? 'Trip ' + tripId + ' moved to ' + targetDriverId + '.' : 'Trip ' + tripId + ' unassigned.');
+      statusText(u.msg);
+      show('dty trip ' + tripId);
+    };
+
+    const moveBreak = (breakId, targetDriverId, nextStart) => {
+      const state = currentDutyState(M);
+      const brk = state.breaks.find((b) => b.id === breakId);
+      if (!brk) return;
+      const res = DC.moveBreak(state, breakId, targetDriverId, nextStart, brk.end - brk.start, brk.stopId, brk.label, dayInfo);
+      if (!res.ok) {
+        u.msg = res.error; u.msgErr = true;
+        statusText(res.error);
+        show('dty break ' + breakId);
+        return;
+      }
+      u.selKind = 'break'; u.selId = breakId; u.editBreakId = '';
+      pushDutyState(M, res.state, 'Break ' + breakId + ' moved to ' + targetDriverId + ' at ' + DC.hm(nextStart) + '.');
+      statusText(u.msg);
+      show('dty break ' + breakId);
+    };
+
+    plot.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      const bar = e.target.closest('.dty-bar[data-item-id]');
+      if (!bar) return;
+      const kind = bar.dataset.kind;
+      const itemId = bar.dataset.itemId;
+      const origIdx = +bar.dataset.rowIdx;
+      const origDriver = m.rows[origIdx].id;
+      const touch = e.pointerType === 'touch';
+      if (touch && !(u.selKind === kind && u.selId === itemId)) {
+        const sx = e.clientX, sy = e.clientY;
+        const onUp = (uEv) => {
+          window.removeEventListener('pointerup', onUp);
+          if (Math.hypot(uEv.clientX - sx, uEv.clientY - sy) < 10) selectItem(kind, itemId);
+        };
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
+      e.preventDefault();
+      const dropLayer = plot.querySelector('.dty-drop-layer');
+      const startX = e.clientX, startY = e.clientY;
+      const curState = currentDutyState(M);
+      const brkObj = kind === 'break' ? curState.breaks.find((b) => b.id === itemId) : null;
+      let targetIdx = origIdx, targetStart = brkObj ? brkObj.start : 0, moved = false;
+
+      const drawPreview = (idx, startSec) => {
+        if (!dropLayer) return;
+        const row = m.rows[idx];
+        const y = m.rowY(idx);
+        if (kind === 'break' && brkObj) {
+          const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          r.setAttribute('x', String(m.x(startSec)));
+          r.setAttribute('y', String(y + 10));
+          r.setAttribute('width', String(Math.max(10, m.x(startSec + (brkObj.end - brkObj.start)) - m.x(startSec))));
+          r.setAttribute('height', '28');
+          r.setAttribute('rx', '5');
+          r.setAttribute('class', 'dty-drop-target');
+          dropLayer.replaceChildren(r);
+          statusText('Release to move break ' + itemId + ' to ' + row.label + ' at ' + DC.hm(startSec) + '. Escape cancels.');
+        } else {
+          const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          r.setAttribute('x', '0');
+          r.setAttribute('y', String(y));
+          r.setAttribute('width', String(m.wide));
+          r.setAttribute('height', '48');
+          r.setAttribute('class', 'dty-drop-target');
+          dropLayer.replaceChildren(r);
+          statusText('Release to assign trip ' + itemId + ' to ' + row.label + '. Escape cancels.');
+        }
+      };
+
+      const onMove = (ev) => {
+        if (!drag || ev.pointerId !== drag.pointer) return;
+        if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        moved = true;
+        const rect = plot.getBoundingClientRect();
+        const nextIdx = m.rowAtY(ev.clientY - rect.top);
+        if (kind === 'break' && brkObj) {
+          const unit = ev.shiftKey ? 300 : 60;
+          const dxSec = ((ev.clientX - startX) / m.scale) * 60;
+          const rawStart = brkObj.start + Math.round(dxSec / unit) * unit;
+          targetStart = Math.max(0, rawStart);
+          // Breaks cannot go into the Unassigned lane.
+          if (nextIdx >= 0 && !m.rows[nextIdx].unassigned) targetIdx = nextIdx;
+          drawPreview(targetIdx, targetStart);
+        } else if (nextIdx >= 0) {
+          targetIdx = nextIdx;
+          drawPreview(targetIdx, 0);
+        }
+      };
+
+      const onUp = (ev) => {
+        if (!drag || ev.pointerId !== drag.pointer) return;
+        const didMove = moved, toIdx = targetIdx, toStart = targetStart;
+        stopDrag();
+        if (!didMove) { selectItem(kind, itemId); return; }
+        const targetDrv = m.rows[toIdx] ? m.rows[toIdx].id : origDriver;
+        if (kind === 'break' && brkObj) {
+          if (targetDrv !== origDriver || toStart !== brkObj.start) moveBreak(itemId, targetDrv, toStart);
+          else { if (dropLayer) dropLayer.replaceChildren(); }
+        } else if (targetDrv !== origDriver) {
+          moveTrip(itemId, targetDrv);
+        } else if (dropLayer) {
+          dropLayer.replaceChildren();
+        }
+      };
+
+      const onCancel = (ev) => {
+        if (!drag) return;
+        if (ev.type === 'keydown' && ev.key !== 'Escape') return;
+        if (ev.type === 'pointercancel' && ev.pointerId !== drag.pointer) return;
+        if (ev.type === 'keydown') { ev.preventDefault(); ev.stopPropagation(); }
+        stopDrag();
+        if (dropLayer) dropLayer.replaceChildren();
+        statusText('Move cancelled. Nothing changed.');
+      };
+
+      const listeners = [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onCancel], ['keydown', onCancel]];
+      drag = { pointer: e.pointerId, listeners };
+      plot.setPointerCapture(e.pointerId);
+      for (const [type, fn] of listeners) window.addEventListener(type, fn, type === 'keydown');
+    });
+
+    plot.addEventListener('keydown', (e) => {
+      const bar = e.target.closest('.dty-bar[data-item-id]');
+      if (!bar || drag || e.ctrlKey || e.metaKey || e.altKey) return;
+      const kind = bar.dataset.kind;
+      const itemId = bar.dataset.itemId;
+      const rowIdx = +bar.dataset.rowIdx;
+      const row = m.rows[rowIdx];
+      if (!row) return;
+      const pos = row.items.findIndex((it) => it.kind === kind && it.id === itemId);
+
+      if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        const toIdx = Math.max(0, Math.min(m.rows.length - 1, rowIdx + (e.key === 'ArrowUp' ? -1 : 1)));
+        if (toIdx !== rowIdx) {
+          const dest = m.rows[toIdx];
+          if (kind === 'break') {
+            if (!dest.unassigned) {
+              const brk = currentDutyState(M).breaks.find((b) => b.id === itemId);
+              if (brk) moveBreak(itemId, dest.id, brk.start);
+            }
+          } else {
+            moveTrip(itemId, dest.id);
+          }
+        }
+        return;
+      }
+      if (e.shiftKey && kind === 'break' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        const brk = currentDutyState(M).breaks.find((b) => b.id === itemId);
+        if (brk) moveBreak(itemId, row.id, Math.max(0, brk.start + (e.key === 'ArrowLeft' ? -300 : 300)));
+        return;
+      }
+      if (e.key === 'ArrowLeft' && pos > 0) {
+        e.preventDefault();
+        selectItem(row.items[pos - 1].kind, row.items[pos - 1].id);
+      } else if (e.key === 'ArrowRight' && pos >= 0 && pos < row.items.length - 1) {
+        e.preventDefault();
+        selectItem(row.items[pos + 1].kind, row.items[pos + 1].id);
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
+        e.preventDefault();
+        const step = e.key === 'ArrowUp' ? -1 : 1;
+        const cur = row.items[pos];
+        for (let i = rowIdx + step; i >= 0 && i < m.rows.length; i += step) {
+          const list = m.rows[i].items;
+          if (list.length) {
+            const best = list.reduce((a, b) => (Math.abs(b.start - cur.start) < Math.abs(a.start - cur.start) ? b : a));
+            selectItem(best.kind, best.id);
+            break;
+          }
+        }
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const focusTarget = kind === 'break' ? ctx.find('dty edit-brk-start') : ctx.find('dty assign-select');
+        if (focusTarget) focusTarget.focus();
+      }
+    });
+  }
+
+  return { ensureState, compute, panel, drawGantt, stopDrag, stepHistory };
+}());
+</script>
+<!-- driver-duties:end -->
 <!-- timetable-studio:start (built by builder/offline/pdf/build.mjs) -->
 <style>
 /* The rest comes from ../update/update-ui.css, which covers all three screens. */
@@ -15189,7 +17142,10 @@ window.TimetableStudio = (function () {
     if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]);
     update(text, focus);
   }
-  function step(by) { const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]); update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo'); }
+  function step(by) {
+    if (M && M.tab === 'duties' && window.DutiesUI) { DutiesUI.stepHistory(M, by, show); return; }
+    const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]); update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo');
+  }
   function scope() {
     const { from, to, week, kind, day } = M.scope, out = new Set();
     if (kind === 'all') return null;
@@ -15212,7 +17168,7 @@ window.TimetableStudio = (function () {
   // Works out everything again. An approval survives only if the user would see exactly the same content.
   function update(text, focus) {
     const w = world(), g = group(), before = M.approved.size;
-    const isBlocks = M.tab === 'blocks';
+    const isBlocks = M.tab === 'blocks' || M.tab === 'duties';
     const daySource = isBlocks ? M.data.trips : g.trips;
     const all = UpdateCore.sorted(new Set([...new Set(daySource.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])])));
     // Only dates on which the changes apply can be shown, so nothing is edited on a date that stays as it is.
@@ -15319,7 +17275,7 @@ window.TimetableStudio = (function () {
     work(async (mine) => {
       const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates }), result = await client.ask({ action: 'write', plan, approved: items });
       if (M !== mine) return;
-      const isBlocks = M.tab === 'blocks';
+      const isBlocks = M.tab === 'blocks' || M.tab === 'duties';
       const blkSum = M.blkData ? BlocksCore.summary(M.blkData.dayInfo, M.blkData.survey, M.blkData.bCfg, M.blkData.bCfg.deadheads, M.feed.stops) : null;
       M.done = {
         ...result,
@@ -15700,25 +17656,29 @@ window.TimetableStudio = (function () {
   function switchTab(nextTab) {
     if (M.tab === nextTab) return;
     BlocksUI.stopDrag();
+    if (window.DutiesUI) DutiesUI.stopDrag();
     M.tab = nextTab;
     if (nextTab === 'scenarios' && window.ScenariosUI) ScenariosUI.ensure(M);
-    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
+    if (nextTab === 'duties' && window.DutiesUI) DutiesUI.ensureState(M);
+    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'duties' ? 'Driver Duties & Crew Gantt (read-only over GTFS & vehicle blocks).' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
     update(msg, 'tab ' + nextTab);
   }
   function show(focus) {
     if (!M) return;
     if (drag) stopDrag();
     BlocksUI.stopDrag();
-    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot', 'blocks-scroll'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
+    if (window.DutiesUI) DutiesUI.stopDrag();
+    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot', 'blocks-scroll', 'duties-scroll'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
     if (dock) dock.hidden = true;
     const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
     app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
-      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
-      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, compare A/B scenarios, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'duties' ? 'Timetable Studio · Driver Duties' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
+      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, build driver duties, compare A/B scenarios, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
       h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
       M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
       M.feed && !M.busy && body()));
     if (M.tab === 'blocks') BlocksUI.drawGantt(ctx());
+    else if (M.tab === 'duties' && window.DutiesUI) DutiesUI.drawGantt(ctx());
     else if (M.tab === 'timetable') drawDiagram();
     for (const [id, x, y] of spots) { const n = document.getElementById(id); if (n) { n.scrollLeft = x; n.scrollTop = y; } }
     if (focus === 'top') { document.getElementById('studio-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
@@ -15746,6 +17706,7 @@ window.TimetableStudio = (function () {
     const tabs = h('div', { class: 'studio-tabs', role: 'tablist', 'aria-label': 'Studio view' },
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'timetable'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'duties'), 'data-key': 'tab duties', onclick: () => switchTab('duties') }, 'Driver Duties'),
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'scenarios'), 'data-key': 'tab scenarios', onclick: () => switchTab('scenarios') }, 'Scenarios (A/B)'));
     const frozenNote = M.scn && window.ScenariosUI ? ScenariosUI.frozenBanner(M, h, btn, update, statusText) : null;
     const datesBlock = [
@@ -15756,6 +17717,9 @@ window.TimetableStudio = (function () {
     const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab === 'timetable' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
     if (M.tab === 'scenarios') {
       return [...top, tabs, ...datesBlock, ...(window.ScenariosUI ? ScenariosUI.panel(ctx()) : [])];
+    }
+    if (M.tab === 'duties') {
+      return [...top, tabs, ...datesBlock, ...(window.DutiesUI ? DutiesUI.panel(ctx()) : [])];
     }
     if (M.tab === 'blocks') {
       return [...top, tabs, ...datesBlock, frozenNote, undoBar, ...BlocksUI.panel(ctx())];
@@ -15777,6 +17741,7 @@ window.TimetableStudio = (function () {
   document.getElementById('route-open').after(
     h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start('timetable'); } }, 'Open Timetable Studio'),
     h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks'),
+    h('button', { type: 'button', id: 'duties-open', onclick: () => { if (M || reading) return; start('duties'); } }, 'Open Driver Duties'),
     h('button', { type: 'button', id: 'scenarios-open', onclick: () => { if (M || reading) return; start('scenarios'); } }, 'Open Scenario Planning')
   );
   const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
