@@ -13,7 +13,7 @@ It is separate from the local Python app in the parent folder. That app has its 
 5. Optionally open the map editor to move stops, reorder them and add route shapes.
 6. Download the GTFS ZIP or an edited Excel copy, or [update a GTFS feed](#update-an-existing-feed) that you already have.
 
-You can also [edit a route](#edit-a-route) of a GTFS feed directly, without a timetable file.
+You can also [edit a route](#edit-a-route) or [edit the times](#timetable-studio) of a GTFS feed directly, without a timetable file.
 
 The built-in checks cover the Builder format only. Run a full GTFS validator before you publish a feed.
 
@@ -143,6 +143,48 @@ Every calculated time is marked as an estimate, also with `timepoint=0` if the f
 
 Save one pattern at a time. **Edit the saved feed further** continues with the result, for example with the other direction.
 
+## Timetable Studio
+
+Select **Open Timetable Studio**, choose the GTFS ZIP, the line and a direction. The page shows all departures of one date in a table, with stops in rows, and in a time–distance diagram, with time from left to right and the stops from top to bottom. Both always show the same times. Everything happens on your device, and you get a new ZIP.
+
+**Change times.** Choose first what a changed time moves: only this stop, also all later stops, or the whole departure.
+
+- **In the table:** arrow keys move, Enter or a digit types a time, `+` and `−` move it by one minute, Space selects a departure.
+- **In the diagram:** drag a point, or select it and use the arrow keys. The dashed line and the shaded area show the times of the feed. Escape cancels a drag.
+- **Below the table:** arrival and departure of the selected cell as text fields.
+- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover both views and all steps below.
+
+**Several departures.** Select them in the first row of the table or by time.
+
+- **Move or copy** them by a number of minutes.
+- **Add departures** every 15, 30, 60 or any other number of minutes. They copy the times that are shown for one departure, also its stops, route shape, headsign and trip number, but not its vehicle block. If a departure with the same stops already starts in that minute, it is left out. A journey time replaces that of the copied departure; only typed or dragged times are taken over as they are.
+- **Journey time by time of day:** for example 120% for departures from 07:00 to 09:00 and 100% for all others. You set the periods and the percent; nothing is assumed about peak hours.
+- **Dwell:** the time at one stop, or at all stops between the first and the last.
+
+Journey time and dwell always start from the times of the feed, so using them twice does not add up. They leave departures with typed or dragged times alone, unless you select that these may be replaced.
+
+**What stays as it is.** Stops and their order, skipped stops, stops without a time, seconds, `timepoint`, services, shapes and all other lines. Times after midnight stay on their service day, such as `24:10`; if you type `00:10` there, the page asks for `24:10`.
+
+**Dates.** Changes apply on all dates of each departure, only on the date that is shown, for example a holiday, or on some dates. Trips that change on some dates get their own service, as in an [update](#update-an-existing-feed).
+
+**Intervals and conflicts** are checked for every service day of the direction, together with trips of the day before that run after midnight:
+
+| Shown | Meaning |
+|---|---|
+| Irregular interval | It differs from both intervals beside it, or from your planned interval, by more than the allowed difference |
+| Too close | Less than the smallest interval that you set, at the measured stop |
+| Overtaking | One departure passes another one between two stops |
+| Same departure twice | Same stops and times |
+| Same vehicle | Two trips of one vehicle block overlap, also with other lines. The block is removed from the changed trip |
+
+Conflicts that the feed already has are listed apart. If the approved departures cause new ones, you must confirm that you have checked them before you can save. Times that run backwards, more than 100 km/h for buses, a second copy of the same departure, and trips in `frequencies.txt` cannot be approved at all.
+
+**Approval, writing and the check of the new ZIP** work as in an update. **Save change report** says for each time whether it was typed or dragged, moved, calculated or copied, and lists the remaining conflicts.
+
+Save one direction at a time. **Edit the saved feed further** continues with the result, for example with the other direction.
+
+Not included: taking departures out that the feed already has (use an [update](#update-an-existing-feed)), new or removed stops (use the [route editor](#edit-a-route)), vehicle and driver planning. The table shows up to 150 departures at once; choose a shorter period for more.
+
 ## Map editor and route shapes
 
 Select **Open map editor** next to the validation results. To try it without a file, select **Try the map editor**, or open any guided sample on the map.
@@ -174,10 +216,10 @@ It also embeds the XML parser [sax](https://github.com/isaacs/sax-js) 1.6.1, und
 
 ## Checks
 
-The PDF import, the stop matching, the feed update and the route editor are built from [pdf/](pdf), [match/](match), [update/](update) and [route/](route): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
+The PDF import, the stop matching, the feed update, the route editor and the Timetable Studio are built from [pdf/](pdf), [match/](match), [update/](update), [route/](route) and [times/](times): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
 
 ```powershell
 uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offline-qa
 ```
 
-This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. In a third feed it adds a new stop, and compares the ZIP with the change report. In a fourth feed it changes a route along synthetic roads. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
+This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. In a third feed it adds a new stop, and compares the ZIP with the change report. In a fourth feed it changes a route along synthetic roads. In a fifth feed it types, drags and generates times in the Timetable Studio and compares the table, the diagram, the report and the ZIP. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.

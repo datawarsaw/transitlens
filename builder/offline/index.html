@@ -10232,61 +10232,61 @@ window.StopMatcher = (function () {
 <!-- feed-update:start (built by builder/offline/pdf/build.mjs) -->
 <style>
 /* Shares .match-card, .match-option and the .pdf-* parts with the other screens. */
-:is(#update-review,#route-review){display:block;background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;margin-top:4px;overflow-wrap:anywhere}
-:is(#update-review,#route-review) h2:focus{outline:none}
-:is(#update-review,#route-review) h2:focus-visible,:is(#update-review,#route-review) :is(input,select,summary):focus-visible{outline:3px solid #357fbc;outline-offset:1px}
-:is(#update-review,#route-review) h3{font-size:17px;margin:18px 0 6px}
-:is(#update-review,#route-review) p{margin:6px 0 10px}
-:is(#update-review,#route-review) label,:is(#update-review,#route-review) legend{font:600 13px/1.4 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
-:is(#update-review,#route-review) select{font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
-:is(#update-review,#route-review) :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:0;flex:none;accent-color:#19393a}
-:is(#update-review,#route-review) button{padding:9px 13px;font-size:13px}
-:is(#update-review,#route-review) button:disabled{width:auto;opacity:1;background:#e9e8df;color:#59676a;border-color:#ccd2c9;cursor:not-allowed}
-:is(#update-review,#route-review) button.primary:not(:disabled){background:#19393a;color:#fff;border-color:#19393a}
-:is(#update-review,#route-review) .pdf-box p{margin:0 0 8px;color:inherit}
-:is(#update-review,#route-review) .pdf-box label{color:inherit}
-:is(#update-review,#route-review) .pdf-foot p{flex:1 1 240px;margin:0;font-size:13px}
-:is(#update-review,#route-review) .pdf-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0;min-height:32px;cursor:pointer}
-:is(#update-review,#route-review) summary{padding:7px 0;min-height:32px;cursor:pointer;font-size:13px}
-:is(#update-review,#route-review)>details>summary{font-weight:700;font-size:16px;padding:8px 0}
-:is(#update-review,#route-review) fieldset{border:0;margin:6px 0 0;padding:0;min-width:0}
-:is(#update-review,#route-review) .match-card legend,:is(#update-review,#route-review) .update-scope legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-:is(#update-review,#route-review) .match-card p{font-size:13px;margin:4px 0}
-:is(#update-review,#route-review) .match-note{color:#6b4600}
-:is(#update-review,#route-review) .match-option{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-radius:7px;cursor:pointer}
-:is(#update-review,#route-review) .match-option:has(:checked){background:#eef4f0}
+:is(#update-review,#route-review,#studio-review){display:block;background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;margin-top:4px;overflow-wrap:anywhere}
+:is(#update-review,#route-review,#studio-review) h2:focus{outline:none}
+:is(#update-review,#route-review,#studio-review) h2:focus-visible,:is(#update-review,#route-review,#studio-review) :is(input,select,summary):focus-visible{outline:3px solid #357fbc;outline-offset:1px}
+:is(#update-review,#route-review,#studio-review) h3{font-size:17px;margin:18px 0 6px}
+:is(#update-review,#route-review,#studio-review) p{margin:6px 0 10px}
+:is(#update-review,#route-review,#studio-review) label,:is(#update-review,#route-review,#studio-review) legend{font:600 13px/1.4 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
+:is(#update-review,#route-review,#studio-review) select{font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
+:is(#update-review,#route-review,#studio-review) :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:0;flex:none;accent-color:#19393a}
+:is(#update-review,#route-review,#studio-review) button{padding:9px 13px;font-size:13px}
+:is(#update-review,#route-review,#studio-review) button:disabled{width:auto;opacity:1;background:#e9e8df;color:#59676a;border-color:#ccd2c9;cursor:not-allowed}
+:is(#update-review,#route-review,#studio-review) button.primary:not(:disabled){background:#19393a;color:#fff;border-color:#19393a}
+:is(#update-review,#route-review,#studio-review) .pdf-box p{margin:0 0 8px;color:inherit}
+:is(#update-review,#route-review,#studio-review) .pdf-box label{color:inherit}
+:is(#update-review,#route-review,#studio-review) .pdf-foot p{flex:1 1 240px;margin:0;font-size:13px}
+:is(#update-review,#route-review,#studio-review) .pdf-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0;min-height:32px;cursor:pointer}
+:is(#update-review,#route-review,#studio-review) summary{padding:7px 0;min-height:32px;cursor:pointer;font-size:13px}
+:is(#update-review,#route-review,#studio-review)>details>summary{font-weight:700;font-size:16px;padding:8px 0}
+:is(#update-review,#route-review,#studio-review) fieldset{border:0;margin:6px 0 0;padding:0;min-width:0}
+:is(#update-review,#route-review,#studio-review) .match-card legend,:is(#update-review,#route-review,#studio-review) .update-scope legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:is(#update-review,#route-review,#studio-review) .match-card p{font-size:13px;margin:4px 0}
+:is(#update-review,#route-review,#studio-review) .match-note{color:#6b4600}
+:is(#update-review,#route-review,#studio-review) .match-option{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-radius:7px;cursor:pointer}
+:is(#update-review,#route-review,#studio-review) .match-option:has(:checked){background:#eef4f0}
 .update-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:14px 0}
 .update-counts div{border:1px solid #deded3;border-radius:10px;padding:9px 11px;background:#fff}
 .update-counts b{display:block;font-size:22px;line-height:1.2}
 .update-counts span{font-size:12.5px;color:#496162}
-@media(max-width:820px){:is(#update-review,#route-review){padding:14px}:is(#update-review,#route-review) .pdf-foot .pdf-actions{width:100%}:is(#update-review,#route-review) .pdf-foot .pdf-actions button{flex:1 1 130px}}
+@media(max-width:820px){:is(#update-review,#route-review,#studio-review){padding:14px}:is(#update-review,#route-review,#studio-review) .pdf-foot .pdf-actions{width:100%}:is(#update-review,#route-review,#studio-review) .pdf-foot .pdf-actions button{flex:1 1 130px}}
 #update-review #update-compare{display:block;margin-top:18px}
-:is(#update-review,#route-review) h4{font-size:14px;margin:14px 0 6px}
-:is(#update-review,#route-review) .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
-:is(#update-review,#route-review) .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-:is(#update-review,#route-review) .update-hint{font-size:12.5px;color:#496162}
-:is(#update-review,#route-review) .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
-:is(#update-review,#route-review) .update-differs td{background:#eaf1f8}
+:is(#update-review,#route-review,#studio-review) h4{font-size:14px;margin:14px 0 6px}
+:is(#update-review,#route-review,#studio-review) .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
+:is(#update-review,#route-review,#studio-review) .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(#update-review,#route-review,#studio-review) .update-hint{font-size:12.5px;color:#496162}
+:is(#update-review,#route-review,#studio-review) .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
+:is(#update-review,#route-review,#studio-review) .update-differs td{background:#eaf1f8}
 .update-grid{position:relative;max-height:70vh}
-:is(#update-review,#route-review) .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
-:is(#update-review,#route-review) .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
-:is(#update-review,#route-review) .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
-:is(#update-review,#route-review) .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
-:is(#update-review,#route-review) .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
-:is(#update-review,#route-review) .update-grid thead b{font-size:15px}
-:is(#update-review,#route-review) .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
-:is(#update-review,#route-review) .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
-:is(#update-review,#route-review) .update-grid thead th:first-child{left:0;z-index:2}
-:is(#update-review,#route-review) .update-grid tbody th small{display:block;font-weight:400;color:#496162}
-:is(#update-review,#route-review) .update-grid tbody th .match-tag{margin-left:6px}
-:is(#update-review,#route-review) .update-grid tr.new :is(th,td){background:#edf6ef}
-:is(#update-review,#route-review) .update-grid del{color:#8c2f1b}
-:is(#update-review,#route-review) .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
-:is(#update-review,#route-review) .update-grid td.new ins{color:#17613b}
-:is(#update-review,#route-review) .update-grid td.changed{background:#eaf1f8}
-:is(#update-review,#route-review) .update-grid td.gone{background:#faeeea}
-:is(#update-review,#route-review) .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
-:is(#update-review,#route-review) .update-grid .none{color:#59676a}
+:is(#update-review,#route-review,#studio-review) .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
+:is(#update-review,#route-review,#studio-review) .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
+:is(#update-review,#route-review,#studio-review) .update-grid thead b{font-size:15px}
+:is(#update-review,#route-review,#studio-review) .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
+:is(#update-review,#route-review,#studio-review) .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
+:is(#update-review,#route-review,#studio-review) .update-grid thead th:first-child{left:0;z-index:2}
+:is(#update-review,#route-review,#studio-review) .update-grid tbody th small{display:block;font-weight:400;color:#496162}
+:is(#update-review,#route-review,#studio-review) .update-grid tbody th .match-tag{margin-left:6px}
+:is(#update-review,#route-review,#studio-review) .update-grid tr.new :is(th,td){background:#edf6ef}
+:is(#update-review,#route-review,#studio-review) .update-grid del{color:#8c2f1b}
+:is(#update-review,#route-review,#studio-review) .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
+:is(#update-review,#route-review,#studio-review) .update-grid td.new ins{color:#17613b}
+:is(#update-review,#route-review,#studio-review) .update-grid td.changed{background:#eaf1f8}
+:is(#update-review,#route-review,#studio-review) .update-grid td.gone{background:#faeeea}
+:is(#update-review,#route-review,#studio-review) .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
+:is(#update-review,#route-review,#studio-review) .update-grid .none{color:#59676a}
 .update-map{display:block;width:100%;height:auto;background:#f7f8f3;border:1px solid #deded3;border-radius:10px}
 .update-map.key{display:inline-block;width:24px;height:16px;border:0;background:none;vertical-align:-3px;margin-right:6px}
 .update-map .seg{fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -10309,11 +10309,11 @@ window.StopMatcher = (function () {
 .update-map text.new{fill:#17613b}
 .update-map .scale{fill:none;stroke:#3f5557;stroke-width:1.5}
 .update-map text.scale{fill:#3f5557;stroke:none;font-size:12px}
-:is(#update-review,#route-review) .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
-:is(#update-review,#route-review) .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
-:is(#update-review,#route-review) button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
-:is(#update-review,#route-review) :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
-:is(#update-review,#route-review) .match-tag{white-space:nowrap}
+:is(#update-review,#route-review,#studio-review) .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
+:is(#update-review,#route-review,#studio-review) .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
+:is(#update-review,#route-review,#studio-review) button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
+:is(#update-review,#route-review,#studio-review) :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
+:is(#update-review,#route-review,#studio-review) .match-tag{white-space:nowrap}
 </style>
 <script id="update-core">
 /* UpdateCore: compares a reviewed timetable with the trips of a GTFS feed, date by date, and plans the approved changes.
@@ -10721,7 +10721,7 @@ window.StopMatcher = (function () {
       const { arr, dep, est, put, stops, from, along, shape, added } = it.next;
       for (const s of added) if (!result.stops.some((x) => x.stop === s.stop)) result.stops.push(s);
       if (shape && !result.shapes.some((x) => x.key === shape.key)) result.shapes.push(shape);
-      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
+      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(it.next.exact ? { exact: true } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
     };
     for (const it of approved) {
       if (it.kind === 'added') continue;
@@ -10861,7 +10861,7 @@ window.StopMatcher = (function () {
 
   /* ---------- report ---------- */
   // "after", trips, services, shapes and dates of approved changes come from the finished ZIP (done.applied), not from the plan.
-  function report({ feed, timetable, updated, result, items, done, routes, stops, edit }) {
+  function report({ feed, timetable, updated, result, items, done, routes, stops, edit, studio }) {
     const hm = (t) => (t === null || t === undefined ? '–' : hours(t)), full = (t) => (t === null ? '' : hours(t) + ':' + String(t % 60).padStart(2, '0')), id = (s) => stops[s].id;
     const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: it.trip ? it.trip.id : null, based_on: it.like ? it.like.id : null, dates: it.days.map(fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
     const names = new Map(stops.map((s) => [s.id, s.name]));
@@ -10872,7 +10872,7 @@ window.StopMatcher = (function () {
       const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c) => {
         const { j } = c, off = gone || j < 0, now = off ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = off ? id(c.stop) : w.stops[j];
         if (c.estimated) estimated++;
-        return { stop_id: stop, stop_name: names.get(stop), before: c.old && { arrival: full(c.old.arr), departure: full(c.old.dep) }, after: now, change: gone ? 'removed' : off ? 'removed stop' : c.fresh ? (it.edit ? 'added stop' : 'new stop') : it.edit && it.next.moved[j] ? 'moved stop' : it.kind === 'added' ? 'new departure' : c.state === 'changed' ? 'new time' : 'unchanged', estimated: c.estimated, ...(it.edit ? { set_by_hand: !off && it.next.manual[j] } : {}) };
+        return { stop_id: stop, stop_name: names.get(stop), before: c.old && { arrival: full(c.old.arr), departure: full(c.old.dep) }, after: now, change: gone ? 'removed' : off ? 'removed stop' : c.fresh ? (it.edit ? 'added stop' : 'new stop') : it.edit && it.next.moved[j] ? 'moved stop' : it.kind === 'added' ? 'new departure' : c.state === 'changed' ? 'new time' : 'unchanged', estimated: c.estimated, ...(it.edit ? { set_by_hand: !off && it.next.manual[j] } : {}), ...(it.studio ? { set_by: it.next.how[j] || (it.like ? 'copied' : 'feed') } : {}) };
       });
       const pairs = (list) => list.slice(1).map((s, i) => [list[i], s]), old = it.trip ? pairs(it.trip.stops.map(id)) : [], now = gone ? [] : pairs(w.stops), without = (a, b) => a.filter((x) => !b.some((y) => y.join('\n') === x.join('\n')));
       return { ...row(it), dates: gone ? it.days.map(fromDay) : w.days.map(fromDay), after: gone ? null : w.dep.map(hm), written, segments: { new: without(now, old), dropped: without(old, now) }, stop_times: times };
@@ -10880,10 +10880,10 @@ window.StopMatcher = (function () {
     const approved = items.map(applied);
     return {
       feed: feed.name, feed_bytes: feed.bytes, feed_sha256: done.source, timetable, updated_feed: updated, updated_feed_bytes: done.blob.size, updated_feed_sha256: done.sha256, dates: result.scope.map(fromDay),
-      estimated_times: estimated, estimate_note: edit ? 'Times with "estimated": true are calculated from the length of the way and the speed. Nobody has confirmed them.' : 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
+      estimated_times: estimated, estimate_note: studio ? 'No time is an estimate. "set_by" says how each time was set: typed or dragged (hand), moved with the departure (moved), or calculated from the journey time or dwell that the user set (rule).' : edit ? 'Times with "estimated": true are calculated from the length of the way and the speed. Nobody has confirmed them.' : 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
       new_stops: done.stops.map((s) => ({ stop_id: s.id, stop_name: s.name, stop_lat: s.lat, stop_lon: s.lon, empty_columns: s.empty })),
       new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: s.note || 'Straight lines to the new stops. They do not follow roads.' })),
-      ...(edit ? { route_edit: edit } : {}),
+      ...(edit ? { route_edit: edit } : {}), ...(studio ? { timetable_edit: studio } : {}),
       approved, not_approved: result.items.filter((i) => i.kind !== 'same' && !items.includes(i)).map((i) => ({ ...row(i), blocked: i.blocked || null })), unchanged: result.items.filter((i) => i.kind === 'same').map((i) => i.trip.id), not_compared: result.outside.map((o) => o.trip.id),
       new_trips: done.added, new_services: done.services, files: done.files, check: done.check,
     };
@@ -11177,6 +11177,7 @@ window.StopMatcher = (function () {
           if (!e.arr) { set(cells, col, 'service_id', next); return cells; }
           const list = versionRows(cells, col, trips.get(id), e, i), own = list.findIndex(([j]) => !e.from || e.from[j] === i);
           for (const [, n] of list) set(n, col, 'service_id', next);
+          if (e.exact && JSON.stringify(list[own][1]) === JSON.stringify(cells)) return true;
           return { before: list.slice(0, own).map((r) => r[1]), cells: list[own][1], after: list.slice(own + 1).map((r) => r[1]) };
         }, () => [...rows.values()].flatMap((l) => l.sort((a, b) => a[0] - b[0]).map((r) => r[1])), tell));
       }
@@ -11207,7 +11208,8 @@ window.StopMatcher = (function () {
       // One old row in its new version, with the rows of new stops that follow it. New stops at the start come before the first row.
       function versionRows(cells, col, trip, v, i) {
         const row = copy(cells), order = v.from || trip.stops.map((_, k) => k), at = order.indexOf(i), out = [[at, row]];
-        const time = (c, j) => { if (v.arr[j] !== null) set(c, col, 'arrival_time', clock(v.arr[j])); if (v.dep[j] !== null) set(c, col, 'departure_time', clock(v.dep[j])); if (v.est[j]) set(c, col, 'timepoint', '0'); };
+        const same = (mine, old, j) => v.exact && mine[j] === old[i]; // Keeps the text of ../times, such as 7:05:00, where the time stays.
+        const time = (c, j) => { if (v.arr[j] !== null && !same(v.arr, trip.arr, j)) set(c, col, 'arrival_time', clock(v.arr[j])); if (v.dep[j] !== null && !same(v.dep, trip.dep, j)) set(c, col, 'departure_time', clock(v.dep[j])); if (v.est[j]) set(c, col, 'timepoint', '0'); };
         time(row, at);
         if (!v.from) return out;
         // Numbers stay as they are where there is room; otherwise the following ones move up.
@@ -12793,4 +12795,1146 @@ window.RouteEditor = (function () {
 }());
 </script>
 <!-- route-editor:end -->
+<!-- timetable-studio:start (built by builder/offline/pdf/build.mjs) -->
+<style>
+/* The rest comes from ../update/update-ui.css, which covers all three screens. */
+#studio-review section{display:block}
+.drop>.row:has(#studio-open){justify-content:flex-start}
+#studio-review :is(input[type=text],input[type=date]){font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
+#studio-review input[aria-invalid=true]{border:2px solid #a8371f;background:#fff3ee}
+.studio-row{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin:10px 0}
+#studio-review .studio-row label{display:flex;flex-direction:column;gap:4px;flex:0 1 130px;min-width:0}
+#studio-review .studio-row label:has(select){flex:1 1 260px}
+#studio-review :is(.studio-reach,.studio-every){display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;margin:12px 0 8px;font-size:13px}
+#studio-review :is(.studio-reach,.studio-every) legend{padding:0}
+#studio-review .studio-short{width:64px}
+.studio-steps{margin:12px 0}
+#studio-review .studio-steps>details{border:1px solid #deded3;border-radius:10px;background:#fff;margin:0 0 6px;padding:0 12px}
+#studio-review .studio-steps>details[open]{padding-bottom:12px}
+#studio-review .studio-steps>details>summary{font-weight:700;font-size:14px;padding:9px 0}
+#studio-review #studio-bands input{width:86px}
+#studio-review #studio-bands :is(th,td){font:13px "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
+/* Table */
+#studio-review .studio-table{position:relative;max-height:min(70vh,640px)}
+#studio-matrix{font-variant-numeric:tabular-nums}
+#studio-review #studio-matrix :is(th,td){font:13px/1.35 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32;background:#fff;padding:5px 9px;height:32px;white-space:nowrap;border-bottom:1px solid #e8e8de}
+#studio-review #studio-matrix tbody th{position:sticky;left:0;z-index:1;font-weight:600;min-width:120px;max-width:210px;white-space:normal;border-right:1px solid #c9d0c6}
+#studio-review #studio-matrix th small{display:block;font-weight:400;font-size:12px;color:#496162;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+#studio-review #studio-matrix thead{position:sticky;top:0;z-index:3}
+#studio-review #studio-matrix thead th{position:static;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
+#studio-review #studio-matrix thead tr>th:first-child{position:sticky;left:0;z-index:2;border-right:1px solid #c9d0c6}
+#studio-review #studio-matrix thead th[data-state=changed]{border-top-color:#2a78d6}
+#studio-review #studio-matrix thead th[data-state=added]{border-top-color:#0f8f5f}
+#studio-review #studio-matrix thead th[aria-selected=true]{background:#d9e6f5}
+#studio-review #studio-matrix thead th b{display:inline-block;font-size:15px;margin-left:6px;vertical-align:top}
+#studio-review #studio-matrix thead th span{display:block;font-size:12px;font-weight:400}
+#studio-review #studio-matrix thead th input{width:24px;height:24px;vertical-align:top}
+#studio-review #studio-matrix .studio-gaps :is(th,td){border-top:0;background:#f6f7f2;font-size:12px;height:auto}
+#studio-review #studio-matrix .studio-gaps td.uneven{background:#fdf1d6}
+#studio-review #studio-matrix td[data-id]{cursor:pointer}
+#studio-review #studio-matrix td.on{background:#f3f7fc}
+#studio-review #studio-matrix td.changed{background:#e6effa}
+#studio-review #studio-matrix td.new{background:#e9f5ef}
+#studio-review #studio-matrix td.none{color:#59676a;background:#fafaf6}
+#studio-review #studio-matrix td.odd{box-shadow:inset 0 0 0 2px #c2410c}
+#studio-review #studio-matrix td small{font-weight:400}
+#studio-review #studio-matrix del{color:#6d5a55;font-size:12px}
+#studio-review #studio-matrix ins{text-decoration:none;font-weight:700;color:#174f87}
+#studio-review #studio-matrix td.new ins{color:#17613b}
+#studio-review #studio-matrix .studio-sign{display:inline-block;width:16px;height:16px;border-radius:50%;background:#a8371f;color:#fff;text-align:center;font-size:12px;line-height:16px}
+#studio-review #studio-matrix [data-id]:focus{outline:3px solid #1d5c9e;outline-offset:-3px}
+#studio-review #studio-matrix .studio-type{width:92px;padding:3px 6px}
+/* One time */
+#studio-review .studio-one{border:1px solid #9db7d3;border-radius:10px;background:#f6f9fd;padding:10px 14px;margin:10px 0}
+#studio-review .studio-one h4{margin:0 0 4px}
+#studio-review .studio-one p{margin:4px 0;font-size:13px}
+.studio-times{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;margin:8px 0}
+#studio-review .studio-times label{display:flex;flex-direction:column;gap:4px;width:110px}
+#studio-review .studio-times button{min-width:44px;min-height:38px}
+/* Diagram. Lines differ in width, dashes and points, not only in colour. */
+#studio-review .route-tools button{min-width:36px;min-height:36px;padding:6px 10px}
+#studio-review .route-tools .pdf-check{margin:0}
+.studio-diagram{display:flex;border:1px solid #deded3;border-radius:10px;background:#fff;margin-top:8px;overflow:hidden}
+.studio-names{flex:none;border-right:1px solid #c9d0c6}
+.studio-names text{font:12px "Segoe UI",Arial,sans-serif;fill:#192f32}
+.studio-names text.on{font-weight:700}
+.studio-scroll{overflow-x:auto;overflow-y:hidden;flex:1 1 0;min-width:0}
+.studio-plot{display:block;user-select:none;-webkit-user-select:none}
+.studio-plot.near{cursor:pointer}
+.studio-plot .tick{stroke:#e3e6de;fill:none}
+.studio-plot .midnight{stroke:#8a978d;stroke-dasharray:2 3}
+.studio-plot .level{stroke:#eceee8;fill:none}
+.studio-plot .hour{font:12px "Segoe UI",Arial,sans-serif;fill:#3f5557;font-variant-numeric:tabular-nums}
+.run path{fill:none}
+.run .line{stroke:#6f7d78;stroke-width:1.2}
+.run .dots{fill:#6f7d78}
+.run .was{stroke:#6d5a55;stroke-width:1.5;stroke-dasharray:5 4}
+.run .between{fill:#f2c14e;fill-opacity:.28}
+.run.changed .line{stroke:#2a78d6;stroke-width:2.4}
+.run.changed .dots{fill:#2a78d6}
+.run.new .line{stroke:#0f8f5f;stroke-width:2.4;stroke-dasharray:9 2}
+.run.new .dots{fill:#0f8f5f;stroke:#fff;stroke-width:1}
+.run .halo{stroke:#f2c14e;stroke-width:8;opacity:.6}
+.studio-plot .clash,.studio-swatch .clash{fill:none;stroke:#c2410c;stroke-width:2}
+/* times-ui.js also stops touch scrolling on a point, because touch-action is not reliable for SVG shapes. */
+.studio-plot :is(.grip,.grip *){cursor:ew-resize;touch-action:none;outline:none}
+.studio-plot .grip .area{fill:transparent}
+.studio-plot .grip .knob{fill:#fff;stroke:#192f32;stroke-width:2}
+.studio-plot .grip.here .knob{fill:#192f32}
+.studio-plot .grip:focus .area{stroke:#1d5c9e;stroke-width:3}
+.studio-plot .delta text{font:600 12px "Segoe UI",Arial,sans-serif;fill:#192f32;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.studio-plot .delta,.studio-plot .readout{pointer-events:none}
+.studio-plot .readout rect{fill:#192f32}
+.studio-plot .readout text{font:12px "Segoe UI",Arial,sans-serif;fill:#fff}
+.studio-swatch{flex:none}
+#studio-legend li{display:flex;align-items:center;gap:6px}
+#studio-review .studio-clashes{list-style:none;margin:6px 0;padding:0;font-size:13px}
+#studio-review .studio-clashes li{padding:7px 0;border-bottom:1px solid #e8e8de}
+#studio-review .studio-clashes button{min-height:28px;padding:3px 10px}
+#studio-review .studio-clashes small{font:12.5px "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#496162}
+@media(max-width:820px){#studio-review #studio-matrix tbody th{min-width:132px;max-width:132px;font-size:12.5px}#studio-review #studio-matrix thead tr>th:first-child{max-width:132px;white-space:normal}#studio-review .studio-row label:has(input){flex:1 1 100px}#studio-review .studio-row button{flex:1 1 auto}}
+</style>
+<script>
+/* TimesCore: edits the times of all departures of one direction of a line, and adds departures. No DOM, no network, no file access.
+   It gives the same kind of items as UpdateCore.compare, so approval, dates, writing and the check of the ZIP stay the same.
+   Times are seconds from the start of the service day, so 24:10 stays 24:10. k is a position in a trip, row is a line of the matrix.
+
+   Rules that keep an edit safe:
+   - An edit is a plain value and is never changed, so earlier states can be restored.
+   - Stops, their order, services, shapes and all other columns of the feed never change. Only times change, and new trips are copies.
+   - A stop without a time in the feed stays without one. Arrival and departure stay apart.
+   - Rules (journey time, dwell) always start from the times of the feed, so using them twice does not add up. They leave
+     departures with times that were typed or dragged alone, unless the user asks for it.
+   - A new departure is never put on top of an existing one. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../update/update-core.js'));
+  else root.TimesCore = factory(root.UpdateCore);
+}(typeof self !== 'undefined' ? self : this, function (Core) {
+  'use strict';
+
+  const DAY = 86400, MOST = 200, LATEST = 48 * 3600, PERCENT = [50, 300], DWELL = 3600; // new departures in one step, seconds, percent, seconds
+  const isBus = (type) => ['3', '11', '800'].includes(type) || /^7\d\d$/.test(type);
+  const hm = (t) => String(Math.floor(t / 3600)).padStart(2, '0') + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0') + (t % 60 ? ':' + String(t % 60).padStart(2, '0') : '');
+  const equal = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const begin = (v) => { for (let k = 0; k < v.arr.length; k++) if (v.dep[k] !== null || v.arr[k] !== null) return v.dep[k] ?? v.arr[k]; return 0; };
+  const at = (v, k) => (k === v.arr.length - 1 ? v.arr[k] ?? v.dep[k] : v.dep[k] ?? v.arr[k]);
+
+  /* ---------- directions ---------- */
+  // The longest list of stops that a and b have in the same order: pairs of positions.
+  function common(a, b) {
+    const n = a.length, m = b.length, best = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)), out = [];
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) best[i][j] = a[i] === b[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+    for (let i = 0, j = 0; i < n && j < m;) if (a[i] === b[j]) out.push([i++, j++]); else if (best[i + 1][j] >= best[i][j + 1]) i++; else j++;
+    return out;
+  }
+  // Trips of one direction share a matrix, also if some of them skip stops. Patterns that have little in common get their own one.
+  function groups(trips) {
+    const patterns = new Map(), out = [];
+    for (const t of trips) {
+      if (t.stops.length < 2 || begin(t) === 0 && t.arr.concat(t.dep).every((x) => x === null)) continue;
+      const key = JSON.stringify([t.route, t.direction, t.stops]);
+      if (!patterns.has(key)) patterns.set(key, { key, route: t.route, direction: t.direction, stops: t.stops, trips: [] });
+      patterns.get(key).trips.push(t);
+    }
+    for (const p of [...patterns.values()].sort((a, b) => b.trips.length - a.trips.length || b.stops.length - a.stops.length || (a.key < b.key ? -1 : 1))) {
+      let g = null, pairs = [];
+      for (const x of out) if (x.route === p.route && x.direction === p.direction) { const got = common(x.lines.map((l) => l.stop), p.stops); if (got.length > pairs.length) { g = x; pairs = got; } }
+      if (!g || pairs.length * 2 < p.stops.length || pairs.length < 2) { g = { key: p.key, route: p.route, direction: p.direction, lines: [], patterns: [] }; out.push(g); pairs = []; }
+      const known = new Map(pairs.map(([i, j]) => [j, g.lines[i]])), mine = [];
+      p.stops.forEach((stop, j) => {
+        if (!known.has(j)) { const line = { stop }; g.lines.splice(j ? g.lines.indexOf(mine[j - 1]) + 1 : pairs.length ? g.lines.indexOf(known.get(pairs[0][1])) : g.lines.length, 0, line); known.set(j, line); }
+        mine.push(known.get(j));
+      });
+      g.patterns.push({ ...p, mine });
+    }
+    return out.map((g) => {
+      const index = new Map(g.lines.map((l, i) => [l, i])), rows = new Map(), all = [];
+      for (const p of g.patterns) for (const t of p.trips) { rows.set(t.id, p.mine.map((l) => index.get(l))); all.push(t); }
+      all.sort((a, b) => begin(a) - begin(b) || (a.id < b.id ? -1 : 1));
+      return { key: g.key, route: g.route, direction: g.direction, stops: g.lines.map((l) => l.stop), patterns: g.patterns.length, trips: all, byId: new Map(all.map((t) => [t.id, t])), rows, headsigns: [...new Set(all.map((t) => t.headsign).filter(Boolean))] };
+    }).sort((a, b) => b.trips.length - a.trips.length || (a.key < b.key ? -1 : 1));
+  }
+
+  /* ---------- edits ---------- */
+  /* trips: {trip of the feed: record}, made: [{id, like: trip of the feed, base: {arr, dep}, ...record}].
+     A record is {arr, dep, how, pct, dwell}. how says for each stop who set the time: '' feed or copy, 'moved', 'rule' or 'hand'. */
+  const start = () => ({ trips: {}, made: [], count: 0 });
+  const plain = (v) => ({ arr: v.arr, dep: v.dep, how: v.arr.map(() => ''), pct: 100, dwell: {} });
+  function get(edit, group, id) {
+    const m = edit.made.find((x) => x.id === id), trip = group.byId.get(m ? m.like : id);
+    if (!trip) return null;
+    const rec = m || edit.trips[id] || plain(trip);
+    return { id, made: Boolean(m), trip, base: m ? m.base : { arr: trip.arr, dep: trip.dep }, arr: rec.arr, dep: rec.dep, how: rec.how, pct: rec.pct, dwell: rec.dwell, rows: group.rows.get(trip.id), changed: Boolean(m) || Boolean(edit.trips[id]) };
+  }
+  function put(edit, group, id, change) {
+    const now = get(edit, group, id), rec = { arr: now.arr, dep: now.dep, how: now.how, pct: now.pct, dwell: now.dwell, ...change };
+    if (now.made) return { ...edit, made: edit.made.map((m) => (m.id === id ? { ...m, ...rec } : m)) };
+    const trips = { ...edit.trips };
+    // Back at the times of the feed means that nothing is changed.
+    if (equal(rec.arr, now.trip.arr) && equal(rec.dep, now.trip.dep)) delete trips[id]; else trips[id] = rec;
+    return { ...edit, trips };
+  }
+  const reset = (edit, ids) => { const trips = { ...edit.trips }; for (const id of ids) delete trips[id]; return { ...edit, trips }; };
+  const discard = (edit, ids) => ({ ...edit, made: edit.made.filter((m) => !ids.includes(m.id)) });
+  // Only the changes of these departures, for example those that are approved.
+  const only = (edit, ids) => ({ ...edit, trips: Object.fromEntries(Object.entries(edit.trips).filter(([id]) => ids.has(id))), made: edit.made.filter((m) => ids.has(m.id)) });
+  const sameMap = (a, b) => {
+    if (a === b) return true;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
+  };
+  const sameRec = (a, b) => equal(a.arr, b.arr) && equal(a.dep, b.dep) && equal(a.how, b.how) && a.pct === b.pct && sameMap(a.dwell, b.dwell);
+  // Compares meaningful edit state (times, metadata and manual protection), ignoring object identity and discarded ID counter.
+  function sameEdit(a, b) {
+    if (a === b) return true;
+    const ka = Object.keys(a.trips), kb = Object.keys(b.trips);
+    if (ka.length !== kb.length || !ka.every((k) => Object.prototype.hasOwnProperty.call(b.trips, k) && sameRec(a.trips[k], b.trips[k]))) return false;
+    return a.made.length === b.made.length && a.made.every((m, i) => { const n = b.made[i]; return m.id === n.id && m.like === n.like && equal(m.base.arr, n.base.arr) && equal(m.base.dep, n.base.dep) && sameRec(m, n); });
+  }
+
+  const add = (list, by, from = 0) => list.map((t, k) => (t === null || k < from ? t : t + by));
+  const mark = (how, from, except) => how.map((h, k) => (k === except ? 'hand' : k >= from && h === '' ? 'moved' : h));
+  function shift(edit, group, ids, by) {
+    if (!by) return edit;
+    for (const id of ids) { const v = get(edit, group, id); edit = put(edit, group, id, { arr: add(v.arr, by), dep: add(v.dep, by), how: v.made ? v.how : mark(v.how, 0, -1) }); }
+    return edit;
+  }
+  /* part: 'stop' moves arrival and departure together, 'arr' or 'dep' only one of them.
+     reach: 'stop' only this stop, 'later' also all later stops, 'trip' the whole departure. */
+  function setTime(edit, group, id, k, part, time, reach) {
+    const v = get(edit, group, id), old = part === 'arr' ? v.arr[k] ?? v.dep[k] : part === 'dep' ? v.dep[k] ?? v.arr[k] : at(v, k);
+    if (old === null) return edit; // The feed has no time here, and it stays so.
+    const by = time - old, last = k === v.arr.length - 1;
+    if (!by) return edit;
+    // The typed time counts as typed, also if the whole departure moves with it.
+    if (reach === 'trip') return put(edit, group, id, { arr: add(v.arr, by), dep: add(v.dep, by), how: mark(v.how, v.made ? Infinity : 0, k) });
+    const arr = [...v.arr], dep = [...v.dep];
+    if (part === 'arr' && reach === 'stop') arr[k] = time; else if (part === 'dep') dep[k] = time; else { if (arr[k] !== null) arr[k] += by; if (dep[k] !== null) dep[k] += by; }
+    const later = reach === 'later' && !last;
+    return put(edit, group, id, { arr: later ? add(arr, by, k + 1) : arr, dep: later ? add(dep, by, k + 1) : dep, how: mark(v.how, later ? k + 1 : Infinity, k) });
+  }
+
+  /* ---------- journey time and dwell ---------- */
+  // All times of a departure from its first one. Travel times grow by pct, dwell replaces the time at a stop.
+  function build(base, first, pct, dwell) {
+    const arr = [...base.arr], dep = [...base.dep], timed = arr.map((a, k) => k).filter((k) => arr[k] !== null || dep[k] !== null);
+    const come = (k) => base.arr[k] ?? base.dep[k], leave = (k) => base.dep[k] ?? base.arr[k], a = timed[0], z = timed.at(-1);
+    const grid = first % 60 === 0 && [...base.arr, ...base.dep].every((t) => t === null || t % 60 === 0) ? 60 : 1, round = (t) => (pct === 100 ? t : Math.round(t / grid) * grid);
+    let exact = first, prev = a, last = first;
+    if (arr[a] !== null) arr[a] = first - (leave(a) - come(a));
+    if (dep[a] !== null) dep[a] = first;
+    for (const k of timed.slice(1)) {
+      exact += (come(k) - leave(prev)) * pct / 100;
+      const wait = k !== z && dwell[k] !== undefined ? dwell[k] : leave(k) - come(k), t = Math.max(last, round(exact));
+      if (base.arr[k] !== null || wait) arr[k] = t;
+      if (base.dep[k] !== null || wait) dep[k] = t + wait;
+      exact += wait; last = t + wait; prev = k;
+    }
+    return { arr, dep };
+  }
+  const typed = (v) => v.how.includes('hand');
+  function rule(edit, group, ids, force, change) {
+    const skipped = [];
+    for (const id of ids) {
+      const v = get(edit, group, id), { pct, dwell } = change(v);
+      if (pct === v.pct && JSON.stringify(dwell) === JSON.stringify(v.dwell) && !(force && typed(v))) continue;
+      if (typed(v) && !force) { skipped.push(id); continue; }
+      const { arr, dep } = build(v.base, begin(v), pct, dwell), by = begin(v) - begin(v.base);
+      edit = put(edit, group, id, { arr, dep, pct, dwell, how: arr.map((t, k) => (t === null && dep[k] === null ? '' : t !== (v.base.arr[k] === null ? null : v.base.arr[k] + by) || dep[k] !== (v.base.dep[k] === null ? null : v.base.dep[k] + by) ? 'rule' : by && !v.made ? 'moved' : '')) });
+    }
+    return { edit, skipped };
+  }
+  // bands: [{from, to, pct}] by the first departure; the first one that fits counts. Other departures get "other".
+  const percentAt = (time, { bands, other }) => { const b = bands.find((x) => time >= x.from && time < x.to); return b ? b.pct : other; };
+  const profile = (edit, group, ids, plan, force = false) => rule(edit, group, ids, force, (v) => ({ pct: percentAt(begin(v), plan), dwell: v.dwell }));
+  // row: a line of the matrix, or null for every stop between the first and the last one.
+  function dwell(edit, group, ids, row, seconds, force = false) {
+    const none = new Set(), spots = (v) => v.rows.map((r, k) => k).filter((k) => k > 0 && k < v.rows.length - 1 && (row === null || v.rows[k] === row) && at(v, k) !== null);
+    const got = rule(edit, group, ids, force, (v) => { const l = spots(v); if (!l.length) none.add(v.id); return { pct: v.pct, dwell: l.length ? { ...v.dwell, ...Object.fromEntries(l.map((k) => [k, seconds])) } : v.dwell }; });
+    return { ...got, none: [...none] };
+  }
+  const journey = (v) => { const all = [...v.arr, ...v.dep].filter((t) => t !== null); return all.length ? Math.max(...all) - begin(v) : 0; };
+
+  /* ---------- new departures ---------- */
+  const daysOf = (trip, days, scope) => new Set([...(days.get(trip.service) || [])].filter((d) => !scope || scope.has(d)));
+  // Puts copies at the given first times. A minute in which a departure with the same stops already starts on a shared date is left
+  // out. A copy has the rules of its original, not their result as a new start, so a journey time is never used on top of another.
+  function copies(edit, group, id, times, { days, scope, plan = null }) {
+    const from = get(edit, group, id), mine = daysOf(from.trip, days, scope), made = [], skipped = [], key = from.trip.stops.join();
+    const own = typed(from), taken = new Map(), minute = (t) => Math.floor(t / 60), take = (t, set) => taken.set(minute(t), [...(taken.get(minute(t)) || []), set]);
+    if (!mine.size) return { edit, made, skipped, days: 0 };
+    for (const t of group.trips) {
+      if (t.stops.join() !== key) continue;
+      const all = days.get(t.service) || new Set(), rec = edit.trips[t.id];
+      if (!rec) take(begin(t), all); else { take(begin(rec), daysOf(t, days, scope)); if (scope) take(begin(t), new Set([...all].filter((d) => !scope.has(d)))); }
+    }
+    for (const m of edit.made) if (group.byId.get(m.like).stops.join() === key) take(begin(m), daysOf(group.byId.get(m.like), days, scope));
+    for (const t of times) {
+      if ((taken.get(minute(t)) || []).some((set) => [...mine].some((d) => set.has(d)))) { skipped.push(t); continue; }
+      const count = edit.count + 1, at0 = (v) => ({ arr: add(v.arr, t - begin(v)), dep: add(v.dep, t - begin(v)) }), times = at0(from), m = { id: '+' + count, like: from.trip.id, ...(own ? { base: times, ...plain(times) } : { base: at0(from.base), ...times, how: from.how.map((h) => (h === 'rule' ? h : '')), pct: from.pct, dwell: from.dwell }) };
+      edit = { ...edit, count, made: [...edit.made, m] };
+      if (plan) edit = profile(edit, group, [m.id], plan).edit;
+      made.push(m.id); take(t, mine);
+    }
+    return { edit, made, skipped, days: mine.size };
+  }
+  function generate(edit, group, id, { from, to, every }, options) {
+    if (!(every >= 60) || !(to >= from)) throw Error('The last departure must not be before the first one.');
+    const times = [];
+    for (let t = from; t <= to; t += every) times.push(t);
+    if (times.length > MOST) throw Error('This would be ' + times.length + ' departures. Up to ' + MOST + ' are possible in one step.');
+    return copies(edit, group, id, times, options);
+  }
+
+  /* ---------- is one departure possible? ---------- */
+  // Returns the reasons against it and the positions that are wrong.
+  function check(v, stops, type) {
+    const problems = [], cells = new Set(), name = (k) => stops[v.trip.stops[k]].name, all = [...v.arr, ...v.dep].filter((t) => t !== null);
+    if (all.some((t) => t < 0)) problems.push('The departure would start before the start of the service day.');
+    if (all.some((t) => t >= LATEST)) problems.push('The departure would run later than 48:00.');
+    let last = null;
+    v.arr.forEach((a, k) => {
+      const d = v.dep[k];
+      if (a === null && d === null) return;
+      if (a !== null && d !== null && d < a) { cells.add(k); problems.push('At ' + name(k) + ', the departure ' + hm(d) + ' is before the arrival ' + hm(a) + '.'); }
+      if (last !== null) {
+        const from = v.dep[last] ?? v.arr[last], to = a ?? d, was = (v.base.arr[k] ?? v.base.dep[k]) - (v.base.dep[last] ?? v.base.arr[last]), [p, q] = [stops[v.trip.stops[last]], stops[v.trip.stops[k]]];
+        if (to < from) { cells.add(k); problems.push('Time would run backwards from ' + name(last) + ' ' + hm(from) + ' to ' + name(k) + ' ' + hm(to) + '.'); } else if (to - from < was && p.lat && p.lon && q.lat && q.lon) {
+          const way = Core.metres(p, q), most = isBus(type) ? 100 : 300;
+          if (way / (to - from + 60) * 3.6 > most) { cells.add(k); problems.push('From ' + name(last) + ' to ' + name(k) + ' it is at least ' + (way / 1000).toFixed(1) + ' km in ' + Math.round((to - from) / 60) + ' min, which is more than ' + most + ' km/h.'); }
+        }
+      }
+      last = k;
+    });
+    return { problems, cells };
+  }
+
+  /* ---------- one date ---------- */
+  // All departures of the direction on a day. "old" gives the feed as it is.
+  function runs(edit, group, day, { days, scope, old = false }) {
+    const inside = !scope || scope.has(day), out = [];
+    for (const t of group.trips) if ((days.get(t.service) || new Set()).has(day)) out.push(get(inside && !old ? edit : { trips: {}, made: [] }, group, t.id));
+    if (!old && inside) for (const m of edit.made) if (days.get(group.byId.get(m.like).service).has(day)) out.push(get(edit, group, m.id));
+    return out.sort((a, b) => begin(a) - begin(b) || (a.id < b.id ? -1 : 1));
+  }
+  const timeAt = (v, row) => { const k = v.rows.indexOf(row); return k < 0 ? null : at(v, k); };
+  // The stop that most departures serve, and the earliest of these.
+  function reference(group) {
+    const n = group.stops.map(() => 0);
+    for (const r of group.rows.values()) for (const x of r.slice(0, -1)) n[x]++;
+    return n.indexOf(Math.max(...n));
+  }
+  // Time between departures at one stop. With a target, a gap is irregular if it is not close to it. Without one, a gap is
+  // irregular if it differs from both gaps beside it, so a change from 15 to 30 minutes is not.
+  function headways(list, { row, target = null, tolerance = 120, closest = 120 }) {
+    const seq = list.map((v) => ({ v, t: timeAt(v, row) })).filter((x) => x.t !== null).sort((a, b) => a.t - b.t || (a.v.id < b.v.id ? -1 : 1));
+    const gaps = seq.slice(1).map((x, i) => ({ a: seq[i].v, b: x.v, time: x.t, gap: x.t - seq[i].t, state: 'ok' }));
+    gaps.forEach((g, i) => {
+      const beside = target !== null ? [target] : [gaps[i - 1], gaps[i + 1]].filter(Boolean).map((x) => x.gap);
+      if (g.gap < closest) g.state = 'close'; else if (beside.length && beside.every((x) => Math.abs(x - g.gap) > tolerance)) g.state = 'irregular';
+    });
+    return { gaps, seq, left: list.length - seq.length };
+  }
+
+  /* ---------- conflicts ---------- */
+  /* twin: same stops and times. close: too close at the chosen stop. pass: one departure overtakes another one.
+     block: the same vehicle on two trips at once. gap: irregular interval. Departures of the day before that run after midnight
+     are compared too; "before" marks them. */
+  function conflicts(list, options, night = [], others = []) {
+    const out = [], put = (type, a, b, more) => out.push({ type, ids: [a.id, b.id], before: a.before ? a.id : b.before ? b.id : '', key: [type, a.id, b.id, more.tag ?? ''].join('|'), ...more });
+    const ghosts = night.map((v) => ({ ...v, before: true, arr: add(v.arr, -DAY), dep: add(v.dep, -DAY) })), lined = (v) => { const out = []; v.rows.forEach((row, k) => { out[row] = at(v, k); }); return out; }, all = [...ghosts, ...list].map((v) => ({ v, span: Core.span(v), times: lined(v) })).sort((a, b) => a.span[0] - b.span[0]);
+    all.forEach(({ v: a, span }, i) => {
+      for (let j = i + 1; j < all.length && all[j].span[0] <= span[1]; j++) {
+        const b = all[j].v;
+        if (a.before && b.before) continue;
+        const [p, q] = b.before ? [b, a] : [a, b];
+        if (equal(a.trip.stops, b.trip.stops) && equal(a.arr, b.arr) && equal(a.dep, b.dep)) { put('twin', p, q, { row: a.rows[0], time: begin(q) }); continue; }
+        let sign = 0, from = -1;
+        for (const [k, row] of a.rows.entries()) {
+          const x = at(a, k), y = all[j].times[row] ?? null;
+          if (x === null || y === null || x === y) continue;
+          if (sign && Math.sign(y - x) !== sign) { put('pass', p, q, { row, from, time: y }); break; }
+          sign = Math.sign(y - x); from = row;
+        }
+      }
+    });
+    const same = new Set(out.filter((c) => c.type === 'twin').map((c) => c.ids.join('|')));
+    const { gaps } = headways([...ghosts, ...list], { ...options, target: null, tolerance: Infinity }), by = new Map(list.map((v) => [v.id, v]));
+    for (const { a, b, ...g } of gaps) if (g.state === 'close' && !(a.before && b.before) && !same.has(a.id + '|' + b.id) && !same.has(b.id + '|' + a.id)) put('close', a, b, { row: options.row, time: g.time, gap: g.gap, tag: g.gap });
+    for (const g of headways(list, options).gaps) if (g.state === 'irregular') put('gap', g.a, g.b, { row: options.row, time: g.time, gap: g.gap, tag: g.gap });
+    for (const v of list) {
+      if (!v.changed || v.made || !v.trip.block) continue;
+      const now = Core.span(v), was = Core.span(v.trip), hit = (x, y) => x[0] < y[1] && y[0] < x[1];
+      for (const m of others) if (m.block === v.trip.block && m.id !== v.id && !(by.has(m.id) && by.get(m.id).changed && m.id < v.id)) { const span = by.has(m.id) ? Core.span(by.get(m.id)) : m.span; if (hit(now, span) && !hit(was, m.span)) put('block', v, m, { row: v.rows[0], time: now[0], block: m.block }); }
+    }
+    return out;
+  }
+  // The conflicts of all dates, each with its dates. "fresh" is false if the feed has the same one on all of these dates.
+  function survey(edit, group, { days, scope, options, mates = [] }) {
+    const blocks = new Set(group.trips.filter((t) => edit.trips[t.id] && t.block).map((t) => t.block)), near = mates.filter((m) => blocks.has(m.block));
+    const services = [...new Set([...group.trips.map((t) => t.service), ...near.map((m) => m.service)])].filter((s) => days.has(s)), own = [...new Set(group.trips.map((t) => t.service))].filter((s) => days.has(s)), plans = new Map(), found = new Map();
+    for (const d of new Set(own.flatMap((s) => [...days.get(s)]))) {
+      const on = (x) => services.map((s) => (days.get(s).has(x) ? '1' : '0')).join('') + (!scope || scope.has(x) ? '+' : '-'), key = on(d) + on(d - 1);
+      if (!plans.has(key)) plans.set(key, []);
+      plans.get(key).push(d);
+    }
+    for (const list of plans.values()) {
+      const d = list[0], late = (l) => l.filter((v) => Core.span(v)[1] >= DAY), here = near.filter((m) => days.get(m.service).has(d)), look = (old) => conflicts(runs(edit, group, d, { days, scope, old }), options, late(runs(edit, group, d - 1, { days, scope, old })), old ? [] : here);
+      const before = new Set(look(true).map((c) => c.key));
+      for (const c of look(false)) {
+        const fresh = !before.has(c.key), key = c.key + '|' + c.before + '|' + fresh;
+        if (!found.has(key)) found.set(key, { ...c, fresh, days: [] });
+        found.get(key).days.push(...list);
+      }
+    }
+    const order = { twin: 0, pass: 1, block: 2, close: 3, gap: 4 };
+    return [...found.values()].map((c) => ({ ...c, days: Core.sorted(c.days) })).sort((a, b) => b.fresh - a.fresh || order[a.type] - order[b.type] || a.time - b.time || (a.key < b.key ? -1 : 1));
+  }
+
+  /* ---------- items ---------- */
+  // One item for each departure that changes or is new, on its own dates inside the scope (null: all of them).
+  function items(edit, group, { days, scope = null, stops, type }) {
+    const out = [];
+    for (const id of [...Object.keys(edit.trips), ...edit.made.map((m) => m.id)]) {
+      const v = get(edit, group, id), { trip } = v, all = days.get(trip.service) || new Set(), on = Core.sorted(daysOf(trip, days, scope)), part = on.length < all.size, notes = [];
+      if (!on.length) continue;
+      const it = { id: 'times|' + id, kind: v.made ? 'added' : 'changed', route: trip.route, update: null, trip: v.made ? null : trip, ...(v.made ? { like: trip } : {}), days: on, notes, blocked: '', studio: id }, reject = (text) => { it.blocked = it.blocked || text; };
+      if (trip.frequency) reject(v.made ? 'The copied trip repeats by frequency (frequencies.txt), so it cannot be copied here.' : 'This trip repeats by frequency (frequencies.txt), which cannot be changed here.');
+      if (!v.made && trip.refs.length && part) reject('Other files refer to this trip (' + trip.refs.join(', ') + '), so it cannot be changed on only some of its dates.');
+      for (const p of check(v, stops, type).problems) reject(p);
+      if (v.made) {
+        const first = begin(v), same = (x) => begin(x) === first, twin = [...group.trips.filter((t) => same(edit.trips[t.id] || t)), ...edit.made.filter((m) => m.id !== id && same(m))].map((x) => get(edit, group, x.id)).find((x) => equal(x.trip.stops, trip.stops) && equal(x.arr, v.arr) && equal(x.dep, v.dep) && daysOf(x.trip, days, scope).size && on.some((d) => daysOf(x.trip, days, scope).has(d)));
+        if (twin) reject('The same departure is already there (' + (twin.made ? 'new ' : 'trip ') + twin.id + ').');
+        notes.push('Copies the stops, route shape and other details of trip ' + trip.id + ', also a trip number if the feed has one. It has no vehicle block.');
+      } else {
+        if (v.arr.some((t, k) => trip.tp && trip.tp[k] === '1' && t !== trip.arr[k])) notes.push('A timing point of the feed gets a new time.');
+        if (trip.refs.length) notes.push('Other files refer to this trip (' + trip.refs.join(', ') + '). Check them after the update.');
+        if (part) notes.push('On ' + (all.size - on.length) + ' other dates this trip stays as it is.');
+      }
+      if (v.how.includes('rule')) notes.push('Times were calculated from ' + [v.pct !== 100 && 'a journey time of ' + v.pct + '%', Object.keys(v.dwell).length > 0 && 'a dwell that you set'].filter(Boolean).join(' and ') + '.');
+      const n = trip.stops.length, none = Array(n).fill(false);
+      // "exact" keeps the text of times that stay the same.
+      it.next = { arr: v.arr, dep: v.dep, est: none, manual: v.how.map((h) => h === 'hand'), estimated: 0, ok: !it.blocked, stops: trip.stops, from: trip.stops.map((_, k) => k), moved: none, put: [], added: [], shape: null, along: null, exact: true, how: v.how };
+      out.push(it);
+    }
+    return out.sort((a, b) => begin(a.next) - begin(b.next) || (a.id < b.id ? -1 : 1));
+  }
+
+  /* ---------- report ---------- */
+  const names = { twin: 'same stops and times', pass: 'overtakes', block: 'same vehicle on two trips', close: 'closer than the smallest interval', gap: 'irregular interval' };
+  function summary(edit, group, list, options, stops) {
+    const id = (x) => stops[group.stops[x]].id;
+    return {
+      direction_id: group.direction, stop_ids: group.stops.map((s) => stops[s].id), changed: Object.keys(edit.trips).length, new: edit.made.length,
+      interval_check: { stop_id: id(options.row), target_seconds: options.target, tolerance_seconds: options.tolerance, smallest_seconds: options.closest },
+      conflicts: list.map((c) => ({ type: names[c.type], trips: c.ids, stop_id: id(c.row), time: hm(c.time), ...(c.gap === undefined ? {} : { interval_seconds: c.gap }), ...(c.before ? { from_the_day_before: c.before } : {}), already_in_the_feed: !c.fresh, dates: c.days.map(Core.fromDay) })),
+    };
+  }
+
+  /* ---------- typing ---------- */
+  // Seconds, or null if the text is not a time.
+  function read(text) {
+    const m = /^\s*(\d{1,2})[:.]([0-5]\d)(?:[:.]([0-5]\d))?\s*$/.exec(text);
+    return m && +m[1] < 48 ? m[1] * 3600 + m[2] * 60 + +(m[3] || 0) : null;
+  }
+  // 00:10 instead of 24:10 would move a night departure by a day. Returns the time that was probably meant, or null.
+  const slip = (old, time) => (old >= 20 * 3600 && time < 6 * 3600 ? time + DAY : old < 6 * 3600 && time >= DAY ? time - DAY : null);
+
+  return Object.freeze({ groups, start, get, only, sameEdit, shift, setTime, reset, discard, profile, dwell, percentAt, journey, copies, generate, check, runs, reference, headways, conflicts, survey, items, summary, read, slip, hm, begin, at, timeAt, MOST, PERCENT, DWELL, DAY });
+}));
+</script>
+<script>
+/* TimesView: draws the departures of one day as a table and as a time–distance diagram. Both show the same values from TimesCore.
+   Time runs from left to right, the stops from top to bottom. Lines differ in form as well as in colour. */
+window.TimesView = (function () {
+  'use strict';
+
+  const Core = window.TimesCore, TOP = 26, ROW = 17, PAD = 14, REACH = 12;
+  function s(tag, props, ...kids) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(props || {})) if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+    n.append(...kids.filter(Boolean));
+    return n;
+  }
+  const minutes = (t) => (t > 0 ? '+' : t < 0 ? '−' : '±') + (Math.abs(t) % 60 ? Math.floor(Math.abs(t) / 60) + ':' + String(Math.abs(t) % 60).padStart(2, '0') : Math.abs(t) / 60) + ' min';
+
+  /* ---------- table ---------- */
+  const quiet = (h, text) => h('span', { class: 'update-quiet' }, text);
+  // The content of one cell. bad is true if the time cannot be right, clash if another departure is in the way.
+  function cell(h, v, k, bad, clash) {
+    if (k < 0) return [quiet(h, 'Does not stop'), h('span', { 'aria-hidden': 'true' }, '·')];
+    const a = v.arr[k], d = v.dep[k], now = Core.at(v, k), old = v.made ? null : Core.at(v.trip, k), stay = a !== null && d !== null && a !== d, changed = !v.made && (a !== v.trip.arr[k] || d !== v.trip.dep[k]);
+    if (now === null) return [quiet(h, 'No time in the feed'), h('span', { 'aria-hidden': 'true' }, '–')];
+    const text = stay ? [h('small', null, 'arr ' + Core.hm(a)), h('br'), Core.hm(d)] : Core.hm(now), warn = (bad || clash) && [' ', h('b', { class: 'studio-sign', 'aria-hidden': 'true' }, '!'), quiet(h, bad ? ' Not possible' : ' Conflict')];
+    if (v.made) return [h('ins', null, quiet(h, 'New: '), text), warn];
+    if (!changed) return [text, warn];
+    const was = v.trip.arr[k] !== null && v.trip.dep[k] !== null && v.trip.arr[k] !== v.trip.dep[k] ? Core.hm(v.trip.arr[k]) + '/' + Core.hm(v.trip.dep[k]) : Core.hm(old);
+    return [h('del', null, quiet(h, 'Feed: '), was), ' ', h('ins', null, quiet(h, 'Now: '), text), warn];
+  }
+  const state = (v, k) => (k < 0 ? 'none' : v.made ? 'new' : v.changed && (v.arr[k] !== v.trip.arr[k] || v.dep[k] !== v.trip.dep[k]) ? 'changed' : '');
+  /* m: {h, runs, group, stops, sel: {id, row}, picked: Set, bad: id -> Set of positions, clash: Set of 'id|row', gaps: id -> gap, row: stop of the intervals,
+     pick(id, on)}. Row -1 is the head. Exactly one cell can be reached with Tab; the arrow keys move from there. */
+  function table(m) {
+    const { h, runs, group, stops, sel, picked } = m, spots = runs.map((v) => { const out = []; v.rows.forEach((r, k) => { out[r] = k; }); return out; });
+    const here = (id, row) => sel.id === id && sel.row === row, base = (v, row) => ({ 'data-id': v.id, 'data-r': String(row), 'data-key': 'cell ' + v.id + ' ' + row, tabindex: here(v.id, row) ? '0' : '-1' });
+    const head = (v) => {
+      const cannot = m.bad.get(v.id), text = v.made ? 'New' : v.changed ? 'Changed' : 'Feed';
+      return h('th', { scope: 'col', ...base(v, -1), 'aria-selected': String(picked.has(v.id)), 'data-state': v.made ? 'added' : v.changed ? 'changed' : 'same', class: sel.id === v.id ? 'on' : null },
+        h('input', { type: 'checkbox', tabindex: '-1', checked: picked.has(v.id), 'aria-label': 'Select ' + Core.hm(Core.begin(v)), onchange: (e) => m.pick(v.id, e.target.checked) }), h('b', null, Core.hm(Core.begin(v))), h('span', null, text + (cannot && cannot.size ? ' · not possible' : '')), h('small', { title: v.id }, v.made ? 'copy of ' + v.trip.id : v.id));
+    };
+    return h('table', { id: 'studio-matrix', role: 'grid', 'aria-multiselectable': 'true', 'aria-label': 'Times at each stop for each departure', 'aria-describedby': 'studio-matrix-help' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Stop'), runs.map(head)),
+        h('tr', { class: 'studio-gaps' }, h('th', { scope: 'row' }, 'Interval', h('small', null, 'at ' + stops[group.stops[m.row]].name)), runs.map((v) => { const g = m.gaps.get(v.id); return h('td', { class: g && g.state !== 'ok' ? 'uneven' : null }, g ? [minutes(g.gap).slice(1), g.state !== 'ok' && h('small', null, g.state === 'close' ? ' too close' : ' irregular')] : [quiet(h, 'None'), h('span', { 'aria-hidden': 'true' }, '–')]); }))),
+      h('tbody', null, group.stops.map((stop, row) => h('tr', null, h('th', { scope: 'row' }, stops[stop].name, h('small', null, stops[stop].id)), runs.map((v, i) => { const k = spots[i][row] ?? -1, bad = k >= 0 && m.bad.has(v.id) && m.bad.get(v.id).has(k), clash = m.clash.has(v.id + '|' + row); return h('td', { ...base(v, row), class: [state(v, k), sel.id === v.id && 'on', (bad || clash) && 'odd'].filter(Boolean).join(' ') || null }, cell(h, v, k, bad, clash)); })))));
+  }
+
+  /* ---------- diagram ---------- */
+  // Stops lie as far apart as they are, but never so close that their names overlap.
+  function heights(group, stops) {
+    const l = group.stops.map((x) => stops[x]), far = l.slice(1).map((b, i) => (b.lat && l[i].lat ? UpdateCore.metres(l[i], b) : 0)), all = far.reduce((a, b) => a + b, 0), least = ROW * far.length, more = Math.max(0, Math.min(620, Math.max(230, 25 * far.length)) - least);
+    let y = TOP + 12;
+    return [y, ...far.map((d) => (y += ROW + (all ? more * d / all : more / far.length)))];
+  }
+  const dot = (x, y, r) => `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+  const diamond = (x, y, r) => `M${x.toFixed(1)} ${(y - r).toFixed(1)}l${r} ${r}l${-r} ${r}l${-r} ${-r}z`;
+  const spots = (v, x, y) => v.rows.flatMap((row, k) => (Core.at(v, k) === null ? [] : [{ id: v.id, k, row, x: x(Core.at(v, k)), y: y[row], in: x(v.arr[k] ?? v.dep[k]), out: x(v.dep[k] ?? v.arr[k]) }]));
+  const path = (l) => l.map((p, i) => (i ? 'L' : 'M') + p.in.toFixed(1) + ' ' + p.y.toFixed(1) + (p.out !== p.in ? 'L' + p.out.toFixed(1) + ' ' + p.y.toFixed(1) : '')).join('');
+  // One departure: the feed below, the current version above it, and the difference between them.
+  function trip(m, v, selected) {
+    const { x, y, stops, group } = m, l = spots(v, x, y), moved = v.changed && !v.made, was = moved ? spots({ ...v, arr: v.trip.arr, dep: v.trip.dep }, x, y) : null, bad = m.bad.get(v.id) || new Set();
+    const g = s('g', { class: 'run ' + (v.made ? 'new' : moved ? 'changed' : 'same') + (selected ? ' on' : ''), 'data-trip': v.id }, s('title', {}, (v.made ? 'New departure ' : 'Trip ' + v.id + ' ') + Core.hm(Core.begin(v))));
+    if (was && m.overlay) g.append(s('path', { class: 'between', d: path(l) + [...was].reverse().map((p) => 'L' + p.out.toFixed(1) + ' ' + p.y.toFixed(1) + (p.out !== p.in ? 'L' + p.in.toFixed(1) + ' ' + p.y.toFixed(1) : '')).join('') + 'Z' }), s('path', { class: 'was', d: path(was) }));
+    if (selected) g.append(s('path', { class: 'halo', d: path(l) }));
+    g.append(s('path', { class: 'line', d: path(l) }), s('path', { class: 'dots', d: l.map((p) => (v.made ? diamond(p.x, p.y, 4.5) : dot(p.x, p.y, moved ? 3.5 : 2.2))).join('') }));
+    const odd = l.filter((p) => bad.has(p.k) || m.clash.has(v.id + '|' + p.row));
+    if (odd.length) g.append(s('path', { class: 'clash', d: odd.map((p) => `M${(p.x - 7).toFixed(1)} ${(p.y - 7).toFixed(1)}h14v14h-14z`).join('') }));
+    if (selected) for (const p of l) {
+      const now = Core.at(v, p.k), old = v.made ? null : Core.at(v.trip, p.k), here = m.sel.row === p.row;
+      g.append(s('g', { class: 'grip' + (here ? ' here' : ''), role: 'slider', tabindex: here ? '0' : '-1', 'data-key': 'grip ' + p.k, 'data-k': p.k, 'aria-orientation': 'horizontal', 'aria-label': 'Time at ' + stops[group.stops[p.row]].name, 'aria-valuemin': 0, 'aria-valuemax': 172799, 'aria-valuenow': now, 'aria-valuetext': Core.hm(now) + (old !== null && old !== now ? ', in the feed ' + Core.hm(old) : ''), 'aria-describedby': 'studio-diagram-help' }, s('circle', { class: 'area', cx: p.x, cy: p.y, r: 13 }), v.made ? s('path', { class: 'knob', d: diamond(p.x, p.y, 7) }) : s('circle', { class: 'knob', cx: p.x, cy: p.y, r: 5.5 })));
+    }
+    return g;
+  }
+  // Labels with the difference to the feed. Only where there is room, because the table has them all.
+  function deltas(m) {
+    const taken = [], g = s('g', { class: 'delta', 'aria-hidden': 'true' });
+    for (const v of [...m.runs].sort((a, b) => (b.id === m.sel.id) - (a.id === m.sel.id))) {
+      if (!v.changed) continue;
+      const p = spots(v, m.x, m.y).find((q) => v.made || Core.at(v, q.k) !== Core.at(v.trip, q.k));
+      if (!p) continue;
+      const text = v.made ? 'new' : minutes(Core.at(v, p.k) - Core.at(v.trip, p.k)), w = text.length * 6.4 + 6, side = v.id === m.sel.id ? 16 : 8, box = [p.x + side, p.y - 15, p.x + side + w, p.y];
+      if (box[2] > m.wide || taken.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+      taken.push(box); g.append(s('text', { x: box[0], y: p.y - 4 }, text));
+    }
+    return g;
+  }
+  const STEPS = [5, 10, 15, 30, 60, 120, 180];
+  /* m: {runs, group, stops, sel, bad, clash, overlay, width, scale: pixels for a minute, 0 to fit, or null for a scale that can be read, narrow}. Adds x, y, points, wide and scale to m. */
+  function diagram(m) {
+    const { runs, group, stops } = m, spans = runs.flatMap((v) => [UpdateCore.span(v), ...(v.made ? [] : [UpdateCore.span(v.trip)])]), left = m.narrow ? 104 : 172, room = m.width - left - 2;
+    const from = Math.floor((Math.min(...spans.map((x) => x[0])) - 300) / 1800) * 1800, to = Math.ceil((Math.max(...spans.map((x) => x[1])) + 300) / 1800) * 1800, fit = (room - 2 * PAD) / ((to - from) / 60);
+    m.scale = Math.min(24, Math.max(fit, m.scale ?? 1.2)); // 0 shows the whole period.
+     m.fit = fit; m.from = from; m.to = to;
+    m.wide = Math.max(room, (to - from) / 60 * m.scale + 2 * PAD); m.x = (t) => (t - from) / 60 * m.scale + PAD; m.time = (x) => from + (x - PAD) / m.scale * 60;
+    m.y = heights(group, stops);
+    const high = m.y.at(-1) + 18, step = STEPS.find((n) => n * m.scale >= 46) || 240, lines = [], hours = [];
+    for (let t = Math.ceil(from / 60 / step) * step * 60; t <= to; t += step * 60) { const x = m.x(t); lines.push(s('path', { class: t % 86400 ? 'tick' : 'tick midnight', d: `M${x.toFixed(1)} ${TOP}V${high}` })); hours.push(s('text', { class: 'hour', x: x.toFixed(1), y: 16, 'text-anchor': 'middle' }, Core.hm(t))); }
+    const cut = (text, n) => (text.length > n ? text.slice(0, n - 4).trim() + '…' + text.slice(-3) : text); // Keeps the platform at the end.
+    const names = s('svg', { class: 'studio-names', width: left, height: high, viewBox: `0 0 ${left} ${high}`, 'aria-hidden': 'true' }, ...m.y.map((y, i) => s('text', { x: left - 8, y: y + 4, 'text-anchor': 'end', class: m.sel.row === i ? 'on' : null }, s('title', {}, stops[group.stops[i]].name), cut(stops[group.stops[i]].name, m.narrow ? 14 : 25))));
+    const ordered = [...runs].sort((a, b) => a.changed - b.changed).filter((v) => v.id !== m.sel.id), mine = runs.find((v) => v.id === m.sel.id);
+    const plot = s('svg', { class: 'studio-plot', width: m.wide, height: high, viewBox: `0 0 ${m.wide} ${high}`, role: 'group', 'aria-label': 'Time–distance diagram: ' + runs.length + ' departures, ' + Core.hm(from) + ' to ' + Core.hm(to) + '. The table above has the same times.' },
+      s('g', { 'aria-hidden': 'true' }, ...lines, ...m.y.map((y) => s('path', { class: 'level', d: `M0 ${y.toFixed(1)}H${m.wide}` })), ...hours), ...ordered.map((v) => trip(m, v, false)), mine && trip(m, mine, true), deltas(m), s('g', { class: 'readout', 'aria-hidden': 'true' }));
+    m.points = runs.flatMap((v) => spots(v, m.x, m.y));
+    return { names, plot };
+  }
+  // The nearest point to a place in the diagram. The selected departure goes first.
+  function nearest(m, x, y, reach = REACH) {
+    let best = null;
+    for (const p of m.points) { const d = Math.hypot(p.x - x, p.y - y) - (p.id === m.sel.id ? 4 : 0); if (d <= reach && (!best || d < best.d)) best = { ...p, d }; }
+    return best;
+  }
+  function readout(m, plot, p, text) {
+    const g = plot.querySelector('.readout');
+    if (!p) { g.replaceChildren(); return; }
+    const w = text.length * 6.6 + 14, x = Math.min(m.wide - w - 2, Math.max(2, p.x + 12)), y = p.y > 60 ? p.y - 34 : p.y + 14;
+    g.replaceChildren(s('rect', { x, y, width: w, height: 22, rx: 5 }), s('text', { x: x + 7, y: y + 15 }, text));
+  }
+  const swatch = (kind) => s('svg', { width: 34, height: 16, viewBox: '0 0 34 16', class: 'studio-swatch', 'aria-hidden': 'true' }, kind === 'clash' ? s('path', { class: 'clash', d: 'M11 2h12v12h-12z' }) : s('g', { class: 'run ' + kind }, kind === 'was' ? s('path', { class: 'was', d: 'M1 8H33' }) : s('path', { class: 'line', d: 'M1 8H33' }), kind === 'was' ? null : s('path', { class: 'dots', d: kind === 'new' ? diamond(17, 8, 4.5) : dot(17, 8, kind === 'changed' ? 3.5 : 2.2) })));
+
+  return { table, cell, state, diagram, trip, nearest, readout, swatch, minutes };
+}());
+</script>
+<script>
+/* Timetable Studio: edits the times of all departures of one direction, in a table and in a time–distance diagram.
+   Both show the same edit, so there is one list of steps to undo. Nothing is approved in advance. An approval belongs to
+   exactly what was shown, and is dropped if that changes. */
+window.TimetableStudio = (function () {
+  'use strict';
+
+  const SHOWN = 300, COLUMNS = 150, WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const Core = window.TimesCore, View = window.TimesView, client = FeedClient((text) => statusText(text));
+  let M = null, drag = null;
+
+  /* ---------- helpers ---------- */
+  function h(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (k === 'value' || (k in n && typeof v === 'boolean')) n[k] = v;
+      else n.setAttribute(k, v);
+    }
+    n.append(...kids.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
+    return n;
+  }
+  const btn = (text, onclick, props) => h('button', { type: 'button', onclick, 'data-key': text, ...props }, text);
+  const many = (n, one, more = one + 's') => n + ' ' + (n === 1 ? one : more);
+  const hm = Core.hm, len = (t) => Math.floor(t / 60) + (t % 60 ? ':' + pad(t % 60) : '');
+  const dateText = (d) => new Date(d * 86400000).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(',', '');
+  const dates = (l) => (l.length < 5 ? l.map(dateText).join(' · ') : many(l.length, 'date') + ' from ' + dateText(l[0]) + ' to ' + dateText(l[l.length - 1]));
+  const iso = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
+  const gone = (mine) => { if (M === mine && document.getElementById('studio-review')) return false; if (M === mine) M = null; return true; };
+  const name = (i) => M.feed.stops[i].name, lineText = (r) => [r.short || r.id, r.long].filter(Boolean).join(' · ') + ' [' + r.id + ']';
+  const find = (key) => app.querySelector('[data-key="' + CSS.escape(key) + '"]');
+  // Minutes or minutes:seconds. Returns seconds, or null.
+  const length = (text) => { const m = /^\s*(\d{1,4})(?::([0-5]\d))?\s*$/.exec(text); return m ? m[1] * 60 + +(m[2] || 0) : null; };
+  function refuse(input, text) { statusText(text); if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); } }
+
+  /* ---------- state ---------- */
+  const group = () => M.groups[M.at], history = () => { const k = group().key; if (!M.edits.has(k)) M.edits.set(k, { list: [Core.start()], now: 0 }); return M.edits.get(k); };
+  const edit = () => { const s = history(); return s.list[s.now]; }, dirty = (s) => !Core.sameEdit(s.list[s.now], s.saved || s.list[0]), edited = () => Boolean(M && [...M.edits.values()].some(dirty));
+  // Steps with the same mark, such as several presses of an arrow key, are undone together.
+  function change(next, text, focus, mark) {
+    const s = history();
+    if (next === s.list[s.now]) { statusText(text + ' Nothing is different.'); return; }
+    if (mark && s.mark === mark && s.now === s.list.length - 1 && s.now) s.list[s.now] = next; else { s.list = [...s.list.slice(0, s.now + 1), next].slice(-200); s.now = s.list.length - 1; }
+    s.mark = mark || null;
+    update(text, focus);
+  }
+  function step(by) { const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo'); }
+  function scope() {
+    const { from, to, week, kind, day } = M.scope, out = new Set();
+    if (kind === 'all') return null;
+    if (kind === 'day') return new Set([day]);
+    const a = UpdateCore.toDay(from.replaceAll('-', '')), b = UpdateCore.toDay(to.replaceAll('-', ''));
+    if (a !== null && b !== null) for (let d = Math.max(a, M.feed.range[0]); d <= Math.min(b, M.feed.range[1]); d++) if (week[UpdateCore.weekday(d)]) out.add(d);
+    return out;
+  }
+  const world = () => ({ days: M.data.days, scope: scope(), stops: M.feed.stops, type: M.feed.routes[M.line].type });
+  const now = (id) => Core.get(edit(), group(), id);
+  const survey = (e) => Core.survey(e, group(), { days: M.data.days, scope: scope(), options: M.check, mates: M.data.mates });
+  // Works out everything again. An approval survives only if the user would see exactly the same content.
+  function update(text, focus) {
+    const w = world(), g = group(), all = UpdateCore.sorted(new Set([...new Set(g.trips.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])]))), before = M.approved.size;
+    // Only dates on which the changes apply can be shown, so nothing is edited on a date that stays as it is.
+    M.dayList = w.scope ? all.filter((d) => w.scope.has(d)) : all;
+    if (!M.dayList.includes(M.day) && M.dayList.length) M.day = M.dayList[0];
+    M.items = Core.items(edit(), g, w);
+    for (const [id, stamp] of M.approved) { const it = M.items.find((x) => x.id === id); if (!it || it.blocked || UpdateCore.stamp(it) !== stamp) M.approved.delete(id); }
+    const day = M.dayList.length ? Core.runs(edit(), g, M.day, w) : [], { from, to } = M.window;
+    M.runs = day.filter((v) => { const [a, z] = UpdateCore.span(v); return (from === null || z >= from) && (to === null || a <= to); });
+    M.hidden = Math.max(0, M.runs.length - COLUMNS); M.runs = M.runs.slice(0, COLUMNS);
+    // Departures that cannot be seen are never changed by a step for the selected ones.
+    const seen = new Set(M.runs.map((v) => v.id));
+    for (const id of M.picked) if (!seen.has(id)) M.picked.delete(id);
+    if (!seen.has(M.sel.id)) M.sel = M.runs.length ? { id: M.runs[0].id, row: M.runs[0].rows[0] } : { id: '', row: 0 };
+    M.conflicts = survey(edit());
+    M.bad = new Map(M.runs.filter((v) => v.changed).map((v) => [v.id, Core.check(v, w.stops, w.type).cells]).filter(([, c]) => c.size));
+    M.clash = new Set(M.conflicts.filter((c) => c.fresh && c.type !== 'gap' && c.days.includes(M.day)).flatMap((c) => c.ids.map((id) => id + '|' + c.row)));
+    M.ways = Core.headways(day, M.check);
+    M.gaps = new Map(M.ways.gaps.map((x) => [x.b.id, x]));
+    const dropped = before - M.approved.size, bad = M.items.filter((i) => i.blocked).length, fresh = M.conflicts.filter((c) => c.fresh && c.type !== 'gap').length, off = Object.keys(edit().trips).length + edit().made.length - M.items.length;
+    M.done = null; judge();
+    statusText((text ? text + ' ' : '') + (M.items.length ? many(M.items.length, 'departure') + (M.items.length === 1 ? ' is' : ' are') + ' new or changed' + (bad ? ', ' + bad + ' of them cannot be applied yet' : '') + (fresh ? ', ' + many(fresh, 'new conflict') : '') + '.' : 'No departure changes.') + (off ? ' ' + many(off, 'edited departure does', 'edited departures do') + ' not run on the chosen dates.' : '') + (dropped ? ' ' + many(dropped, 'approval was', 'approvals were') + ' removed because the changes are different now.' : ''));
+    show(focus);
+  }
+  const approvedItems = () => M.items.filter((i) => !i.blocked && M.approved.get(i.id) === UpdateCore.stamp(i));
+  // The conflicts of the file as it would be saved: only with the approved departures.
+  function judge() {
+    const ids = new Set(approvedItems().map((i) => i.studio));
+    M.final = ids.size ? survey(Core.only(edit(), ids)).filter((c) => c.fresh) : [];
+    M.risk = M.final.filter((c) => c.type !== 'gap');
+    const key = JSON.stringify(M.risk.map((c) => [c.key, c.time, c.days]));
+    if (M.ackKey !== key) { M.ackKey = key; M.ack = false; }
+  }
+
+  /* ---------- flow ---------- */
+  const clear = () => ({ groups: [], at: -1, edits: new Map(), approved: new Map(), items: [], done: null, picked: new Set(), day: null, sel: { id: '', row: 0 }, scale: null, window: { from: null, to: null } });
+  const plainScope = (range) => ({ kind: 'all', day: null, from: range ? iso(range[0]) : '', to: range ? iso(range[1]) : '', week: Array(7).fill(true) });
+  function start() {
+    M = { feed: null, busy: false, error: '', line: -1, ...clear(), scope: plainScope(), reach: 'stop', overlay: true, compare: 'proposed', opened: new Set(['conflicts']), ack: false,
+      check: { row: 0, target: null, tolerance: 120, closest: 120 }, form: { by: '5', first: '', last: '', every: '15', other: '20', profile: false, like: '', row: '', dwell: '1', force: false, bands: [{ from: '07:00', to: '09:00', pct: '100' }, { from: '15:00', to: '18:00', pct: '100' }], rest: '100', since: '', until: '' } };
+    show('top');
+  }
+  const leaveText = 'Discard the changes to this timetable?';
+  function leave() { if (edited() && !confirm(leaveText)) return; client.stop('stopped'); M = null; if (current) render(); else draw(); }
+  async function work(task, failed) {
+    const mine = M;
+    M.busy = true; M.error = ''; show();
+    try { await task(mine); if (gone(mine)) return; M.busy = false; show(); } catch (e) {
+      if (gone(mine)) return;
+      M.busy = false; M.error = e.message; show();
+      statusText(failed + ' ' + e.message);
+    }
+  }
+  function load(file) {
+    if (!file || !M || M.busy || (edited() && !confirm(leaveText))) return;
+    Object.assign(M, { feed: null, line: -1, ...clear(), scope: plainScope() });
+    statusText('Reading ' + file.name + '…');
+    work(async (mine) => {
+      client.stop('stopped');
+      const feed = await client.ask({ action: 'open', file, name: file.name });
+      if (M !== mine) return;
+      M.feed = { ...feed, name: file.name, size: file.size };
+      M.scope = plainScope(feed.range);
+      statusText('Choose a line of ' + file.name + '.');
+    }, 'The feed was not loaded.');
+  }
+  function chooseLine(i) {
+    if (edited() && !confirm(leaveText)) { show(); return; }
+    Object.assign(M, { line: i, ...clear(), scope: plainScope(M.feed.range) });
+    if (i < 0) { show(); return; }
+    work(async (mine) => {
+      const got = await client.ask({ action: 'load', routes: [i] });
+      if (M !== mine) return;
+      M.data = { ...got, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])), weekly: new Set(got.weekly) };
+      M.groups = Core.groups(got.trips).filter((g) => g.trips.some((t) => (M.data.days.get(t.service) || []).size));
+      if (!M.groups.length) throw Error('This line has no trips that run on a date and have times at two or more stops.');
+      choose(0);
+    }, 'The line was not loaded.');
+  }
+  function choose(i) {
+    Object.assign(M, { at: i, approved: new Map(), picked: new Set(), scale: null, sel: { id: '', row: 0 } });
+    const g = group(), count = new Map();
+    for (const t of g.trips) for (const d of M.data.days.get(t.service) || []) count.set(d, (count.get(d) || 0) + 1);
+    // The first of the days with the most departures.
+    if (!count.has(M.day)) M.day = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+    M.check = { ...M.check, row: Core.reference(g) }; M.form.like = ''; M.form.row = '';
+    update();
+  }
+  function write() {
+    const items = approvedItems();
+    if (!items.length || (M.risk.length && !M.ack)) return;
+    statusText('Writing the updated feed…');
+    work(async (mine) => {
+      const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates }), result = await client.ask({ action: 'write', plan, approved: items });
+      if (M !== mine) return;
+      M.done = { ...result, items, name: M.feed.name.replace(/\.zip$/i, '') + '-timetable.zip', summary: Core.summary(Core.only(edit(), new Set(items.map((i) => i.studio))), group(), M.final, M.check, M.feed.stops) };
+      saveAs(result.blob, M.done.name);
+      history().saved = edit();
+      statusText('Saved ' + M.done.name + '. The original file was not changed.');
+    }, 'The feed was not updated.');
+  }
+  function report() {
+    const d = M.done, days = UpdateCore.sorted(new Set(M.items.flatMap((i) => i.days))), log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: null, updated: d.name, result: { items: M.items, outside: [], scope: days }, items: d.items, done: d, routes: M.feed.routes, stops: M.feed.stops, studio: d.summary });
+    saveAs(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
+  }
+
+  /* ---------- one time ---------- */
+  const reaches = { stop: 'Only this stop', later: 'This stop and all later stops', trip: 'The whole departure' };
+  const place = () => { const v = M.runs.find((x) => x.id === M.sel.id), k = v ? v.rows.indexOf(M.sel.row) : -1; return { v, k, served: k >= 0 && Core.at(v, k) !== null }; };
+  const label = (v) => (v.made ? 'new departure ' : 'trip ' + v.id + ' ') + hm(Core.begin(v));
+  function setTime(part, time, focus, mark) {
+    const { v, k, served } = place();
+    if (!served) return;
+    change(Core.setTime(edit(), group(), v.id, k, part, time, M.reach), name(v.trip.stops[k]) + ', ' + label(v) + ': ' + (part === 'arr' ? 'arrival ' : '') + hm(Math.max(0, time)) + (M.reach === 'stop' ? '.' : M.reach === 'later' ? ', with all later stops.' : ', with the whole departure.'), focus, mark);
+  }
+  function type(input, part, focus) {
+    const { v, k } = place(), old = part === 'arr' ? v.arr[k] ?? v.dep[k] : part === 'dep' ? v.dep[k] ?? v.arr[k] : Core.at(v, k), time = Core.read(input.value);
+    if (time === null) { refuse(input, 'Write the time as HH:MM or HH:MM:SS, for example 07:05, or 24:10 after midnight.'); return false; }
+    const meant = Core.slip(old, time);
+    if (meant !== null) { refuse(input, 'Times after midnight belong to the day on which the service started. Write ' + hm(meant) + ' instead of ' + input.value.trim() + '.'); return false; }
+    setTime(part, time, focus);
+    return true;
+  }
+  const nudge = (by, focus) => { const { v, k, served } = place(); if (served) setTime('stop', Core.at(v, k) + by, focus, 'nudge ' + v.id + ' ' + k + ' ' + M.reach); };
+  // Shows another cell in all three places without building the whole page again.
+  function select(id, row, focus) {
+    M.sel = { id, row };
+    const old = document.getElementById('studio-matrix');
+    for (const n of old.querySelectorAll('[tabindex="0"]')) n.tabIndex = -1;
+    for (const n of old.querySelectorAll('.on')) n.classList.remove('on');
+    for (const n of old.querySelectorAll('[data-id="' + CSS.escape(id) + '"]')) n.classList.add('on');
+    const cell = find('cell ' + id + ' ' + row);
+    if (cell) { cell.tabIndex = 0; reveal(cell); }
+    document.getElementById('studio-one').replaceWith(one());
+    drawDiagram(); follow();
+    const n = focus && find(focus);
+    if (n) n.focus({ preventScroll: true });
+  }
+  // Scrolls only the box of the table, below its fixed head and beside its fixed first column.
+  function reveal(cell) {
+    const box = document.getElementById('studio-table'), a = box.getBoundingClientRect(), b = cell.getBoundingClientRect(), corner = box.querySelector('tbody th').getBoundingClientRect(), top = box.querySelector('thead').getBoundingClientRect().height;
+    if (b.left < a.left + corner.width) box.scrollLeft -= a.left + corner.width - b.left + 4; else if (b.right > a.right) box.scrollLeft += b.right - a.right + 14;
+    if (cell.dataset.r === '-1') return;
+    if (b.top < a.top + top) box.scrollTop -= a.top + top - b.top + 4; else if (b.bottom > a.bottom) box.scrollTop += b.bottom - a.bottom + 14;
+  }
+  function follow() {
+    const box = document.getElementById('studio-plot'), p = M.draw && M.draw.points.find((x) => x.id === M.sel.id && x.row === M.sel.row);
+    if (box && p && (p.x < box.scrollLeft + 24 || p.x > box.scrollLeft + box.clientWidth - 24)) box.scrollLeft = p.x - box.clientWidth / 2;
+  }
+  function one() {
+    const { v, k, served } = place();
+    if (!v) return h('section', { id: 'studio-one' });
+    const head = M.sel.row < 0, stop = M.feed.stops[group().stops[head ? 0 : M.sel.row]], a = served ? v.arr[k] : null, d = served ? v.dep[k] : null, at = served ? Core.at(v, k) : null, last = k === v.arr.length - 1, was = !v.made && served ? [v.trip.arr[k], v.trip.dep[k]].filter((x) => x !== null).map(hm) : [];
+    const field = (part, text, value) => h('label', null, text, h('input', { type: 'text', inputmode: 'numeric', value: value === null ? '' : hm(value), 'data-key': 'one ' + part, autocomplete: 'off', onchange: (e) => type(e.target, part, 'one ' + part) }));
+    const move = (by, text) => btn(text, () => nudge(by, 'nudge ' + by), { 'data-key': 'nudge ' + by, 'aria-label': Math.abs(by / 60) + ' min ' + (by < 0 ? 'earlier' : 'later') });
+    return h('section', { id: 'studio-one', class: 'studio-one', 'aria-labelledby': 'studio-one-title' },
+      h('h4', { id: 'studio-one-title' }, (head ? 'Selected: ' : stop.name + ' [' + stop.id + '] · ') + label(v)),
+      h('p', null, (v.made ? 'Copy of trip ' + v.trip.id : 'Service ' + v.trip.service) + (v.trip.headsign ? ' · towards ' + v.trip.headsign : '') + ' · journey ' + len(Core.journey(v)) + ' min' + (v.pct !== 100 ? ' (' + v.pct + '% of the travel time)' : '')),
+      head ? h('p', { class: 'update-hint' }, 'Select a time in the table or in the diagram to change it.') : k < 0 ? h('p', null, 'This departure does not stop here.') : !served ? h('p', null, 'The feed has no time here, so nothing is changed.') : [
+        h('div', { class: 'studio-times' }, k > 0 && field('arr', 'Arrival', a), !last && field('dep', 'Departure', d), h('div', { class: 'pdf-actions', role: 'group', 'aria-label': 'Move this time' }, move(-300, '−5'), move(-60, '−1'), move(60, '+1'), move(300, '+5'))),
+        h('p', { class: 'update-hint' }, [v.made ? 'Not in the feed yet' : 'In the feed: ' + [...new Set(was)].join(' / '), a !== null && d !== null && a !== d ? 'stays ' + len(Math.abs(d - a)) + ' min' : '', at >= Core.DAY ? hm(at) + ' is ' + hm(at - Core.DAY) + ' on the next calendar day' : '', !v.made && v.trip.tp[k] === '1' ? 'timing point' : ''].filter(Boolean).join(' · ') + '.')],
+      h('div', { class: 'pdf-actions' }, v.made ? btn('Take this new departure out', () => { M.picked.delete(v.id); change(Core.discard(edit(), [v.id]), 'New departure ' + hm(Core.begin(v)) + ' taken out.', 'undo'); }, { 'data-key': 'discard' }) : v.changed && btn('Back to the times of the feed', () => change(Core.reset(edit(), [v.id]), 'Trip ' + v.id + ' has the times of the feed again.', 'cell ' + v.id + ' ' + M.sel.row), { 'data-key': 'reset one' })));
+  }
+
+  /* ---------- table ---------- */
+  function openCell(cell, text) {
+    const { v, k, served } = place(), key = cell.dataset.key;
+    if (!served) { statusText(k < 0 ? 'This departure does not stop here.' : 'The feed has no time here, so nothing is changed.'); return; }
+    const old = Core.at(v, k), input = h('input', { type: 'text', inputmode: 'numeric', class: 'studio-type', value: text ?? hm(old), 'aria-label': 'New time at ' + name(v.trip.stops[k]), autocomplete: 'off' });
+    let done = false;
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); done = true; show(key); return; }
+      if (e.key !== 'Enter' && e.key !== 'Tab') return;
+      e.preventDefault();
+      // Enter goes on to the next stop of this departure, so a column can be typed from top to bottom.
+      const rows = v.rows.filter((r, i) => Core.at(v, i) !== null), next = e.key === 'Enter' ? rows[rows.indexOf(M.sel.row) + (e.shiftKey ? -1 : 1)] ?? M.sel.row : M.sel.row;
+      done = true;
+      if (Core.read(input.value) === old) show(); else if (!type(input, 'stop')) { done = false; return; }
+      if (M.runs.some((x) => x.id === v.id)) select(v.id, next, 'cell ' + v.id + ' ' + next);
+    });
+    input.addEventListener('blur', () => {
+      if (done) return;
+      done = true;
+      const time = Core.read(input.value);
+      if (time !== null && time !== old && Core.slip(old, time) === null) { type(input, 'stop'); return; }
+      if (time !== old) statusText('“' + input.value + '” was not used, because it is not a time that fits here. Nothing changed.');
+      show();
+    });
+    cell.replaceChildren(input); input.focus();
+    if (text === undefined) input.select();
+  }
+  function tableKeys(e) {
+    const cell = e.target.closest('[data-id]');
+    if (!cell || e.target.matches('.studio-type') || e.altKey) return;
+    const ids = M.runs.map((v) => v.id), rows = group().stops.length, { id, row } = M.sel, i = ids.indexOf(id), go = (n, r) => { e.preventDefault(); const to = ids[Math.max(0, Math.min(ids.length - 1, n))], line = Math.max(-1, Math.min(rows - 1, r)); select(to, line, 'cell ' + to + ' ' + line); };
+    if (e.ctrlKey || e.metaKey) { if (e.key === 'Home') go(0, -1); else if (e.key === 'End') go(ids.length, rows); return; }
+    if (e.key === 'ArrowLeft') go(i - 1, row); else if (e.key === 'ArrowRight') go(i + 1, row); else if (e.key === 'ArrowUp') go(i, row - 1); else if (e.key === 'ArrowDown') go(i, row + 1); else if (e.key === 'Home') go(0, row); else if (e.key === 'End') go(ids.length, row);
+    else if (e.key === ' ') { e.preventDefault(); pick(id, !M.picked.has(id)); } else if (row < 0) return;
+    else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); openCell(cell); } else if (/^\d$/.test(e.key)) { e.preventDefault(); openCell(cell, e.key); } else if (e.key === '+' || e.key === '-') { e.preventDefault(); nudge(e.key === '+' ? 60 : -60, 'cell ' + id + ' ' + row); }
+  }
+  function tableClick(e) {
+    const cell = e.target.closest('[data-id]');
+    if (!cell || e.target.matches('input')) return;
+    const id = cell.dataset.id, row = +cell.dataset.r, again = M.sel.id === id && M.sel.row === row;
+    if (again && row >= 0) { openCell(cell); return; }
+    select(id, row, 'cell ' + id + ' ' + row);
+  }
+  function pick(id, on) { if (on) M.picked.add(id); else M.picked.delete(id); statusText(many(M.picked.size, 'departure') + ' selected.'); show('cell ' + id + ' ' + M.sel.row); }
+  function matrix() {
+    return h('div', { id: 'studio-table', class: 'pdf-scroll studio-table', onkeydown: tableKeys, onclick: tableClick }, View.table({ h, runs: M.runs, group: group(), stops: M.feed.stops, sel: M.sel, picked: M.picked, bad: M.bad, clash: M.clash, gaps: M.gaps, row: M.check.row, pick: (id, on) => { M.sel = { id, row: -1 }; pick(id, on); } }));
+  }
+
+  /* ---------- diagram ---------- */
+  const wide = () => Math.max(260, app.clientWidth - (innerWidth > 820 ? 48 : 32));
+  function drawDiagram() {
+    const box = document.getElementById('studio-diagram'), old = document.getElementById('studio-plot'), left = old ? old.scrollLeft : 0;
+    M.draw = null;
+    if (!box) return;
+    const m = { runs: M.runs, group: group(), stops: M.feed.stops, sel: M.sel, bad: M.bad, clash: M.clash, overlay: M.overlay, width: wide(), scale: M.scale, narrow: innerWidth <= 820 }, { names, plot } = View.diagram(m);
+    M.draw = m;
+    box.replaceChildren(names, h('div', { id: 'studio-plot', class: 'studio-scroll' }, plot));
+    document.getElementById('studio-plot').scrollLeft = left;
+    plot.addEventListener('pointerdown', down);
+    plot.addEventListener('touchstart', (e) => { if (e.target.closest('.grip')) e.preventDefault(); }, { passive: false }); // Moves the point, not the page.
+    plot.addEventListener('pointermove', (e) => { if (drag) return; const p = near(e), v = p && M.runs.find((x) => x.id === p.id); plot.classList.toggle('near', Boolean(p)); View.readout(m, plot, p, p ? name(group().stops[p.row]) + ' ' + hm(Core.at(v, p.k)) + ' · ' + label(v) : ''); });
+    plot.addEventListener('pointerleave', () => { if (!drag) View.readout(m, plot, null); });
+    plot.addEventListener('keydown', gripKeys);
+  }
+  const near = (e) => { const r = document.querySelector('.studio-plot').getBoundingClientRect(); return View.nearest(M.draw, e.clientX - r.left, e.clientY - r.top, e.pointerType === 'touch' ? 22 : undefined); };
+  // A finger scrolls the diagram, unless it starts on a point of the selected departure. A tap selects.
+  function down(e) {
+    if (e.button || drag) return;
+    const grip = e.target.closest('.grip'), touch = e.pointerType === 'touch', p = grip ? M.draw.points.find((x) => x.id === M.sel.id && x.k === +grip.dataset.k) : near(e);
+    if (!p) return;
+    const x = e.clientX, y = e.clientY;
+    if (touch && !grip) {
+      const off = () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', off); }, up = (u) => { off(); if (Math.hypot(u.clientX - x, u.clientY - y) < 10) select(p.id, p.row, 'grip ' + p.k); };
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', off);
+      return;
+    }
+    e.preventDefault();
+    if (M.sel.id !== p.id || M.sel.row !== p.row) select(p.id, p.row, 'grip ' + p.k); else { const n = find('grip ' + p.k); if (n) n.focus({ preventScroll: true }); }
+    drag = { pointer: e.pointerId, x, p, old: Core.at(now(p.id), p.k), time: null, moved: false, left: document.getElementById('studio-plot').scrollLeft };
+    // The points are drawn again while they move. Without this, a finger would lose its point after the first step.
+    document.getElementById('studio-plot').setPointerCapture(e.pointerId);
+    for (const [type, use] of listeners) window.addEventListener(type, use, type === 'keydown');
+  }
+  function preview(e) {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const by = e.clientX - drag.x + document.getElementById('studio-plot').scrollLeft - drag.left;
+    if (!drag.moved && Math.abs(by) < 3) return;
+    drag.moved = true;
+    // Whole minutes; with Shift, steps of five minutes.
+    const unit = e.shiftKey ? 300 : 60, time = Math.max(0, drag.old + Math.round(by / M.draw.scale * 60 / unit) * unit);
+    if (time === drag.time) return;
+    drag.time = time;
+    paint(Core.setTime(edit(), group(), drag.p.id, drag.p.k, 'stop', time, M.reach), drag.p, time);
+  }
+  // The table and the diagram show the same time while a point is dragged. Nothing is stored before the point is let go.
+  function paint(e, p, time) {
+    const v = Core.get(e, group(), p.id), bad = Core.check(v, M.feed.stops, M.feed.routes[M.line].type).cells, m = { ...M.draw, bad: new Map([[p.id, bad]]) }, plot = document.querySelector('.studio-plot');
+    plot.querySelector('.run.on').replaceWith(View.trip(m, v, true));
+    View.readout(m, plot, { x: m.x(time), y: m.y[p.row] }, hm(time) + ' (' + View.minutes(time - drag.old) + ')');
+    for (const n of document.querySelectorAll('#studio-matrix tbody [data-id="' + CSS.escape(p.id) + '"]')) {
+      const row = +n.dataset.r, k = v.rows.indexOf(row), wrong = bad.has(k), clash = M.clash.has(p.id + '|' + row);
+      n.replaceChildren(...[View.cell(h, v, k, wrong, clash)].flat(9).filter(Boolean)); n.className = [View.state(v, k), 'on', (wrong || clash) && 'odd'].filter(Boolean).join(' ');
+    }
+  }
+  function stopDrag() { drag = null; for (const [type, use] of listeners) window.removeEventListener(type, use, type === 'keydown'); }
+  function drop(e) {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const { p, time, old, moved } = drag;
+    stopDrag();
+    if (moved && time !== null && time !== old) setTime('stop', time, 'grip ' + p.k); else if (moved) show('grip ' + p.k);
+  }
+  function cancel(e) {
+    if (!drag || (e.type === 'keydown' ? e.key !== 'Escape' : e.pointerId !== drag.pointer)) return;
+    const { p } = drag;
+    if (e.type === 'keydown') { e.preventDefault(); e.stopPropagation(); }
+    stopDrag(); show('grip ' + p.k); statusText('Moving was cancelled. Nothing changed.');
+  }
+  const listeners = [['pointermove', preview], ['pointerup', drop], ['pointercancel', cancel], ['keydown', cancel]];
+  function gripKeys(e) {
+    if (!e.target.closest('.grip') || drag || e.ctrlKey || e.metaKey || e.altKey) return;
+    const { v, k } = place(), served = (x) => x.rows.map((_, i) => i).filter((i) => Core.at(x, i) !== null), mine = served(v), i = mine.indexOf(k), stop = (n) => { const to = mine[Math.max(0, Math.min(mine.length - 1, n))]; select(v.id, v.rows[to], 'grip ' + to); };
+    const other = (by) => { const x = M.runs[M.runs.findIndex((r) => r.id === v.id) + by]; if (!x) return; const best = served(x).reduce((a, b) => (Math.abs(x.rows[b] - M.sel.row) < Math.abs(x.rows[a] - M.sel.row) ? b : a)); select(x.id, x.rows[best], 'grip ' + best); };
+    const act = { ArrowLeft: () => nudge(e.shiftKey ? -300 : -60, 'grip ' + k), ArrowRight: () => nudge(e.shiftKey ? 300 : 60, 'grip ' + k), ArrowUp: () => stop(i - 1), ArrowDown: () => stop(i + 1), Home: () => stop(0), End: () => stop(mine.length - 1), PageUp: () => other(-1), PageDown: () => other(1), Enter: () => { const n = find('one dep') || find('one arr'); n.focus(); n.select(); } }[e.key];
+    if (act) { e.preventDefault(); act(); }
+  }
+  function zoom(by) {
+    const box = document.getElementById('studio-plot'), middle = M.draw.time(box.scrollLeft + box.clientWidth / 2);
+    M.scale = by && Math.max(M.draw.fit, M.draw.scale * by);
+    drawDiagram();
+    const next = document.getElementById('studio-plot');
+    next.scrollLeft = M.draw.x(middle) - next.clientWidth / 2;
+    M.scale = by && M.draw.scale;
+  }
+  function diagram() {
+    const tool = (sign, text, onclick) => btn(sign, onclick, { 'data-key': 'zoom ' + text, 'aria-label': text, title: text }), move = (by) => { const box = document.getElementById('studio-plot'); box.scrollLeft += by * box.clientWidth * 0.7; };
+    const key = [[M.runs.some((v) => !v.changed), 'same', 'In the feed, unchanged'], [M.runs.some((v) => v.changed && !v.made), 'changed', 'Changed departure'], [M.overlay && M.runs.some((v) => v.changed && !v.made), 'was', 'Its times in the feed; the area between shows the difference'], [M.runs.some((v) => v.made), 'new', 'New departure'], [M.clash.size || M.bad.size, 'clash', 'Conflict or time that is not possible']];
+    return h('section', { 'aria-labelledby': 'studio-diagram-title' }, h('h3', { id: 'studio-diagram-title' }, 'Time–distance diagram'),
+      h('div', { class: 'pdf-actions route-tools' }, tool('+', 'Zoom in', () => zoom(1.7)), tool('−', 'Zoom out', () => zoom(1 / 1.7)), btn('Whole period', () => zoom(0), { 'data-key': 'zoom whole' }), tool('←', 'Earlier', () => move(-1)), tool('→', 'Later', () => move(1)),
+        h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: M.overlay, 'data-key': 'overlay', onchange: (e) => { M.overlay = e.target.checked; show(); } }), 'Show the times of the feed below changed ones')),
+      h('div', { id: 'studio-diagram', class: 'studio-diagram' }), h('ul', { class: 'update-key', id: 'studio-legend', 'aria-label': 'Legend' }, key.filter(([on]) => on).map(([, k, text]) => h('li', null, View.swatch(k), text))),
+      h('p', { class: 'update-hint', id: 'studio-diagram-help' }, 'Drag a point to the left or right, or select it and use the arrow keys: ← → one minute, with Shift five, ↑ ↓ another stop, Page Up and Page Down another departure. Escape cancels a drag. On a touch screen, tap a departure first. A line without a point at a stop does not stop there. A level part shows the time at a stop.'));
+  }
+
+  /* ---------- steps for several departures ---------- */
+  const fold = (id, text, ...kids) => h('details', { 'data-group': id, open: M.opened.has(id), ontoggle: (e) => { if (!M || e.target.open === M.opened.has(id)) return; if (e.target.open) M.opened.add(id); else M.opened.delete(id); show(); } }, h('summary', { 'data-key': 'fold ' + id }, text), M.opened.has(id) && kids.map((k) => k()));
+  const field = (key, props, then) => h('input', { type: 'text', 'data-key': 'form ' + key, value: M.form[key], autocomplete: 'off', inputmode: 'numeric', oninput: (e) => { M.form[key] = e.target.value; e.target.removeAttribute('aria-invalid'); if (then) then(); }, ...props });
+  const picked = () => M.runs.filter((v) => M.picked.has(v.id)).map((v) => v.id);
+  const kept = (l) => (l.length ? ' ' + many(l.length, 'departure') + ' with typed or dragged times ' + (l.length === 1 ? 'was' : 'were') + ' left alone.' : '');
+  function bulk() {
+    const ids = picked(), none = !ids.length, by = () => { const t = length(M.form.by); if (!t) refuse(find('form by'), 'Write how far to move as minutes or minutes:seconds, for example 5 or 2:30.'); return t; };
+    const shift = (sign) => { const t = by(); if (t) change(Core.shift(edit(), group(), ids, sign * t), many(ids.length, 'departure') + ' moved ' + len(t) + ' min ' + (sign < 0 ? 'earlier.' : 'later.'), 'shift ' + sign); };
+    const copy = () => {
+      const t = by(), made = [];
+      if (!t) return;
+      let e = edit(), skipped = 0;
+      for (const id of ids) { const got = Core.copies(e, group(), id, [Core.begin(now(id)) + t], world()); e = got.edit; made.push(...got.made); skipped += got.skipped.length; }
+      if (made.length) M.picked = new Set(made);
+      change(e, many(made.length, 'copy', 'copies') + ' added, ' + len(t) + ' min later' + (made.length ? ', and selected.' : '.') + (skipped ? ' ' + skipped + ' left out, because a departure is already there.' : ''), 'copy');
+    };
+    const between = () => { const a = Core.read(M.form.since), b = Core.read(M.form.until); if (a === null || b === null || b < a) { refuse(find(a === null ? 'form since' : 'form until'), 'Write both times as HH:MM, the first one before the last one.'); return; } M.picked = new Set(M.runs.filter((v) => Core.begin(v) >= a && Core.begin(v) <= b).map((v) => v.id)); statusText(many(M.picked.size, 'departure') + ' selected.'); show('between'); };
+    return [h('div', { class: 'pdf-actions' }, btn('Select all shown', () => { M.picked = new Set(M.runs.map((v) => v.id)); statusText(many(M.picked.size, 'departure') + ' selected.'); show(); }, { 'data-key': 'pick all' }), btn('Select none', () => { M.picked.clear(); show('pick all'); }, { 'data-key': 'pick none', disabled: none })),
+      h('div', { class: 'studio-row' }, h('label', null, 'First stop from', field('since', { placeholder: '06:00' })), h('label', null, 'to', field('until', { placeholder: '09:00' })), btn('Select these', between, { 'data-key': 'between' })),
+      none && h('p', { class: 'update-hint' }, 'No departure is selected yet. You can also use the boxes in the first row of the table.'),
+      h('div', { class: 'studio-row' }, h('label', null, 'Minutes', field('by')), btn('Move earlier', () => shift(-1), { 'data-key': 'shift -1', disabled: none }), btn('Move later', () => shift(1), { 'data-key': 'shift 1', disabled: none }), btn('Copy this much later', copy, { 'data-key': 'copy', disabled: none })),
+      h('div', { class: 'pdf-actions' }, btn('Back to the times of the feed', () => change(Core.reset(edit(), ids), 'The selected departures have the times of the feed again.', 'pick all'), { 'data-key': 'reset picked', disabled: !ids.some((id) => edit().trips[id]) }), btn('Take new departures out', () => change(Core.discard(edit(), ids), 'The selected new departures were taken out.', 'pick all'), { 'data-key': 'discard picked', disabled: !ids.some((id) => edit().made.some((m) => m.id === id)) }))];
+  }
+  // Reads the journey time periods. Returns the plan, or says what is wrong and returns null.
+  function bands(quietly) {
+    const out = [], stop = (key, text) => { if (!quietly) { if (!find(key)) { M.opened.add('rules'); show(); } refuse(find(key), text); } return null; }, percent = (x) => { const n = Number(x.replace(',', '.')); return x.trim() && n >= Core.PERCENT[0] && n <= Core.PERCENT[1] ? n : null; }, wrong = 'Write a journey time from ' + Core.PERCENT.join(' to ') + ' percent.';
+    for (const [i, b] of M.form.bands.entries()) {
+      const from = Core.read(b.from), to = Core.read(b.to), pct = percent(b.pct);
+      if (from === null || to === null || to <= from) return stop('band ' + i + ' from', 'Write a period as HH:MM to HH:MM. After midnight, go on with 24:00, 25:00.');
+      if (pct === null) return stop('band ' + i + ' pct', wrong);
+      if (out.some((x) => from < x.to && x.from < to)) return stop('band ' + i + ' from', 'Two periods overlap. A departure can only have one journey time.');
+      out.push({ from, to, pct });
+    }
+    const other = percent(M.form.rest);
+    return other === null ? stop('form rest', wrong) : { bands: out, other };
+  }
+  function rules() {
+    const ids = picked(), f = M.form, v = M.runs.find((x) => x.id === M.sel.id), long = v ? Core.journey(v.made ? v.base : v.trip) : 0;
+    const box = (i, key, text) => h('td', null, h('input', { type: 'text', inputmode: 'numeric', value: f.bands[i][key], 'aria-label': text + ', period ' + (i + 1), 'data-key': 'band ' + i + ' ' + key, autocomplete: 'off', oninput: (e) => { f.bands[i][key] = e.target.value; e.target.removeAttribute('aria-invalid'); } }));
+    const use = () => { const plan = bands(); if (!plan) return; const got = Core.profile(edit(), group(), ids, plan, f.force); change(got.edit, 'Journey times set for ' + many(ids.length - got.skipped.length, 'departure') + '.' + kept(got.skipped), 'use profile'); };
+    const stay = () => {
+      const s = length(f.dwell);
+      if (s === null || s > Core.DWELL) { refuse(find('form dwell'), 'Write the time at the stop as minutes or minutes:seconds, up to 60, for example 1 or 0:30.'); return; }
+      const got = Core.dwell(edit(), group(), ids, f.row === '' ? null : +f.row, s, f.force), none = got.none.filter((id) => !got.skipped.includes(id));
+      change(got.edit, 'Time at the stop set for ' + many(ids.length - got.skipped.length - none.length, 'departure') + '.' + (none.length ? ' ' + many(none.length, 'departure does', 'departures do') + ' not stop there on the way.' : '') + kept(got.skipped), 'use dwell');
+    };
+    return [h('p', null, many(ids.length, 'departure') + ' selected. Both rules start from the times of the feed, so using them again does not add up. The first time stays, and later stops move.'),
+      h('h4', null, 'Journey time by time of day'), h('div', { class: 'pdf-scroll' }, h('table', { id: 'studio-bands' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Starts from'), h('th', { scope: 'col' }, 'before'), h('th', { scope: 'col' }, 'Travel time %'), h('th', { scope: 'col' }, h('span', { class: 'update-quiet' }, 'Remove')))),
+        h('tbody', null, f.bands.map((_, i) => h('tr', null, box(i, 'from', 'From'), box(i, 'to', 'Before'), box(i, 'pct', 'Percent'), h('td', null, btn('✕', () => { f.bands.splice(i, 1); show('add band'); }, { 'data-key': 'drop band ' + i, 'aria-label': 'Remove period ' + (i + 1) })))), h('tr', null, h('th', { scope: 'row', colspan: '2' }, 'All other times'), h('td', null, field('rest', { 'aria-label': 'Percent at all other times' })), h('td'))))),
+      h('p', { class: 'update-hint' }, '100% is the travel time of the feed.' + (long ? ' For the selected cell, 100% is ' + len(long) + ' min.' : '') + ' Time at stops is not stretched.'),
+      h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: f.force, 'data-key': 'form force', onchange: (e) => { f.force = e.target.checked; } }), 'Also replace times that were typed or dragged'),
+      h('div', { class: 'pdf-actions' }, btn('Add a period', () => { f.bands.push({ from: '', to: '', pct: '100' }); show('band ' + (f.bands.length - 1) + ' from'); }, { 'data-key': 'add band', disabled: f.bands.length > 7 }), btn('Use for the selected departures', use, { 'data-key': 'use profile', disabled: !ids.length })),
+      h('h4', null, 'Time at a stop (dwell)'), h('div', { class: 'studio-row' }, h('label', null, 'Stop', h('select', { 'data-key': 'form row', onchange: (e) => { f.row = e.target.value; } }, h('option', { value: '', selected: f.row === '' }, 'All stops between the first and the last'), group().stops.map((s, i) => h('option', { value: String(i), selected: f.row === String(i) }, name(s) + ' [' + M.feed.stops[s].id + ']')))), h('label', null, 'Minutes', field('dwell')), btn('Set for the selected departures', stay, { 'data-key': 'use dwell', disabled: !ids.length }))];
+  }
+  function adder() {
+    const f = M.form, usable = M.runs.filter((v) => !v.trip.frequency), like = usable.some((v) => v.id === f.like) ? f.like : usable.some((v) => v.id === M.sel.id) ? M.sel.id : (usable[0] || {}).id, say = h('p', { id: 'studio-plan', role: 'status' });
+    // The same calculation shows what would be added and adds it.
+    const plan = (quietly) => {
+      const from = Core.read(f.first), to = Core.read(f.last), every = length(f.every === 'other' ? f.other : f.every), stop = (key, text) => { if (!quietly) refuse(find(key), text); return null; };
+      if (from === null) return stop('form first', 'Write the first departure as HH:MM, for example 06:00.');
+      if (to === null || to < from) return stop('form last', 'Write the last departure as HH:MM, not before the first one. After midnight, go on with 24:00, 25:00.');
+      if (!every || every < 60) return stop('form other', 'Write the interval as minutes or minutes:seconds, at least one minute.');
+      const use = f.profile ? bands(quietly) : null;
+      if (f.profile && !use) return null;
+      try { return Core.generate(edit(), group(), like, { from, to, every }, { ...world(), plan: use }); } catch (e) { return stop('form last', e.message); }
+    };
+    const list = (l) => (l.length > 8 ? l.slice(0, 7).join(', ') + ' … ' + l.at(-1) : l.join(', '));
+    const tell = () => { const got = like && plan(true), made = got && got.made.map((id) => hm(Core.begin(got.edit.made.find((m) => m.id === id)))); say.textContent = got ? 'Adds ' + many(made.length, 'departure') + (made.length ? ': ' + list(made) : '') + ', each on ' + many(got.days, 'date') + '.' + (got.skipped.length ? ' Leaves out ' + list(got.skipped.map(hm)) + ', because a departure with the same stops is already there.' : '') : 'Fill in the first and the last departure to see what would be added.'; };
+    const add = () => { const got = plan(); if (!got) return; if (got.made.length) M.picked = new Set(got.made); change(got.edit, many(got.made.length, 'new departure') + ' added' + (got.made.length ? ' and selected.' : '.') + (got.skipped.length ? ' ' + got.skipped.length + ' left out, because a departure is already there.' : ''), 'generate'); };
+    const every = (value, text) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-every', checked: f.every === value, 'data-key': 'every ' + value, onchange: () => { f.every = value; tell(); } }), text);
+    tell();
+    return [h('p', null, 'New departures copy the times that are shown for one departure, with its stops, route shape and headsign, but without its vehicle block. They run on its dates.'),
+      h('div', { class: 'studio-row' }, h('label', null, 'Copy the departure', h('select', { 'data-key': 'form like', onchange: (e) => { f.like = e.target.value; show(); } }, usable.map((v) => h('option', { value: v.id, selected: v.id === like }, hm(Core.begin(v)) + ' · ' + (v.made ? 'new' : v.id) + ' · ' + len(Core.journey(v)) + ' min · ' + many(v.rows.length, 'stop'))))), h('label', null, 'First departure', field('first', { placeholder: '06:00' }, tell)), h('label', null, 'Last departure', field('last', { placeholder: '09:00' }, tell))),
+      h('fieldset', { class: 'studio-every' }, h('legend', null, 'One departure every'), every('15', '15 min'), every('30', '30 min'), every('60', '60 min'), every('other', 'Other:'), h('label', null, h('span', { class: 'update-quiet' }, 'Other interval in minutes'), field('other', { class: 'studio-short' }, () => { f.every = 'other'; find('every other').checked = true; tell(); })), 'min'),
+      h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: f.profile, 'data-key': 'form profile', onchange: (e) => { f.profile = e.target.checked; tell(); } }), 'Use the journey times by time of day (see “Journey time and dwell”)'),
+      say, h('div', { class: 'pdf-actions' }, btn('Add these departures', add, { 'data-key': 'generate', disabled: !like }))];
+  }
+
+  /* ---------- intervals and conflicts ---------- */
+  function intervals() {
+    const c = M.check, g = group(), { gaps, left } = M.ways, sizes = gaps.map((x) => x.gap).sort((a, b) => a - b), count = new Map();
+    for (const s of sizes) count.set(s, (count.get(s) || 0) + 1);
+    const often = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]), set = (change, focus) => { M.check = { ...M.check, ...change }; update('', focus); };
+    const box = (key, text, empty) => h('label', null, text, h('input', { type: 'text', inputmode: 'numeric', value: c[key] === null ? '' : len(c[key]), placeholder: empty || '', 'data-key': 'check ' + key, autocomplete: 'off', onchange: (e) => { const t = length(e.target.value); if (t === null && !(empty && !e.target.value.trim())) { refuse(e.target, 'Write minutes or minutes:seconds, for example 15 or 7:30.'); return; } set({ [key]: t || (empty ? null : 0) }, 'check ' + key); } }));
+    return [h('div', { class: 'studio-row' }, h('label', null, 'Measured at', h('select', { 'data-key': 'check row', onchange: (e) => set({ row: +e.target.value }, 'check row') }, g.stops.map((s, i) => h('option', { value: String(i), selected: c.row === i }, name(s) + ' [' + M.feed.stops[s].id + ']')))), box('target', 'Planned interval (min)', 'none'), box('tolerance', 'Allowed difference (min)'), box('closest', 'Smallest interval (min)')),
+      h('p', { id: 'studio-intervals' }, sizes.length ? many(sizes.length, 'interval') + ' on ' + dateText(M.day) + ', from ' + len(sizes[0]) + ' to ' + len(sizes.at(-1)) + ' min. Most often: ' + often.slice(0, 5).map(([s, n]) => len(s) + ' min × ' + n).join(', ') + (often.length > 5 ? ' and ' + many(often.length - 5, 'other length') : '') + '. ' + gaps.filter((x) => x.state !== 'ok').length + ' irregular or too close.' : 'Fewer than two departures stop here on ' + dateText(M.day) + '.', left ? ' ' + many(left, 'departure does', 'departures do') + ' not stop here.' : ''),
+      h('p', { class: 'update-hint' }, 'Without a planned interval, an interval is irregular if it differs from both intervals beside it. A change from 15 to 30 minutes is not irregular.')];
+  }
+  const clashText = (c) => {
+    const who = c.ids.map((id) => { const v = now(id); return (v ? label(v) : 'trip ' + id) + (c.before === id ? ' of the day before' : ''); }).join(' and '), at = name(group().stops[c.row]) + ', ' + hm(Math.max(0, c.time));
+    return { twin: 'Same stops and times: ' + who + '.', pass: 'One overtakes the other before ' + at + ': ' + who + '.', block: 'The same vehicle (block ' + c.block + ') would be on two trips at once: ' + who + '. The block is removed from the changed trip.', close: 'Only ' + len(c.gap || 0) + ' min apart at ' + at + ': ' + who + '.', gap: 'Irregular interval of ' + len(c.gap || 0) + ' min at ' + at + ': ' + who + '.' }[c.type];
+  };
+  function clashes(list, id) {
+    const day = (c) => (c.days.includes(M.day) ? M.day : c.days.find((d) => M.dayList.includes(d)));
+    const go = (c) => { const to = day(c), mine = c.ids.find((x) => c.before !== x && now(x)); if (to !== M.day || !M.runs.some((v) => v.id === mine)) { M.window = { from: null, to: null }; M.scale = null; } M.day = to; M.sel = { id: mine, row: c.row }; update('', 'cell ' + mine + ' ' + c.row); };
+    return [h('ul', { class: 'studio-clashes', id }, list.slice(0, 60).map((c, i) => h('li', { 'data-type': c.type }, h('span', { class: 'match-tag ' + (c.fresh ? 'open' : 'yes') }, c.fresh ? 'New' : 'Already in the feed'), ' ', clashText(c), h('small', null, ' ' + dates(c.days) + ' '), day(c) !== undefined && btn('Show', () => go(c), { 'data-key': 'clash ' + id + i, 'aria-label': 'Show conflict ' + (i + 1) })))), list.length > 60 && h('p', null, 'Only the first 60 of ' + list.length + ' are shown.')];
+  }
+  function conflicts() {
+    const hard = M.conflicts.filter((c) => c.type !== 'gap'), gaps = M.conflicts.filter((c) => c.type === 'gap'), fresh = hard.filter((c) => c.fresh), old = hard.filter((c) => !c.fresh), odd = gaps.filter((c) => c.fresh);
+    return [fold('conflicts', 'Conflicts on all dates: ' + fresh.length + ' new, ' + old.length + ' already in the feed', () => (fresh.length ? clashes(fresh, 'studio-fresh') : h('p', null, 'The changes cause no new conflict.')), () => old.length > 0 && fold('old', 'Already in the feed: ' + old.length, () => clashes(old, 'studio-old')), () => h('p', { class: 'update-hint' }, 'Checked for each service day of this line and direction: the same departure twice, overtaking, departures that are too close at the measured stop, and the same vehicle on two trips. Trips of the day before that run after midnight are included.')),
+      fold('odd', 'Irregular intervals: ' + odd.length + ' new or different, ' + (gaps.length - odd.length) + ' already in the feed', () => (odd.length ? clashes(odd, 'studio-odd') : h('p', null, 'No new irregular interval.')))];
+  }
+
+  /* ---------- approval ---------- */
+  function difference(it) {
+    const from = it.trip ? hm(Core.begin(it.trip)) : null, to = hm(Core.begin(it.next)), a = it.trip && Core.journey(it.trip), b = Core.journey(it.next), n = it.trip ? it.next.arr.filter((t, k) => t !== it.trip.arr[k] || it.next.dep[k] !== it.trip.dep[k]).length : 0;
+    return { title: (from === null ? to + ' · new' : from === to ? from : from + ' → ' + to) + ' · ' + (it.trip ? 'trip ' + it.trip.id : 'copy of trip ' + it.like.id), text: (it.trip ? many(n, 'stop') + ' with new times · journey ' + (a === b ? len(b) : len(a) + ' → ' + len(b)) : 'journey ' + len(b)) + ' min' };
+  }
+  function card(it) {
+    const ok = M.approved.has(it.id), d = difference(it);
+    return h('li', { class: 'match-card', 'data-trip': it.studio, 'data-kind': it.kind }, h('div', { class: 'match-head' }, h('b', null, d.title), h('span', { class: 'match-tag ' + (ok ? 'yes' : 'open') }, it.blocked ? 'Cannot be applied' : ok ? 'Approved' : 'Not approved')),
+      h('p', null, d.text), h('p', null, dates(it.days) + ' · service ' + (it.trip || it.like).service), it.notes.length > 0 && h('p', { class: 'match-note' }, it.notes.join(' ')), it.blocked && h('p', { class: 'match-note' }, h('b', null, 'Cannot be applied. '), it.blocked),
+      !it.blocked && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: ok, 'data-key': 'approve ' + it.id, onchange: (x) => { if (x.target.checked) M.approved.set(it.id, UpdateCore.stamp(it)); else M.approved.delete(it.id); M.done = null; judge(); show(); } }), 'Approve this ' + (it.trip ? 'change' : 'new departure') + ' on ' + many(it.days.length, 'date')));
+  }
+  function approval() {
+    const free = M.items.filter((i) => !i.blocked), bad = M.items.filter((i) => i.blocked), ok = approvedItems(), reasons = [...new Set(bad.map((i) => i.blocked))], use = (it) => (M.compare === 'approved' ? M.approved.has(it.id) : !it.blocked);
+    if (!M.items.length) return h('div', { class: 'pdf-box' }, h('p', null, 'Nothing is changed yet. Change a time in the table or in the diagram, or add departures.'));
+    const view = (value, text) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-compare', checked: M.compare === value, 'data-key': 'compare ' + value, onchange: () => { M.compare = value; show(); } }), text), head = (it, on) => [hm(on ? Core.begin(it.next) : Core.begin(it.trip)), (it.trip ? 'Changed' : 'New') + (it.blocked ? ' · cannot be applied' : M.approved.has(it.id) ? ' · approved' : ' · not approved'), (it.trip ? it.trip.id : 'copy of ' + it.like.id) + ' · ' + many(it.days.length, 'date')];
+    const count = (l) => [['changed', 'changed'], ['added', 'new']].map(([k, w]) => [l.filter((i) => i.kind === k).length, w]).filter(([n]) => n).map(([n, w]) => n + ' ' + w).join(', ');
+    return h('section', { 'aria-labelledby': 'studio-approve-title' }, h('h3', { id: 'studio-approve-title' }, 'Check and approve'),
+      reasons.length > 0 && h('div', { class: 'pdf-box wrong', id: 'studio-blocked' }, h('p', null, h('b', null, many(bad.length, 'departure') + ' cannot be applied.')), h('ul', null, reasons.slice(0, 6).map((r) => h('li', null, r))), reasons.length > 6 && h('p', null, 'More reasons are listed with the departures.')),
+      fold('grid', 'All changes before and after, on all dates', () => h('fieldset', { class: 'update-view' }, h('legend', null, 'What to compare with the feed'), view('proposed', 'All proposed changes'), view('approved', 'Only what is approved, as it will be saved')), () => UpdateView.timetable({ h, hm: (t) => (t === null || t === undefined ? '–' : hm(t)), grid: UpdateCore.grid(M.items, use), stops: M.feed.stops, isNew: () => false, head, label: 'Timetable before and after' })),
+      fold('items', 'Departures that are new or changed: ' + M.items.length, () => h('ul', { class: 'match-list' }, M.items.slice(0, SHOWN).map(card)), () => (M.items.length > SHOWN ? h('p', null, 'Only the first ' + SHOWN + ' are shown.') : null)),
+      free.length > 0 && h('div', { class: 'pdf-actions' }, btn('Approve all ' + free.length + ' departures', () => { for (const i of free) M.approved.set(i.id, UpdateCore.stamp(i)); M.done = null; judge(); show(); }, { 'data-key': 'approve all', disabled: ok.length === free.length }), ok.length > 0 && btn('Clear all approvals', () => { M.approved.clear(); M.done = null; judge(); show('approve all'); }, { 'data-key': 'clear' })),
+      M.risk.length > 0 && h('div', { class: 'pdf-box must', id: 'studio-risk' }, h('p', null, h('b', null, 'The approved departures cause ' + many(M.risk.length, 'conflict') + ' in the saved file.')), clashes(M.risk, 'studio-final'), h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: M.ack, 'data-key': 'ack', onchange: (e) => { M.ack = e.target.checked; show(); } }), 'I have checked ' + (M.risk.length === 1 ? 'this conflict' : 'these conflicts') + ' and want to save')),
+      M.done && doneBox(),
+      h('div', { class: 'pdf-foot' }, h('p', null, ok.length ? 'Approved: ' + count(ok) + ' on ' + many(new Set(ok.flatMap((i) => i.days)).size, 'date') + '. Everything else stays as it is.' : 'Nothing is approved yet. Only approved departures are written.'), h('div', { class: 'pdf-actions' }, btn('Save new timetable as GTFS ↓', write, { 'data-key': 'write', class: 'primary', disabled: !ok.length || (M.risk.length > 0 && !M.ack) }))));
+  }
+  function doneBox() {
+    const d = M.done, f = (n) => d.files.find((x) => x.name === n), fresh = d.applied.filter((a) => d.items.some((i) => i.id === a.item && i.kind === 'added')).map((a) => a.trip);
+    return h('div', { class: 'pdf-box done', role: 'status', id: 'studio-done' }, h('p', null, h('b', null, 'Saved ' + d.name + '.')),
+      h('ul', null, h('li', null, 'The new file was read again: on all ' + d.check.days + ' service days, the line contains exactly the approved changes.'), h('li', null, many(d.check.untouched, 'file') + ' copied without any change, also stops.txt. In stop_times.txt, ' + f('stop_times.txt').kept.toLocaleString('en-GB') + ' other rows kept their exact text.'),
+        fresh.length > 0 && h('li', null, many(fresh.length, 'new trip') + ': ' + fresh.slice(0, 12).join(', ') + (fresh.length > 12 ? '…' : '') + '.'),
+        d.services.length ? h('li', null, many(d.services.length, 'new service') + ' for trips that change only on some dates: ' + d.services.map((s) => s.id).join(', ') + '. Existing services were not changed.') : h('li', null, 'The calendar files were not changed.'),
+        d.cleared.length > 0 && h('li', null, 'The vehicle block was removed from ' + d.cleared.join(', ') + ', because the new times overlap another trip of the same vehicle.')),
+      h('p', null, 'Run a full GTFS validator before you publish the feed.'), h('div', { class: 'pdf-actions' }, btn('Save again', () => saveAs(d.blob, d.name)), btn('Save change report', report), btn('Edit the saved feed further', () => load(new File([d.blob], d.name)))));
+  }
+
+  /* ---------- screen ---------- */
+  function show(focus) {
+    if (!M) return;
+    if (drag) stopDrag();
+    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
+    if (dock) dock.hidden = true;
+    const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
+    app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, 'Timetable Studio'), btn('Close', leave)),
+      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
+      M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
+      M.feed && !M.busy && body()));
+    drawDiagram();
+    for (const [id, x, y] of spots) { const n = document.getElementById(id); if (n) { n.scrollLeft = x; n.scrollTop = y; } }
+    if (focus === 'top') { document.getElementById('studio-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
+      const n = find(key);
+      (n && !n.disabled ? n : document.getElementById('studio-title')).focus({ preventScroll: true });
+      if (n && n.dataset.id) reveal(n);
+      if (n && (n.dataset.id || n.dataset.k)) follow();
+      if (focus && n) { const r = n.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) n.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+    }
+  }
+  function undoKeys(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.matches('input[type=text],input[type=date]') || drag || !M || M.at < 0 || M.busy) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') { e.preventDefault(); step(k === 'y' || e.shiftKey ? 1 : -1); }
+  }
+  function body() {
+    const { feed } = M, order = feed.routes.map((_, i) => i).sort((a, b) => lineText(feed.routes[a]).localeCompare(lineText(feed.routes[b]), 'fi', { numeric: true })).slice(0, 5000), when = (change) => { Object.assign(M.scope, change); update(); };
+    const groupText = (g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1)) + ' · ' + many(g.trips.length, 'departure') + (g.patterns > 1 ? ' · ' + g.patterns + ' stop patterns' : '') + (g.headsigns.length ? ' · towards ' + g.headsigns.slice(0, 2).join(', ') : '');
+    const top = [h('div', { class: 'pdf-box' }, h('p', null, feed.name + ' · ' + many(feed.routes.length, 'line') + ' · service from ' + dateText(feed.range[0]) + ' to ' + dateText(feed.range[1]))),
+      h('div', { class: 'pdf-form' }, h('label', null, 'Line', h('select', { 'data-key': 'line', onchange: (e) => chooseLine(+e.target.value) }, h('option', { value: '-1', selected: M.line < 0 }, 'Not chosen'), order.map((i) => h('option', { value: String(i), selected: M.line === i }, lineText(feed.routes[i]))))),
+        M.groups.length > 0 && h('label', null, 'Direction', h('select', { 'data-key': 'direction', onchange: (e) => choose(+e.target.value) }, M.groups.map((g, i) => h('option', { value: String(i), selected: M.at === i }, groupText(g))))))];
+    if (M.at < 0) return top;
+    const s = history(), { kind, from, to, week } = M.scope, option = (value, text, more) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'studio-scope', checked: kind === value, 'data-key': 'scope ' + value, onchange: () => when({ kind: value, day: M.day }) }), h('span', null, h('b', null, text), h('span', null, more)));
+    const period = (key, text, empty) => h('label', null, text, h('input', { type: 'text', inputmode: 'numeric', value: M.window[key] === null ? '' : hm(M.window[key]), placeholder: empty, 'data-key': 'window ' + key, autocomplete: 'off', onchange: (e) => { const t = Core.read(e.target.value), none = !e.target.value.trim(); if (t === null && !none) { refuse(e.target, 'Write the time as HH:MM, for example 06:00, or 24:30 after midnight.'); return; } M.window = { ...M.window, [key]: none ? null : t }; M.scale = null; update('', 'window ' + key); } }));
+    return [...top,
+      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), period('from', 'Show from', 'start'), period('to', 'to', 'end')),
+      h('fieldset', { class: 'update-scope' }, h('legend', null, 'Where the changes apply'), option('all', 'Changes apply on all dates of each departure', 'With the added and removed dates of the feed'), option('day', 'Only on ' + dateText(M.day), 'For example for a holiday. Other dates stay as they are'), option('some', 'Only on some dates', 'On other dates the departures stay as they are'),
+        kind === 'some' && h('div', null, h('div', { class: 'pdf-form' }, h('label', null, 'First date', h('input', { type: 'date', value: from, 'data-key': 'from', onchange: (e) => when({ from: e.target.value }) })), h('label', null, 'Last date', h('input', { type: 'date', value: to, 'data-key': 'to', onchange: (e) => when({ to: e.target.value }) }))), h('div', { class: 'pdf-days', role: 'group', 'aria-label': 'Days of the week' }, WEEK.map((d, i) => h('label', null, h('input', { type: 'checkbox', checked: week[i], 'data-key': 'day ' + d, onchange: (e) => when({ week: week.map((x, k) => (k === i ? e.target.checked : x)) }) }), d))))),
+      h('h3', null, 'Timetable'), h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), btn('Start again', () => change(Core.start(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(edit().trips).length && !edit().made.length })),
+      h('div', { class: 'studio-steps' }, fold('add', 'Add departures', adder), fold('change', 'Move or copy selected departures (' + M.picked.size + ')', bulk), fold('rules', 'Journey time and dwell', rules), fold('check', 'Intervals', intervals)),
+      h('fieldset', { class: 'studio-reach' }, h('legend', null, 'A changed time moves'), Object.entries(reaches).map(([k, t]) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-reach', checked: M.reach === k, 'data-key': 'reach ' + k, onchange: () => { M.reach = k; } }), t))),
+      M.runs.length ? [matrix(), h('p', { class: 'update-hint', id: 'studio-matrix-help' }, many(M.runs.length, 'departure') + ' on ' + dateText(M.day) + '. Arrow keys move, Enter or a digit types a time, + and − move it by one minute, Space selects a departure.' + (M.hidden ? ' ' + M.hidden + ' more are not shown. Choose a shorter period.' : '')), one(), diagram()] : h('p', { class: 'update-empty' }, 'No departure runs on the chosen dates in this period.'),
+      h('h3', null, 'Conflicts'), conflicts(), approval(), elsewhere()];
+  }
+  // Only the direction that is shown is saved. Changes in another one must not get lost unnoticed.
+  function elsewhere() {
+    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && dirty(s); });
+    return left.length > 0 && h('div', { class: 'pdf-box must', id: 'studio-elsewhere' }, h('p', null, 'There are also unsaved changes in another direction: ' + left.map((g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1))).join('; ') + '. They are not part of this file. To have both in one file, save this direction, select “Edit the saved feed further”, and make the other changes there.'));
+  }
+
+  /* ---------- entry point ---------- */
+  document.getElementById('route-open').after(h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start(); } }, 'Open Timetable Studio'));
+  const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
+  render = close(render);
+  draw = close(draw);
+  const oldReplace = canReplace;
+  canReplace = function () { return (!edited() || confirm(leaveText)) && oldReplace(); };
+  window.addEventListener('beforeunload', (e) => { if (edited()) { e.preventDefault(); e.returnValue = ''; } });
+  let width = innerWidth;
+  window.addEventListener('resize', () => { if (innerWidth === width) return; width = innerWidth; if (M && M.at >= 0 && !M.busy && !drag) show(); });
+
+  return { start };
+}());
+</script>
+<!-- timetable-studio:end -->
 </html>
