@@ -68,9 +68,20 @@ const dtyParts = ['duties-core.js', 'duties-view.js', 'duties-ui.js'].map((name)
 for (const code of dtyParts) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
 const duties = [DUTIES_START, `<style>\n${read('../duties/duties-ui.css').trim()}\n</style>`, ...dtyParts.map((code) => `<script>\n${code}\n</script>`), DUTIES_END].join('\n');
 const SCN_START = '<!-- scenarios:start -->', SCN_END = '<!-- scenarios:end -->';
-const scnParts = ['scenarios-core.js', 'scenarios-view.js', 'scenarios-ui.js'].map((name) => read(`../scenarios/${name}`).trim());
-for (const code of scnParts) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
-const scenarios = [SCN_START, `<style>\n${read('../scenarios/scenarios-ui.css').trim()}\n</style>`, ...scnParts.map((code) => `<script>\n${code}\n</script>`), SCN_END].join('\n');
+const scnCore = read('../scenarios/scenarios-core.js').trim();
+const scnRouting = read('../scenarios/scenarios-routing.js').trim();
+const scnView = read('../scenarios/scenarios-view.js').trim();
+const scnUi = read('../scenarios/scenarios-ui.js').trim();
+for (const code of [scnCore, scnRouting, scnView, scnUi]) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
+const scenarios = [
+  SCN_START,
+  `<style>\n${read('../scenarios/scenarios-ui.css').trim()}\n</style>`,
+  `<script>\n${scnCore}\n</script>`,
+  `<script id="scenarios-routing">\n${scnRouting}\n</script>`,
+  `<script>\n${scnView}\n</script>`,
+  `<script>\n${scnUi}\n</script>`,
+  SCN_END,
+].join('\n');
 function place(text, start, end, content, before) {
   const at = text.indexOf(start), to = text.indexOf(end);
   const anchor = before && text.indexOf(before);

@@ -297,7 +297,15 @@ network calls or browser storage.
   `source,notes` (see `builder/offline/scenarios/deadhead-matrix-sample.csv`). Directions
   `A → B` and `B → A` are distinct; conflicting duplicates are rejected; matrix durations
   exceeding the available gap between trips mark the plan `infeasible` (never a fake saving).
-  No online routing calls are made from the Builder.
+  No online routing calls are made automatically.
+- **Automatic road routing (P14.2, opt-in):** When missing directed deadhead pairs exist
+  across compared plans, Scenario Planning previews the exact unique pair count and lets
+  you explicitly click **Route N missing pair(s) (OSRM)**. Offline by default. Sends only
+  public stop coordinates `(lon, lat)` to the single allowlisted origin
+  `https://router.project-osrm.org` (driving profile, max 1 req/sec, cap 20 pairs/click,
+  session-cached, cancellable, stale-state safe). Manual overrides are never overwritten.
+  The provider may log requested coordinates and IP. Results carry status `matrix` (not GPS
+  actual). Map data © OpenStreetMap contributors · OSRM · Fix the map.
 - **Paid vehicle time (no double counting):** Each feasible vehicle block pays for
   `paidVehicleHours = blockSpan = revenueHours + deadheadHours + layoverHours`.
 - Original GTFS files and other dates are preserved; exporting GTFS still uses the existing

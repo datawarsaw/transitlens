@@ -495,3 +495,112 @@ test('P14.1 rounding regression: raw seconds and raw km rounded half-up once per
   assert.equal(SC.roundCents(rawSum * 1.8), 20.18);
   assert.equal(SC.roundCents(259.07 + 20.18 + 741.75 + 240), 1261);
 });
+
+test('P14.2: ScenariosRouting deduplicates, skips manual/missing coords, caches, preserves raw precision, handles partial errors and cancel', async () => {
+  const SR = require('./scenarios-routing.js');
+  const stops = [
+    { id: '3521', name: 'Hervanta', lat: '61.45519996', lon: '23.84900227' },
+    { id: '4078', name: 'Kaukajarvi', lat: '61.47063999', lon: '23.88871' },
+    { id: '9999', name: 'NoCoords', lat: '', lon: '' },
+  ];
+  const collected = SR.collectMissingDirectedPairs({
+    metricsList: [
+      { unknownPairs: [{ fromStopId: '3521', toStopId: '4078' }, { fromStopId: '4078', toStopId: '3521' }, { fromStopId: '3521', toStopId: '9999' }] },
+      { unknownPairs: [{ fromStopId: '3521', toStopId: '4078' }] }, // duplicate across compared scenario
+    ],
+    stops,
+    deadheadMatrix: null,
+    blkCfg: { deadheads: {} },
+  });
+  assert.equal(collected.routable.length, 2);
+  assert.equal(collected.skippedMissingCoords.length, 1);
+
+  // Manual override MUST be skipped
+  const withManual = SR.collectMissingDirectedPairs({
+    metricsList: [{ unknownPairs: [{ fromStopId: '3521', toStopId: '4078' }, { fromStopId: '4078', toStopId: '3521' }] }],
+    stops,
+    deadheadMatrix: null,
+    blkCfg: { deadheads: { [SC.matrixKey('3521', '4078')]: 500 } },
+  });
+  assert.equal(withManual.routable.length, 1);
+  assert.equal(withManual.routable[0].fromStopId, '4078');
+
+  // Partial failure + raw precision + session cache
+  let calls = 0;
+  const cache = new Map();
+  const fakeFetch = async (url) => {
+    calls++;
+    assert.ok(url.startsWith(SR.OSRM_ORIGIN + SR.OSRM_PATH));
+    if (calls === 2) return { ok: false, status: 503 };
+    return {
+      ok: true,
+      json: async () => ({ code: 'Ok', routes: [{ distance: 3747.1, duration: 469.7 }] }),
+    };
+  };
+  const res = await SR.routeMissingPairs({
+    pairs: collected.routable,
+    fetchImpl: fakeFetch,
+    cache,
+    minIntervalMs: 0,
+    nowDate: '2026-12-29',
+  });
+  assert.equal(res.succeeded.length, 1);
+  assert.equal(res.succeeded[0].distance_km, 3.7471);
+  assert.equal(res.succeeded[0].duration_sec, 470);
+  assert.equal(res.failed.length, 1);
+
+  // Second run hits session cache for the succeeded pair (no duplicate network call!)
+  const res2 = await SR.routeMissingPairs({
+    pairs: [collected.routable[0]],
+    fetchImpl: async () => { throw new Error('Should have hit cache!'); },
+    cache,
+    minIntervalMs: 0,
+  });
+  assert.equal(res2.succeeded.length, 1);
+  assert.equal(res2.succeeded[0].cached, true);
+
+  // Cancel before start aborts cleanly
+  const ctrl = new AbortController();
+  ctrl.abort();
+  const resAbort = await SR.routeMissingPairs({ pairs: collected.routable, fetchImpl: fakeFetch, signal: ctrl.signal, minIntervalMs: 0 });
+  assert.equal(resAbort.cancelled, true);
+  assert.equal(resAbort.succeeded.length, 0);
+
+  // Merge never overwrites manual/existing matrix entry
+  const existing = SC.validateDeadheadMatrix({ rows: [{ from_stop_id: '3521', to_stop_id: '4078', distance_km: 5.5, duration_sec: 900, source: 'manual' }] }).matrix;
+  const merged = SR.mergeRoutedRowsIntoMatrix(existing, res.succeeded, 'osrm');
+  assert.equal(merged.ok, true);
+  assert.equal(merged.matrix.entries[SC.matrixKey('3521', '4078')].distanceKm, 5.5);
+
+  // Negative tests: reject out-of-range lat/lon and null/empty/non-number response fields
+  const badCoords = SR.collectMissingDirectedPairs({
+    metricsList: [{ unknownPairs: [{ fromStopId: 'BAD_LAT', toStopId: '3521' }, { fromStopId: 'BAD_LON', toStopId: '3521' }] }],
+    stops: [
+      { id: '3521', name: 'Hervanta', lat: '61.4552', lon: '23.8490' },
+      { id: 'BAD_LAT', name: 'BadLat', lat: '95', lon: '23.8' },
+      { id: 'BAD_LON', name: 'BadLon', lat: '61.4', lon: '200' },
+    ],
+    deadheadMatrix: null,
+    blkCfg: { deadheads: {} },
+  });
+  assert.equal(badCoords.routable.length, 0);
+  assert.equal(badCoords.skippedMissingCoords.length, 2);
+
+  for (const badRoute of [
+    { distance: null, duration: 100 },
+    { distance: '', duration: 100 },
+    { distance: 1000, duration: null },
+    { distance: 1000, duration: '' },
+    { distance: -10, duration: 100 },
+    { distance: '1000', duration: 100 },
+  ]) {
+    const negRes = await SR.routeMissingPairs({
+      pairs: [collected.routable[0]],
+      fetchImpl: async () => ({ ok: true, json: async () => ({ code: 'Ok', routes: [badRoute] }) }),
+      cache: new Map(),
+      minIntervalMs: 0,
+    });
+    assert.equal(negRes.succeeded.length, 0);
+    assert.equal(negRes.failed.length, 1);
+  }
+});

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 OFFLINE = Path(__file__).resolve().parent / "offline"
-SHA256 = "c66e16ac34f403ed8d2e426ca5747f8d5190f51071661b673f8f7ace679f1593"
+SHA256 = "e21d3ad91dd2fc5021ef2712ecbd03743fd90c061d36e56fe4e59bb55cd27fae"
 
 
 class OfflinePageTest(unittest.TestCase):
@@ -27,17 +27,27 @@ class OfflinePageTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(), SHA256)
 
     def test_has_no_network_or_storage_code(self):
+        routing_blocks = re.findall(r'<script id="scenarios-routing">(.*?)</script>', self.page, re.DOTALL)
+        self.assertEqual(len(routing_blocks), 1)
+        routing = routing_blocks[0]
+        outside_routing = self.page.replace(routing, "")
         for name in ("fetch", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "RTCPeerConnection",
                      "importScripts", "serviceWorker", "localStorage", "sessionStorage", "indexedDB"):
-            self.assertEqual(re.findall(rf"\b{name}\b", self.page), [])
+            self.assertEqual(re.findall(rf"\b{name}\b", outside_routing), [], name)
         self.assertEqual(re.findall(r"document\.cookie|\beval\s*\(|new Function|\bimport\s*\(", self.page), [])
+        # The opt-in routing module may only contact the single allowlisted OSRM origin (no wildcards or other hosts).
+        urls = set(re.findall(r"https?://[^\s'\"`)]+", routing))
+        self.assertEqual(urls, {"https://router.project-osrm.org", "https://www.openstreetmap.org/fixthemap"})
+        for name in ("XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "RTCPeerConnection",
+                     "localStorage", "sessionStorage", "indexedDB"):
+            self.assertEqual(re.findall(rf"\b{name}\b", routing), [], name)
 
     def test_loads_no_other_files(self):
         icons = re.findall(r'<link rel="icon" [^>]*href="data:image/svg\+xml,[^"]*">', self.page)
         self.assertEqual(len(icons), 1)
         page = self.page.replace(icons[0], "")
         self.assertEqual(re.findall(r"<(?:link|img|iframe|object|embed|base)\b|<script[^>]*\ssrc|@import|\burl\(", page), [])
-        self.assertIn("connect-src 'none'; worker-src blob:;", page)
+        self.assertIn("connect-src https://router.project-osrm.org; worker-src blob:;", page)
 
     def test_includes_the_sax_license(self):
         text = (OFFLINE / "LICENSE-sax.md").read_text(encoding="utf-8").strip()
@@ -69,7 +79,7 @@ class OfflinePageTest(unittest.TestCase):
             self.assertIn((OFFLINE / "blocks" / name).read_text(encoding="utf-8").strip(), self.page, name)
         for name in ("duties-core.js", "duties-view.js", "duties-ui.js", "duties-ui.css"):
             self.assertIn((OFFLINE / "duties" / name).read_text(encoding="utf-8").strip(), self.page, name)
-        for name in ("scenarios-core.js", "scenarios-view.js", "scenarios-ui.js", "scenarios-ui.css"):
+        for name in ("scenarios-core.js", "scenarios-routing.js", "scenarios-view.js", "scenarios-ui.js", "scenarios-ui.css"):
             self.assertIn((OFFLINE / "scenarios" / name).read_text(encoding="utf-8").strip(), self.page, name)
         for name in ("times-core.js", "times-view.js", "times-ui.js", "times-ui.css"):
             self.assertIn((OFFLINE / "times" / name).read_text(encoding="utf-8").strip(), self.page, name)

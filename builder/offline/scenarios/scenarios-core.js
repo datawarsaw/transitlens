@@ -798,6 +798,7 @@
     let routedMatrixLinks = 0;
     let configuredLinks = 0;
     let estimateLinks = 0;
+    const unknownPairsMap = new Map();
 
     for (const chain of lineVehicles.values()) {
       if (!chain.length) continue;
@@ -808,6 +809,8 @@
         const link = BC.transition(chain[i - 1], chain[i], bCfg.deadheads || {}, bCfg.minLayover ?? 300);
         if (!link.known) {
           dhStatus = 'unknown';
+          const uKey = matrixKey(link.fromStopId, link.toStopId);
+          if (!unknownPairsMap.has(uKey)) unknownPairsMap.set(uKey, { fromStopId: link.fromStopId, toStopId: link.toStopId });
           if (dhReasons.length < 5) dhReasons.push('Unknown transfer from ' + link.fromStopId + ' to ' + link.toStopId);
         } else if (link.type !== 'ok') {
           dhStatus = 'infeasible';
@@ -966,6 +969,7 @@
       costConfig: cc,
       hasFrequency,
       hasInvalidTimes,
+      unknownPairs: [...unknownPairsMap.values()],
       deadheadMatrix: deadheadMatrix ? {
         filename: deadheadMatrix.filename || '',
         source: deadheadMatrix.source || '',
