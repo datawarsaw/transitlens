@@ -1671,6 +1671,170 @@ def timetable_studio(page: Page, out: Path) -> dict[str, bytes]:
     return {"studio-timetable": result}
 
 
+def vehicle_blocks(page: Page, out: Path) -> dict[str, bytes]:
+    folder = out / "blocks"
+    folder.mkdir()
+    sample = load_module(OFFLINE / "make_gtfs_sample.py")
+    source, base = sample.times_files(), folder / "linja5-blocks.zip"
+    base.write_bytes(sample.feed(source))
+    review, notice, write = page.locator("#studio-review"), page.locator("#notice"), page.locator('#studio-review [data-key="write"]')
+
+    def key(name: str):
+        return page.locator(f'#studio-review [data-key="{name}"]')
+
+    page.locator("#blocks-open").click()
+    expect(page.locator("#studio-title")).to_contain_text("Vehicle Blocks")
+    page.locator("#studio-file").set_input_files(base)
+    key("line").select_option(label="5 · Satamatie - Äijälä [L5]")
+    expect(page.locator("#blocks-gantt")).to_be_visible(timeout=120000)
+
+    # Check initial KPI counts & overnight/mate visibility on Thu 7 Jan 2027.
+    key("date").select_option(label="Thu 7 Jan 2027")
+    unassigned_before = int(page.locator("#blk-stat-unassigned").text_content())
+    check(unassigned_before > 0, f"Expected unassigned trips, got {unassigned_before}")
+    expect(page.locator("#blocks-gantt .blk-bar.mate")).not_to_have_count(0)
+
+    # Deterministic generator fills unassigned trips without silently assuming unknown transfers are zero.
+    key("blk min-layover").fill("5")
+    key("blk min-layover").press("Tab")
+    key("blk generate").click()
+    expect(page.locator("#blk-stat-unassigned")).to_have_text("0")
+    expect(notice).to_contain_text("Generated blocks:")
+    gen_vehicles = int(page.locator("#blk-stat-vehicles").text_content())
+    check(gen_vehicles >= 1, "Expected at least 1 vehicle")
+
+    # Sync + Undo/Redo with Timetable Studio: undo reverts generation back to unassigned trips.
+    key("undo").click()
+    expect(page.locator("#blk-stat-unassigned")).to_have_text(str(unassigned_before))
+    key("redo").click()
+    expect(page.locator("#blk-stat-unassigned")).to_have_text("0")
+
+    # Cross-tab sync: switch to Timetable, shift one trip, switch back to Blocks, undo twice!
+    key("tab timetable").click()
+    expect(page.locator("#studio-matrix")).to_be_visible()
+    key("cell arki-480 0").click()
+    key("nudge 60").click()
+    key("tab blocks").click()
+    expect(page.locator("#blocks-gantt")).to_be_visible()
+    key("undo").click()  # undoes nudge 60
+    key("undo").click()  # undoes generate blocks
+    expect(page.locator("#blk-stat-unassigned")).to_have_text(str(unassigned_before))
+
+    # Manual reassignment: assigning arki-480 (08:00-08:15, 0301->0304) to A1 creates an UNKNOWN TRANSFER after arki-420 (ends 0304 -> starts 0301).
+    # Export must be BLOCKED (never silently assume zero!).
+    key("blk arki-480").click()
+    key("blk assign-select").select_option("A1")
+    expect(page.locator("#blk-unk-box")).to_be_visible()
+    expect(page.locator("#studio-blocked")).to_contain_text("Unknown transfer")
+    expect(write).to_be_disabled()
+    key("undo").click()
+    expect(page.locator("#blk-unk-box")).to_have_count(0)
+
+    # Manual reassignment: assigning paluu-390 (06:30-06:45, dir 1) to A1 OVERLAPS mate kuusi-380 (06:20-06:35) -> export must be BLOCKED!
+    key("blk paluu-390").click()
+    key("blk assign-select").select_option("A1")
+    expect(page.locator("#blk-fresh-box")).to_be_visible()
+    expect(page.locator("#studio-blocked")).to_contain_text("overlaps")
+    expect(write).to_be_disabled()
+    # Revert invalid edit via Undo.
+    key("undo").click()
+    expect(page.locator("#blk-fresh-box")).to_have_count(0)
+
+    # Drag a trip bar across vehicles (Escape cancels first, then actual accessible move via Shift+Arrow).
+    bar = page.locator('#blocks-gantt .blk-bar[data-trip-id="arki-480"]')
+    bar.scroll_into_view_if_needed()
+    box = bar.bounding_box()
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(cx, cy)
+    page.mouse.down()
+    page.mouse.move(cx, cy - 44, steps=4)
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    expect(notice).to_contain_text("cancelled")
+
+    # Keyboard accessible reassignment via Shift+ArrowUp on arki-480 (Unassigned -> last vehicle row) then Undo.
+    key("blk arki-480").focus()
+    page.keyboard.press("Shift+ArrowUp")
+    expect(page.locator("#blk-stat-unassigned")).to_have_text(str(unassigned_before - 1))
+    key("undo").click()
+    expect(page.locator("#blk-stat-unassigned")).to_have_text(str(unassigned_before))
+    key("blk arki-480").focus()
+    # Assign arki-480 to a new unique vehicle block ONLY on Thu 7 Jan 2027 (no leak to other days!).
+    key("scope day").check()
+    expect(key("date").locator("option")).to_have_count(1)
+    # arki-480 has transfers.txt ref so partial-date split MUST be blocked!
+    key("blk new-vehicle").click()
+    expect(page.locator("#studio-blocked")).to_contain_text("transfers.txt")
+    key("undo").click()
+
+    # Now pick arki-600 (no transfers ref) and assign it to a new block ONLY on Thu 7 Jan 2027!
+    key("blk arki-600").click()
+    key("blk new-vehicle").click()
+    new_blk = key("blk assign-select").input_value()
+    check(new_blk not in ("", "A1"), f"Expected new block ID, got {new_blk}")
+    expect(page.locator("#studio-blocked")).to_have_count(0)
+
+    # Capture screenshot before rapid viewport resizes (avoiding resize re-render race during screenshot stability check).
+    expect(review).to_be_visible()
+    review.screenshot(path=out / "blocks.png")
+
+    # Responsive & touch-target check across 320 to 1280px.
+    step_layout(page, "Vehicle Blocks", "#studio-review")
+
+    # Approve and save date-scoped block ZIP + report.
+    key("approve all").click()
+    expect(write).to_be_enabled()
+    result = download(page, "Save new timetable", out / "blocks-fleet.zip")
+    expect(page.locator("#studio-done")).to_contain_text("exactly the approved changes")
+    log = json.loads(download(page, "Save change report", out / "blocks-fleet-report.json"))
+
+    # Independent Python round-trip verification: ONLY Thu 7 Jan 2027 got new_blk for arki-600!
+    files = tables(result)
+    trips_hdr = files["trips.txt"][0]
+    t_rows = [dict(zip(trips_hdr, r)) for r in files["trips.txt"][1:]]
+    # Parse active dates per service_id independently.
+    cal_dates: dict[str, set[str]] = defaultdict(set)
+    if "calendar.txt" in files:
+        c_hdr = files["calendar.txt"][0]
+        wd = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+        for r in files["calendar.txt"][1:]:
+            row = dict(zip(c_hdr, r))
+            d = datetime.datetime.strptime(row["start_date"], "%Y%m%d").date()
+            end = datetime.datetime.strptime(row["end_date"], "%Y%m%d").date()
+            while d <= end:
+                if row[wd[d.weekday()]] == "1":
+                    cal_dates[row["service_id"]].add(d.strftime("%Y%m%d"))
+                d += datetime.timedelta(days=1)
+    if "calendar_dates.txt" in files:
+        for sid, dt, et in files["calendar_dates.txt"][1:]:
+            if et == "1":
+                cal_dates[sid].add(dt)
+            else:
+                cal_dates[sid].discard(dt)
+    jan7 = [r["block_id"] for r in t_rows if (r["trip_id"] == "arki-600" or r["trip_id"].startswith("arki-600_u")) and "20270107" in cal_dates[r["service_id"]]]
+    jan8 = [r["block_id"] for r in t_rows if (r["trip_id"] == "arki-600" or r["trip_id"].startswith("arki-600_u")) and "20270108" in cal_dates[r["service_id"]]]
+    check(jan7 == [new_blk], f"2027-01-07 block_id mismatch: {jan7} vs [{new_blk}]")
+    check(jan8 == [""], f"2027-01-08 leaked block_id: {jan8}")
+    check(log["vehicle_blocks"]["vehicle_count_max"] >= 1, "Missing vehicle_blocks summary in report")
+    check(log["approved"][0]["written"]["block_id"] == new_blk, "Report block_id mismatch")
+    check(log["updated_feed_sha256"] == sha256(result), "Report SHA-256 mismatch")
+    # Unrelated line L6 mate untouched.
+    check(any(r["trip_id"] == "kuusi-380" and r["block_id"] == "A1" for r in t_rows), "Mate block changed")
+
+    # Round-trip reload: saved feed shows new_blk on Thu 7 Jan and unassigned on Fri 8 Jan!
+    page.get_by_role("button", name="Edit the saved feed further").click()
+    expect(notice).to_contain_text("Choose a line of linja5-blocks-blocks.zip")
+    key("line").select_option(label="5 · Satamatie - Äijälä [L5]")
+    key("date").select_option(label="Thu 7 Jan 2027")
+    expect(page.locator(f'#blocks-gantt .blk-label-row[data-block="{new_blk}"]')).to_have_count(1)
+    key("date").select_option(label="Fri 8 Jan 2027")
+    expect(page.locator(f'#blocks-gantt .blk-label-row[data-block="{new_blk}"]')).to_have_count(0)
+    page.get_by_role("button", name="Close").click()
+    expect(review).to_have_count(0)
+    print("PASS Vehicle Blocks & Fleet Timeline: generate, drag/cancel, keyboard, sync/undo, invalid blocked, date-split no-leak, round-trip")
+    return {"blocks-fleet": result}
+
+
 def rejected_file(page: Page, out: Path) -> None:
     bad = out / "not-a-workbook.xlsx"
     bad.write_bytes(b"This is not an Excel workbook.")
@@ -1737,6 +1901,7 @@ def main() -> int:
                 feeds[label].update(new_stops(page, folder))
                 feeds[label].update(route_editor(page, folder))
                 feeds[label].update(timetable_studio(page, folder))
+                feeds[label].update(vehicle_blocks(page, folder))
                 problems[:] = [p for p in problems if "https://example.com/" not in p]  # The blocked test request above.
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)

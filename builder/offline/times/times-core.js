@@ -61,13 +61,15 @@
   /* ---------- edits ---------- */
   /* trips: {trip of the feed: record}, made: [{id, like: trip of the feed, base: {arr, dep}, ...record}].
      A record is {arr, dep, how, pct, dwell}. how says for each stop who set the time: '' feed or copy, 'moved', 'rule' or 'hand'. */
-  const start = () => ({ trips: {}, made: [], count: 0 });
+  const start = () => ({ trips: {}, made: [], count: 0, blocks: {} });
   const plain = (v) => ({ arr: v.arr, dep: v.dep, how: v.arr.map(() => ''), pct: 100, dwell: {} });
   function get(edit, group, id) {
     const m = edit.made.find((x) => x.id === id), trip = group.byId.get(m ? m.like : id);
     if (!trip) return null;
     const rec = m || edit.trips[id] || plain(trip);
-    return { id, made: Boolean(m), trip, base: m ? m.base : { arr: trip.arr, dep: trip.dep }, arr: rec.arr, dep: rec.dep, how: rec.how, pct: rec.pct, dwell: rec.dwell, rows: group.rows.get(trip.id), changed: Boolean(m) || Boolean(edit.trips[id]) };
+    const hasBlock = m ? Boolean(m.block) : Boolean(edit.blocks && Object.prototype.hasOwnProperty.call(edit.blocks, id));
+    const block = m ? (m.block || '') : (edit.blocks && Object.prototype.hasOwnProperty.call(edit.blocks, id) ? edit.blocks[id] : (trip.block || ''));
+    return { id, made: Boolean(m), trip, base: m ? m.base : { arr: trip.arr, dep: trip.dep }, arr: rec.arr, dep: rec.dep, how: rec.how, pct: rec.pct, dwell: rec.dwell, rows: group.rows.get(trip.id), block, blockChanged: !m && hasBlock && block !== (trip.block || ''), changed: Boolean(m) || Boolean(edit.trips[id]) || hasBlock };
   }
   function put(edit, group, id, change) {
     const now = get(edit, group, id), rec = { arr: now.arr, dep: now.dep, how: now.how, pct: now.pct, dwell: now.dwell, ...change };
@@ -80,19 +82,25 @@
   const reset = (edit, ids) => { const trips = { ...edit.trips }; for (const id of ids) delete trips[id]; return { ...edit, trips }; };
   const discard = (edit, ids) => ({ ...edit, made: edit.made.filter((m) => !ids.includes(m.id)) });
   // Only the changes of these departures, for example those that are approved.
-  const only = (edit, ids) => ({ ...edit, trips: Object.fromEntries(Object.entries(edit.trips).filter(([id]) => ids.has(id))), made: edit.made.filter((m) => ids.has(m.id)) });
+  const only = (edit, ids) => ({
+    ...edit,
+    trips: Object.fromEntries(Object.entries(edit.trips).filter(([id]) => ids.has(id))),
+    blocks: Object.fromEntries(Object.entries(edit.blocks || {}).filter(([id]) => ids.has(id))),
+    made: edit.made.filter((m) => ids.has(m.id)),
+  });
   const sameMap = (a, b) => {
     if (a === b) return true;
     const ka = Object.keys(a), kb = Object.keys(b);
     return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
   };
   const sameRec = (a, b) => equal(a.arr, b.arr) && equal(a.dep, b.dep) && equal(a.how, b.how) && a.pct === b.pct && sameMap(a.dwell, b.dwell);
-  // Compares meaningful edit state (times, metadata and manual protection), ignoring object identity and discarded ID counter.
+  // Compares meaningful edit state (times, blocks, metadata and manual protection), ignoring object identity and discarded ID counter.
   function sameEdit(a, b) {
     if (a === b) return true;
     const ka = Object.keys(a.trips), kb = Object.keys(b.trips);
     if (ka.length !== kb.length || !ka.every((k) => Object.prototype.hasOwnProperty.call(b.trips, k) && sameRec(a.trips[k], b.trips[k]))) return false;
-    return a.made.length === b.made.length && a.made.every((m, i) => { const n = b.made[i]; return m.id === n.id && m.like === n.like && equal(m.base.arr, n.base.arr) && equal(m.base.dep, n.base.dep) && sameRec(m, n); });
+    if (!sameMap(a.blocks || {}, b.blocks || {})) return false;
+    return a.made.length === b.made.length && a.made.every((m, i) => { const n = b.made[i]; return m.id === n.id && m.like === n.like && (m.block || '') === (n.block || '') && equal(m.base.arr, n.base.arr) && equal(m.base.dep, n.base.dep) && sameRec(m, n); });
   }
 
   const add = (list, by, from = 0) => list.map((t, k) => (t === null || k < from ? t : t + by));
@@ -171,7 +179,7 @@
       const all = days.get(t.service) || new Set(), rec = edit.trips[t.id];
       if (!rec) take(begin(t), all); else { take(begin(rec), daysOf(t, days, scope)); if (scope) take(begin(t), new Set([...all].filter((d) => !scope.has(d)))); }
     }
-    for (const m of edit.made) if (group.byId.get(m.like).stops.join() === key) take(begin(m), daysOf(group.byId.get(m.like), days, scope));
+    for (const m of edit.made) { const mb = group.byId.get(m.like); if (mb && mb.stops.join() === key) take(begin(m), daysOf(mb, days, scope)); }
     for (const t of times) {
       if ((taken.get(minute(t)) || []).some((set) => [...mine].some((d) => set.has(d)))) { skipped.push(t); continue; }
       const count = edit.count + 1, at0 = (v) => ({ arr: add(v.arr, t - begin(v)), dep: add(v.dep, t - begin(v)) }), times = at0(from), m = { id: '+' + count, like: from.trip.id, ...(own ? { base: times, ...plain(times) } : { base: at0(from.base), ...times, how: from.how.map((h) => (h === 'rule' ? h : '')), pct: from.pct, dwell: from.dwell }) };
@@ -217,7 +225,7 @@
   function runs(edit, group, day, { days, scope, old = false }) {
     const inside = !scope || scope.has(day), out = [];
     for (const t of group.trips) if ((days.get(t.service) || new Set()).has(day)) out.push(get(inside && !old ? edit : { trips: {}, made: [] }, group, t.id));
-    if (!old && inside) for (const m of edit.made) if (days.get(group.byId.get(m.like).service).has(day)) out.push(get(edit, group, m.id));
+    if (!old && inside) for (const m of edit.made) { const mb = group.byId.get(m.like); if (mb && days.get(mb.service).has(day)) out.push(get(edit, group, m.id)); }
     return out.sort((a, b) => begin(a) - begin(b) || (a.id < b.id ? -1 : 1));
   }
   const timeAt = (v, row) => { const k = v.rows.indexOf(row); return k < 0 ? null : at(v, k); };
@@ -266,9 +274,9 @@
     for (const { a, b, ...g } of gaps) if (g.state === 'close' && !(a.before && b.before) && !same.has(a.id + '|' + b.id) && !same.has(b.id + '|' + a.id)) put('close', a, b, { row: options.row, time: g.time, gap: g.gap, tag: g.gap });
     for (const g of headways(list, options).gaps) if (g.state === 'irregular') put('gap', g.a, g.b, { row: options.row, time: g.time, gap: g.gap, tag: g.gap });
     for (const v of list) {
-      if (!v.changed || v.made || !v.trip.block) continue;
+      if (!v.changed || v.made || !v.block) continue;
       const now = Core.span(v), was = Core.span(v.trip), hit = (x, y) => x[0] < y[1] && y[0] < x[1];
-      for (const m of others) if (m.block === v.trip.block && m.id !== v.id && !(by.has(m.id) && by.get(m.id).changed && m.id < v.id)) { const span = by.has(m.id) ? Core.span(by.get(m.id)) : m.span; if (hit(now, span) && !hit(was, m.span)) put('block', v, m, { row: v.rows[0], time: now[0], block: m.block }); }
+      for (const m of others) if (m.block === v.block && m.id !== v.id && !(by.has(m.id) && by.get(m.id).changed && m.id < v.id)) { const span = by.has(m.id) ? Core.span(by.get(m.id)) : m.span; if (hit(now, span) && !hit(was, m.span)) put('block', v, m, { row: v.rows[0], time: now[0], block: m.block }); }
     }
     return out;
   }
@@ -295,29 +303,40 @@
   }
 
   /* ---------- items ---------- */
-  // One item for each departure that changes or is new, on its own dates inside the scope (null: all of them).
-  function items(edit, group, { days, scope = null, stops, type }) {
+  // One item for each departure that changes (times and/or vehicle block) or is new, on its own dates inside the scope (null: all of them).
+  function items(edit, group, { days, scope = null, stops, type, blockErrors = null }) {
     const out = [];
-    for (const id of [...Object.keys(edit.trips), ...edit.made.map((m) => m.id)]) {
+    const blockIds = Object.keys(edit.blocks || {}).filter((id) => group.byId.has(id));
+    const madeIds = edit.made.filter((m) => group.byId.has(m.like)).map((m) => m.id);
+    const timeIds = Object.keys(edit.trips).filter((id) => group.byId.has(id));
+    for (const id of [...new Set([...timeIds, ...blockIds, ...madeIds])]) {
       const v = get(edit, group, id), { trip } = v, all = days.get(trip.service) || new Set(), on = Core.sorted(daysOf(trip, days, scope)), part = on.length < all.size, notes = [];
       if (!on.length) continue;
+      const hasBlockEdit = !v.made && Boolean(edit.blocks && Object.prototype.hasOwnProperty.call(edit.blocks, id));
       const it = { id: 'times|' + id, kind: v.made ? 'added' : 'changed', route: trip.route, update: null, trip: v.made ? null : trip, ...(v.made ? { like: trip } : {}), days: on, notes, blocked: '', studio: id }, reject = (text) => { it.blocked = it.blocked || text; };
       if (trip.frequency) reject(v.made ? 'The copied trip repeats by frequency (frequencies.txt), so it cannot be copied here.' : 'This trip repeats by frequency (frequencies.txt), which cannot be changed here.');
       if (!v.made && trip.refs.length && part) reject('Other files refer to this trip (' + trip.refs.join(', ') + '), so it cannot be changed on only some of its dates.');
       for (const p of check(v, stops, type).problems) reject(p);
+      if (blockErrors) {
+        const wantBlk = v.made ? (v.block || '') : (hasBlockEdit ? v.block : undefined);
+        if (wantBlk !== undefined) for (const err of blockErrors(id, wantBlk)) reject(err);
+      }
       if (v.made) {
         const first = begin(v), same = (x) => begin(x) === first, twin = [...group.trips.filter((t) => same(edit.trips[t.id] || t)), ...edit.made.filter((m) => m.id !== id && same(m))].map((x) => get(edit, group, x.id)).find((x) => equal(x.trip.stops, trip.stops) && equal(x.arr, v.arr) && equal(x.dep, v.dep) && daysOf(x.trip, days, scope).size && on.some((d) => daysOf(x.trip, days, scope).has(d)));
         if (twin) reject('The same departure is already there (' + (twin.made ? 'new ' : 'trip ') + twin.id + ').');
-        notes.push('Copies the stops, route shape and other details of trip ' + trip.id + ', also a trip number if the feed has one. It has no vehicle block.');
+        notes.push('Copies the stops, route shape and other details of trip ' + trip.id + ', also a trip number if the feed has one.' + (v.block ? ' Assigned to vehicle block ' + v.block + '.' : ' It has no vehicle block.'));
       } else {
         if (v.arr.some((t, k) => trip.tp && trip.tp[k] === '1' && t !== trip.arr[k])) notes.push('A timing point of the feed gets a new time.');
+        if (hasBlockEdit) notes.push('Vehicle block: ' + (trip.block || 'unassigned') + ' → ' + (v.block || 'unassigned') + '.');
         if (trip.refs.length) notes.push('Other files refer to this trip (' + trip.refs.join(', ') + '). Check them after the update.');
         if (part) notes.push('On ' + (all.size - on.length) + ' other dates this trip stays as it is.');
       }
       if (v.how.includes('rule')) notes.push('Times were calculated from ' + [v.pct !== 100 && 'a journey time of ' + v.pct + '%', Object.keys(v.dwell).length > 0 && 'a dwell that you set'].filter(Boolean).join(' and ') + '.');
       const n = trip.stops.length, none = Array(n).fill(false);
       // "exact" keeps the text of times that stay the same.
-      it.next = { arr: v.arr, dep: v.dep, est: none, manual: v.how.map((h) => h === 'hand'), estimated: 0, ok: !it.blocked, stops: trip.stops, from: trip.stops.map((_, k) => k), moved: none, put: [], added: [], shape: null, along: null, exact: true, how: v.how };
+      const next = { arr: v.arr, dep: v.dep, est: none, manual: v.how.map((h) => h === 'hand'), estimated: 0, ok: !it.blocked, stops: trip.stops, from: trip.stops.map((_, k) => k), moved: none, put: [], added: [], shape: null, along: null, exact: true, how: v.how };
+      if (hasBlockEdit || (v.made && v.block)) next.block = v.block;
+      it.next = next;
       out.push(it);
     }
     return out.sort((a, b) => begin(a.next) - begin(b.next) || (a.id < b.id ? -1 : 1));

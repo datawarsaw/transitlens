@@ -10696,7 +10696,7 @@ window.StopMatcher = (function () {
     return { items: list, outside: [...outside.values()], scope: sorted(scope), more: sorted(extra), beyond: sorted(beyond) };
   }
   // Changes if anything that the user saw changes. An approval counts only for exactly this content.
-  const stamp = (it) => JSON.stringify([it.id, it.days, it.next ? [it.next.arr, it.next.dep, it.next.stops, it.next.est, it.next.added, it.next.shape && it.next.shape.key] : null, it.trip ? [it.trip.service, it.trip.arr, it.trip.dep] : null, it.like ? it.like.id : null, it.blocked, it.notes]);
+  const stamp = (it) => JSON.stringify([it.id, it.days, it.next ? [it.next.arr, it.next.dep, it.next.stops, it.next.est, it.next.added, it.next.shape && it.next.shape.key, it.next.block === undefined ? null : it.next.block] : null, it.trip ? [it.trip.service, it.trip.arr, it.trip.dep, it.trip.block || ''] : null, it.like ? it.like.id : null, it.blocked, it.notes]);
 
   /* ---------- plan ---------- */
   // Approved items -> what happens to each trip, new trips and new services.
@@ -10721,7 +10721,7 @@ window.StopMatcher = (function () {
       const { arr, dep, est, put, stops, from, along, shape, added } = it.next;
       for (const s of added) if (!result.stops.some((x) => x.stop === s.stop)) result.stops.push(s);
       if (shape && !result.shapes.some((x) => x.key === shape.key)) result.shapes.push(shape);
-      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(it.next.exact ? { exact: true } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
+      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(it.next.exact ? { exact: true } : {}), ...(it.next.block !== undefined ? { block: it.next.block } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
     };
     for (const it of approved) {
       if (it.kind === 'added') continue;
@@ -10743,13 +10743,14 @@ window.StopMatcher = (function () {
     for (const it of approved) {
       if (it.kind !== 'added') continue;
       result.expect[it.like.id] = proof(it.like);
-      // A new trip has no vehicle block, because nobody has planned a vehicle for it.
-      result.added.push({ ...version(it), like: it.like.id, service: serviceFor(it.like.service, new Set(it.days)), noBlock: true, fresh: true });
+      // A new trip has no vehicle block unless one was explicitly assigned.
+      const v = version(it);
+      result.added.push({ ...v, like: it.like.id, service: serviceFor(it.like.service, new Set(it.days)), ...(v.block !== undefined ? { noBlock: v.block === '' } : { noBlock: true }), fresh: true });
     }
-    // A moved trip must not overlap another trip of the same vehicle block.
+    // A moved trip must not overlap another trip of the same vehicle block (unless block was explicitly managed in Vehicle Blocks).
     const still = mates.filter((m) => !result.trips[m.id]).map((m) => ({ id: m.id, block: m.block, days: days.get(m.service), span: m.span }));
     for (const a of running) {
-      if (!a.at || !a.trip.block) continue;
+      if (!a.at || a.at.block !== undefined || !a.trip.block) continue;
       const others = [...still.filter((m) => m.block === a.trip.block), ...running.filter((b) => b !== a && b.trip.block === a.trip.block && !(b.at && b.at.noBlock))];
       if (others.some((b) => a.span[0] < b.span[1] && b.span[0] < a.span[1] && [...a.days].some((d) => b.days.has(d)))) { a.at.noBlock = true; result.cleared.push(a.trip.id); }
     }
@@ -10778,7 +10779,25 @@ window.StopMatcher = (function () {
       const a = want.get(d) || new Map(), b = have.get(d) || new Map();
       if (a.size !== b.size || [...a].some(([k, n]) => b.get(k) !== n)) wrong.push(d);
     }
-    return { days: want.size, wrong: sorted(wrong) };
+    // Check block_id integrity whenever any approved item explicitly specifies a block assignment.
+    if (approved.some((it) => it.next && it.next.block !== undefined)) {
+      const blockRuns = (feed, blockFor) => {
+        const out = new Map();
+        for (const t of feed.trips) for (const d of feed.days.get(t.service) || []) { if (!out.has(d)) out.set(d, new Map()); const m = out.get(d), k = JSON.stringify([signature(t), blockFor(t)]); m.set(k, (m.get(k) || 0) + 1); }
+        return out;
+      };
+      const wantB = blockRuns(before, (t) => t.block || ''), haveB = blockRuns(after, (t) => t.block || '');
+      const changeB = (d, k, by) => { if (!wantB.has(d)) wantB.set(d, new Map()); const m = wantB.get(d), n = (m.get(k) || 0) + by; if (n) m.set(k, n); else m.delete(k); };
+      for (const it of approved) for (const d of it.days) {
+        if (it.trip) changeB(d, JSON.stringify([signature(it.trip), it.trip.block || '']), -1);
+        if (it.next) { const blk = it.next.block !== undefined ? it.next.block : (it.trip ? (it.trip.block || '') : ''); changeB(d, JSON.stringify([signature(it.trip || it.like, it.next), blk]), 1); }
+      }
+      for (const d of new Set([...wantB.keys(), ...haveB.keys()])) {
+        const a = wantB.get(d) || new Map(), b = haveB.get(d) || new Map();
+        if (a.size !== b.size || [...a].some(([k, n]) => b.get(k) !== n)) wrong.push(d);
+      }
+    }
+    return { days: want.size, wrong: sorted(new Set(wrong)) };
   }
 
   /* ---------- before and after ---------- */
@@ -10861,14 +10880,14 @@ window.StopMatcher = (function () {
 
   /* ---------- report ---------- */
   // "after", trips, services, shapes and dates of approved changes come from the finished ZIP (done.applied), not from the plan.
-  function report({ feed, timetable, updated, result, items, done, routes, stops, edit, studio }) {
+  function report({ feed, timetable, updated, result, items, done, routes, stops, edit, studio, blocks }) {
     const hm = (t) => (t === null || t === undefined ? '–' : hours(t)), full = (t) => (t === null ? '' : hours(t) + ':' + String(t % 60).padStart(2, '0')), id = (s) => stops[s].id;
     const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: it.trip ? it.trip.id : null, based_on: it.like ? it.like.id : null, dates: it.days.map(fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
     const names = new Map(stops.map((s) => [s.id, s.name]));
     let estimated = 0;
     const applied = (it) => {
       const w = done.applied.find((a) => a.item === it.id), gone = it.kind === 'missing';
-      const written = { trip_id: w.trip, service_id: w.service, shape_id: w.shape, other_dates: w.rest.map(fromDay) };
+      const written = { trip_id: w.trip, service_id: w.service, shape_id: w.shape, ...(blocks || (it.next && it.next.block !== undefined) ? { block_id: w.block ?? '' } : {}), other_dates: w.rest.map(fromDay) };
       const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c) => {
         const { j } = c, off = gone || j < 0, now = off ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = off ? id(c.stop) : w.stops[j];
         if (c.estimated) estimated++;
@@ -10883,7 +10902,7 @@ window.StopMatcher = (function () {
       estimated_times: estimated, estimate_note: studio ? 'No time is an estimate. "set_by" says how each time was set: typed or dragged (hand), moved with the departure (moved), or calculated from the journey time or dwell that the user set (rule).' : edit ? 'Times with "estimated": true are calculated from the length of the way and the speed. Nobody has confirmed them.' : 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
       new_stops: done.stops.map((s) => ({ stop_id: s.id, stop_name: s.name, stop_lat: s.lat, stop_lon: s.lon, empty_columns: s.empty })),
       new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: s.note || 'Straight lines to the new stops. They do not follow roads.' })),
-      ...(edit ? { route_edit: edit } : {}), ...(studio ? { timetable_edit: studio } : {}),
+      ...(edit ? { route_edit: edit } : {}), ...(studio ? { timetable_edit: studio } : {}), ...(blocks ? { vehicle_blocks: blocks } : {}),
       approved, not_approved: result.items.filter((i) => i.kind !== 'same' && !items.includes(i)).map((i) => ({ ...row(i), blocked: i.blocked || null })), unchanged: result.items.filter((i) => i.kind === 'same').map((i) => i.trip.id), not_compared: result.outside.map((o) => o.trip.id),
       new_trips: done.added, new_services: done.services, files: done.files, check: done.check,
     };
@@ -10962,19 +10981,31 @@ window.StopMatcher = (function () {
         if (!id || all.has(id)) fail('trips.txt contains trip ' + id + ' twice.');
         all.add(id);
         const r = wanted.get(route.trim());
-        if (r === undefined) { if (block) { if (!blocks.has(block)) blocks.set(block, []); blocks.get(block).push([id, service]); } return; }
+        if (r === undefined) { if (block) { if (!blocks.has(block)) blocks.set(block, []); blocks.get(block).push([id, service, route.trim(), clean(headsign), direction.trim()]); } return; }
         if (!days.has(service)) fail('Trip ' + id + ' uses service ' + service + ', which has no calendar.');
         if (trips.size >= LIMIT.trips) fail('These lines have more than ' + LIMIT.trips + ' trips.');
         trips.set(id, { id, route: r, service, headsign: clean(headsign), direction: direction.trim(), shape, block, refs: [], frequency: false, stops: [], arr: [], dep: [], seq: [], tp: [], dist: [] });
       });
-      // Other trips of the same vehicles, on any line.
+      // Other trips sharing vehicle blocks on any line. When the whole feed fits inside LIMIT.mates, include
+      // other-line blocks too so manual reassignment onto another line's block is checked for overlaps.
       const used = new Set([...trips.values()].map((t) => t.block).filter(Boolean));
-      for (const b of used) for (const [id, service] of blocks.get(b) || []) { if (mates.size >= LIMIT.mates) fail('Too many trips share the vehicle blocks of these lines.'); mates.set(id, { id, block: b, service, span: [Infinity, -Infinity] }); }
+      let totalMateCount = 0;
+      for (const list of blocks.values()) totalMateCount += list.length;
+      const blockKeys = totalMateCount <= LIMIT.mates ? blocks.keys() : used;
+      for (const b of blockKeys) for (const [id, service, routeId, headsign, direction] of blocks.get(b) || []) { if (mates.size >= LIMIT.mates) fail('Too many trips share the vehicle blocks of these lines.'); mates.set(id, { id, block: b, service, routeId, headsign, direction, span: [Infinity, -Infinity], firstSeq: Infinity, lastSeq: -Infinity, firstStop: -1, lastStop: -1 }); }
       const both = { has: (id) => trips.has(id) || mates.has(id) };
       let kept = 0;
       await read('stop_times.txt', ['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'], ['timepoint', 'shape_dist_traveled'], ([id, arrive, leave, stop, order, tp, dist]) => {
         const t = trips.get(id), m = mates.get(id), a = seconds(arrive), d = seconds(leave);
-        if (m) { for (const x of [a, d]) if (x !== null) { if (x < m.span[0]) m.span[0] = x; if (x > m.span[1]) m.span[1] = x; } return; }
+        if (m) {
+          const s = index.get(stop.trim()), ord = /^\s*\d+\s*$/.test(order) ? +order : NaN;
+          for (const x of [a, d]) if (x !== null) { if (x < m.span[0]) m.span[0] = x; if (x > m.span[1]) m.span[1] = x; }
+          if (s !== undefined && !Number.isNaN(ord)) {
+            if (ord < m.firstSeq) { m.firstSeq = ord; m.firstStop = s; }
+            if (ord > m.lastSeq) { m.lastSeq = ord; m.lastStop = s; }
+          }
+          return;
+        }
         if (!t) return;
         if (++kept > LIMIT.times) fail('These lines have too many stop times.');
         const s = index.get(stop.trim());
@@ -10999,7 +11030,17 @@ window.StopMatcher = (function () {
       }
       const shapes = await readShapes(new Set([...trips.values()].map((t) => t.shape).filter(Boolean)));
       loaded = { trips, mates, all, routes: chosen, shapes };
-      return { shapes: [...shapes], trips: [...trips.values()].map(({ seq, ...t }) => t), days: [...days].map(([id, set]) => [id, Core.sorted(set)]), weekly: [...weekly], mates: [...[...mates.values()].filter((m) => m.span[0] < Infinity), ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, span: Core.span(t) }))] };
+      return {
+        shapes: [...shapes],
+        trips: [...trips.values()].map(({ seq, ...t }) => t),
+        days: [...days].map(([id, set]) => [id, Core.sorted(set)]),
+        weekly: [...weekly],
+        allBlocks: [...new Set([...blocks.keys(), ...used])],
+        mates: [
+          ...[...mates.values()].filter((m) => m.span[0] < Infinity).map(({ firstSeq, lastSeq, ...m }) => m),
+          ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, routeId: summary.routes[t.route].id, headsign: t.headsign, direction: t.direction, span: Core.span(t), firstStop: t.stops[0], lastStop: t.stops[t.stops.length - 1] })),
+        ],
+      };
     }
     // The shapes of these trips, as text. Only the map and new stops need them, so a damaged shapes.txt is no reason to stop.
     async function readShapes(wanted) {
@@ -11046,7 +11087,7 @@ window.StopMatcher = (function () {
 
     // edit(cells, columns) returns true to keep the row text, null to drop it, LATER to hold it back, changed cells, or
     // {before, cells, after} with new rows around it. extra() returns new rows for the end. stats.same says that all old text is there, unchanged and first.
-    async function rewrite(entry, name, key, wanted, edit, extra, tell) {
+    async function rewrite(entry, name, key, wanted, edit, extra, tell, addCol) {
       const packer = new CompressionStream('deflate-raw'), writer = packer.writable.getWriter(), encoder = new TextEncoder(), parts = [];
       let crc = 0xffffffff, size = 0, packed = 0;
       const collect = (async () => { const r = packer.readable.getReader(); for (;;) { const { done, value } = await r.read(); if (done) return; parts.push(value); packed += value.length; } })();
@@ -11057,20 +11098,34 @@ window.StopMatcher = (function () {
       function handle(record) {
         if (!columns) {
           const cells = parse(record.replace(/^\ufeff/, ''));
+          if (addCol && !cells.some((c) => c.v.trim().toLowerCase() === addCol)) {
+            cells.push({ v: addCol, q: false });
+            columns = Object.fromEntries(cells.map((c, i) => [c.v.trim().toLowerCase(), i]));
+            at = columns[key]; eol = /\r\n$/.test(record) ? '\r\n' : '\n'; style = cells;
+            const end = (/(\r?\n)$/.exec(record) || [''])[0];
+            return (/^\ufeff/.test(record) ? '\ufeff' : '') + join(cells) + end;
+          }
           columns = Object.fromEntries(cells.map((c, i) => [c.v.trim().toLowerCase(), i]));
           at = columns[key]; eol = /\r\n$/.test(record) ? '\r\n' : '\n'; style = cells;
           return record;
         }
-        if (at === 0) {
+        const padEnd = (rec) => {
+          if (!addCol) return rec;
+          const end = (/(\r?\n)$/.exec(rec) || [''])[0];
+          const body = end ? rec.slice(0, -end.length) : rec;
+          return body + ',' + end;
+        };
+        if (at === 0 && !addCol) {
           const id = record[0] === '"' ? record.slice(1, record.indexOf('"', 1)) : record.slice(0, record.search(/[,\r\n]|$/));
           if (!wanted.has(id) && !(record[0] === '"' && record[record.indexOf('"', 1) + 1] === '"')) { stats.kept++; return record; }
         }
         if (!record.trim()) return record;
         const cells = parse(record);
-        if (!wanted.has(cells[at].v)) { stats.kept++; return record; }
+        if (addCol && cells.length < style.length) while (cells.length < style.length) cells.push({ v: '', q: false });
+        if (!wanted.has(cells[at].v)) { stats.kept++; return padEnd(record); }
         const done = edit(cells, columns);
         if (done === LATER) return ''; // Comes back with the last row of the trip.
-        if (done === true) { stats.kept++; return record; }
+        if (done === true) { stats.kept++; return padEnd(record); }
         if (done === null) { stats.dropped++; return ''; }
         if (done.count) for (const k of ['kept', 'changed', 'dropped']) stats[k] += done.count[k]; else stats.changed++;
         const end = (/(\r?\n)$/.exec(record) || [''])[0];
@@ -11149,16 +11204,20 @@ window.StopMatcher = (function () {
       }
 
       if (wanted.size) {
+        const tripsHead = await firstRow(at('trips.txt'), 'trips.txt');
+        const needsBlockCol = !tripsHead.includes('block_id') && ([...edits.values()].some((e) => e.block) || added.some((a) => a.block));
         files.set('trips.txt', await rewrite(at('trips.txt'), 'trips.txt', 'trip_id', wanted, (cells, col) => {
           const id = cells[col.trip_id].v, e = edits.get(id);
-          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.noBlock) set(n, col, 'block_id', ''); if (a.shape) set(n, col, 'shape_id', shapeIds.get(a.shape)); later.push(n); }
+          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.block !== undefined) set(n, col, 'block_id', a.block); else if (a.noBlock) set(n, col, 'block_id', ''); if (a.shape) set(n, col, 'shape_id', shapeIds.get(a.shape)); later.push(n); }
           if (!e) return true;
           if (e.drop) return null;
           const next = serviceId(e.service);
-          if (next === cells[col.service_id].v && !e.shape && !(e.noBlock && col.block_id !== undefined && cells[col.block_id].v)) return true;
-          set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', ''); if (e.shape) set(cells, col, 'shape_id', shapeIds.get(e.shape));
+          const wantBlock = e.block !== undefined ? e.block : (e.noBlock ? '' : undefined);
+          const blockChanged = wantBlock !== undefined && col.block_id !== undefined && cells[col.block_id].v !== wantBlock;
+          if (next === cells[col.service_id].v && !e.shape && !blockChanged) return true;
+          set(cells, col, 'service_id', next); if (wantBlock !== undefined) set(cells, col, 'block_id', wantBlock); if (e.shape) set(cells, col, 'shape_id', shapeIds.get(e.shape));
           return cells;
-        }, () => later.splice(0), tell));
+        }, () => later.splice(0), tell, needsBlockCol ? 'block_id' : null));
         const held = new Map(), collect = (id, i, cells) => { if (!((edits.get(id) || {}).edit || (copies.get(id) || []).some((a) => a.edit))) return null; if (!held.has(id)) held.set(id, new Map()); const h = held.get(id); h.set(i, copy(cells)); return h.size === trips.get(id).seq.length ? h : null; };
         const spot = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
         files.set('stop_times.txt', await rewrite(at('stop_times.txt'), 'stop_times.txt', 'trip_id', wanted, (cells, col) => {
@@ -11257,7 +11316,7 @@ window.StopMatcher = (function () {
       // What the finished ZIP really contains for each approved change.
       const running = new Map(got.days), applied = approved.map((it) => {
         const now = it.kind === 'missing' ? null : added.find((a) => a.item === it.id) || { id: it.trip.id }, t = now && got.trips.find((x) => x.id === now.id), old = it.trip && (!now || now.id !== it.trip.id) && got.trips.find((x) => x.id === it.trip.id);
-        return { item: it.id, trip: t ? t.id : null, service: t ? t.service : null, shape: t ? t.shape : null, days: t ? running.get(t.service) : [], stops: t ? t.stops.map((i) => got.stops[i].id) : [], arr: t ? t.arr : [], dep: t ? t.dep : [], rest: old ? running.get(old.service) : [] };
+        return { item: it.id, trip: t ? t.id : null, service: t ? t.service : null, shape: t ? t.shape : null, block: t ? (t.block || '') : null, days: t ? running.get(t.service) : [], stops: t ? t.stops.map((i) => got.stops[i].id) : [], arr: t ? t.arr : [], dep: t ? t.dep : [], rest: old ? running.get(old.service) : [] };
       });
       return { blob, check, applied, source: await hash(file), sha256: await hash(blob), stops: fresh.map(({ id, name, lat, lon }) => ({ id, name: clean(name), lat, lon, empty })), shapes: drawn.map((s) => ({ id: shapeIds.get(s.key), from: s.from, ...(s.note ? { note: s.note } : {}) })), files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
     }
@@ -12795,6 +12854,1550 @@ window.RouteEditor = (function () {
 }());
 </script>
 <!-- route-editor:end -->
+<!-- vehicle-blocks:start (built by builder/offline/pdf/build.mjs) -->
+<style>
+/* Vehicle Blocks & Fleet Timeline (P13.0 + P13.1). Shares tokens with update-ui.css & times-ui.css. */
+.studio-tabs{display:flex;gap:8px;margin:14px 0 12px;border-bottom:2px solid #deded3;padding-bottom:8px;flex-wrap:wrap}
+#studio-review .studio-tabs button{background:#f2f1e9;border:1px solid #ccd2c9;border-radius:9px 9px 0 0;padding:10px 16px;font-weight:600}
+#studio-review .studio-tabs button[aria-selected=true]{background:#19393a;color:#fff;border-color:#19393a}
+#studio-review .blk-stats{margin:10px 0 14px}
+#studio-review .blk-stats .bad b{color:#a8371f}
+#studio-review .blk-stats .unk b{color:#9a5400}
+#studio-review .blk-stats .ok b{color:#155640}
+.blk-controls{border:1px solid #deded3;border-radius:10px;background:#f7f8f3;padding:12px 14px;margin:10px 0}
+.blk-controls .studio-row{margin:6px 0}
+.blk-deadheads{margin:10px 0;border:1px solid #deded3;border-radius:10px;background:#fff;padding:0 12px}
+.blk-deadheads[open]{padding-bottom:12px}
+.blk-deadheads>summary{font-weight:700;font-size:14px;padding:9px 0}
+.blk-dh-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+#studio-review .blk-dh-table :is(th,td){font:13px/1.35 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32;padding:6px 8px;border-bottom:1px solid #e8e8de;white-space:normal}
+.blk-dh-table input{width:76px}
+.blk-gantt-wrap{display:flex;border:1px solid #c9d0c6;border-radius:10px;background:#fff;margin-top:8px;overflow:hidden}
+.blk-labels{flex:none;border-right:1px solid #c9d0c6;display:block}
+.blk-corner,.blk-header-bg{fill:#eef1ea}
+.blk-corner-text{font:700 12px "Segoe UI",Arial,sans-serif;fill:#3f5557}
+.blk-label-bg{fill:#fafbf8}
+.blk-label-row.unassigned .blk-label-bg{fill:#f9f4eb}
+.blk-label-row.bad .blk-label-bg{fill:#fff2ee}
+.blk-label-row.unk .blk-label-bg{fill:#fdf8ec}
+.blk-label-name{font:700 12.5px "Segoe UI",Arial,sans-serif;fill:#192f32}
+.blk-label-sub{font:400 11px "Segoe UI",Arial,sans-serif;fill:#496162}
+.blk-row-flag{font:700 12px "Segoe UI",Arial,sans-serif}
+.blk-row-flag.bad{fill:#a8371f}
+.blk-row-flag.unk{fill:#9a5400}
+.blk-scroll{overflow-x:auto;overflow-y:hidden;flex:1 1 0;min-width:0}
+.blk-plot{display:block;user-select:none;-webkit-user-select:none}
+.blk-lane{fill:#fff}
+.blk-lane.alt{fill:#fafbf9}
+.blk-lane.unassigned{fill:#fbf6ee}
+.blk-gridline{stroke:#e2e6de;stroke-width:1}
+.blk-tick{stroke:#e6e9e2;fill:none;stroke-width:1}
+.blk-tick.midnight{stroke:#8a978d;stroke-width:1.5;stroke-dasharray:4 3}
+.blk-hour{font:12px "Segoe UI",Arial,sans-serif;fill:#3f5557;font-variant-numeric:tabular-nums}
+.blk-hour.midnight{font-weight:700;fill:#192f32}
+/* Bars: shape/border + color for accessibility */
+.blk-bar{cursor:pointer}
+.blk-bar.mate,.blk-bar.ghost{cursor:default}
+.blk-bar-rect{stroke-width:1.5}
+.blk-bar.dir0 .blk-bar-rect{fill:#1f6b60;stroke:#144941}
+.blk-bar.dir1 .blk-bar-rect{fill:#245582;stroke:#173857}
+.blk-bar.dirx .blk-bar-rect{fill:#4f6466;stroke:#334244}
+.blk-bar.mate .blk-bar-rect{fill:#e7ebe5;stroke:#7b8a82;stroke-dasharray:4 2}
+.blk-bar.ghost .blk-bar-rect{fill:#f3efe6;stroke:#9e8f75;stroke-dasharray:4 2}
+.blk-bar.made .blk-bar-rect{stroke:#0f8f5f;stroke-width:2.5;stroke-dasharray:5 2}
+.blk-bar.changed .blk-bar-rect{stroke:#c94c1e;stroke-width:2.5}
+.blk-bar.unk .blk-bar-rect{stroke:#b45309;stroke-width:2.5}
+.blk-bar.bad .blk-bar-rect{stroke:#a8371f;stroke-width:3}
+.blk-bar.on .blk-bar-rect{stroke:#f2c14e;stroke-width:3.5}
+.blk-bar:focus{outline:none}
+.blk-bar:focus .blk-bar-rect{stroke:#1d5c9e;stroke-width:4}
+.blk-bar-txt{font:600 11.5px "Segoe UI",Arial,sans-serif;fill:#fff;pointer-events:none}
+.blk-bar.mate .blk-bar-txt,.blk-bar.ghost .blk-bar-txt{fill:#2b3e40}
+.blk-badge.bad{fill:#a8371f;stroke:#fff;stroke-width:1}
+.blk-badge.unk{fill:#b45309;stroke:#fff;stroke-width:1}
+.blk-badge-txt{font:700 9.5px "Segoe UI",Arial,sans-serif;fill:#fff;pointer-events:none}
+/* Connectors: layover, deadhead, unknown transfer, overlap */
+.blk-link-line{stroke-width:3;stroke-linecap:round}
+.blk-link.layover .blk-link-line{stroke:#6c9c8e}
+.blk-link.deadhead .blk-link-line{stroke:#46605c;stroke-dasharray:4 3}
+.blk-link.short .blk-link-line{stroke:#c2410c;stroke-width:4}
+.blk-link.bad .blk-link-line{stroke:#a8371f;stroke-width:4}
+.blk-link.unk .blk-link-line{stroke:#b45309;stroke-width:3.5;stroke-dasharray:3 3}
+.blk-link-txt{font:600 10.5px "Segoe UI",Arial,sans-serif;fill:#192f32;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
+.blk-link.unk .blk-link-txt{fill:#9a5400}
+.blk-link.bad .blk-link-txt,.blk-link.short .blk-link-txt{fill:#a8371f}
+.blk-overlap{fill:#ffe0cc;fill-opacity:.72;stroke:#a8371f;stroke-width:2;stroke-dasharray:4 2}
+.blk-stripe{stroke:#9ca8a0;stroke-width:1;stroke-opacity:.5;pointer-events:none}
+.blk-stripe.ghost{stroke:#b8ac94;stroke-opacity:.55}
+.blk-stripe.bad{stroke:#c2410c;stroke-width:1.4;stroke-opacity:.6}
+.blk-drop-target{fill:#d7eee3;fill-opacity:.45;stroke:#0f8f5f;stroke-width:2;stroke-dasharray:5 3}
+.blk-drop-bad{fill:#ffe0cc;fill-opacity:.5;stroke:#a8371f;stroke-width:2;stroke-dasharray:5 3}
+.blk-legend-chip{display:inline-block;width:22px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1.5px solid #192f32}
+.blk-legend-chip.dir0{background:#1f6b60;border-color:#144941}
+.blk-legend-chip.dir1{background:#245582;border-color:#173857}
+.blk-legend-chip.mate{background:repeating-linear-gradient(45deg,#eaede8,#eaede8 3px,#c5cdc6 3px,#c5cdc6 5px);border-color:#8a978d;border-style:dashed}
+.blk-legend-chip.ghost{background:repeating-linear-gradient(-45deg,#f3efe6,#f3efe6 3px,#d6ccb8 3px,#d6ccb8 5px);border-color:#9e8f75;border-style:dashed}
+.blk-legend-chip.layover{height:4px;background:#6c9c8e;border:0;vertical-align:1px}
+.blk-legend-chip.deadhead{height:0;border:0;border-top:3px dashed #46605c;vertical-align:2px}
+.blk-legend-chip.unk{height:0;border:0;border-top:3px dashed #b45309;vertical-align:2px}
+.blk-legend-chip.bad{background:#ffe0cc;border-color:#a8371f;border-width:2px}
+#studio-review .blk-one{border:1px solid #9db7d3;border-radius:10px;background:#f6f9fd;padding:10px 14px;margin:10px 0}
+#studio-review .blk-one h4{margin:0 0 4px}
+#studio-review .blk-one p{margin:4px 0;font-size:13px}
+@media(max-width:820px){#studio-review .blk-dh-table{font-size:12px}#studio-review .blk-stats{grid-template-columns:1fr 1fr}}
+</style>
+<script>
+/* BlocksCore: deterministic vehicle blocking, conflict checks, deadhead rules and Gantt layout model.
+   No DOM, no network, no file access. Times are seconds from the start of the service day (24:10 is 87000).
+
+   Rules that keep vehicle blocks safe:
+   - Unmodified trips keep their exact GTFS block_id. Unrelated lines, trips and calendars are never changed.
+   - Same-stop transitions have 0 deadhead. Different-stop transitions require an explicitly configured deadhead time;
+     missing deadheads are flagged as unknown transfers and are NEVER silently assumed to be zero.
+   - Explicit deadhead of 0 seconds is distinct from an unknown/missing deadhead.
+   - Overnight continuations (previous day's trip ending >= 24:00) occupy [0, end - 86400] on the next service day
+     and participate in overlap, deadhead, layover and unknown-transfer checks.
+   - Block generation is strictly deterministic greedy earliest-available-vehicle chaining (no optimization / P13.2). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../update/update-core.js'));
+  else root.BlocksCore = factory(root.UpdateCore);
+}(typeof self !== 'undefined' ? self : this, function (Core) {
+  'use strict';
+
+  const DAY = 86400;
+  const BAD_ID = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/;
+  const begin = (v) => { for (let k = 0; k < v.arr.length; k++) if (v.dep[k] !== null || v.arr[k] !== null) return v.dep[k] ?? v.arr[k]; return 0; };
+  const finish = (v) => { for (let k = v.arr.length - 1; k >= 0; k--) if (v.arr[k] !== null || v.dep[k] !== null) return v.arr[k] ?? v.dep[k]; return 0; };
+  const hm = (t) => {
+    const neg = t < 0, s = Math.abs(Math.round(t));
+    return (neg ? '-' : '') + String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + (s % 60 ? ':' + String(s % 60).padStart(2, '0') : '');
+  };
+  const compareId = (a, b) => a.localeCompare(b, 'fi', { numeric: true }) || (a < b ? -1 : a > b ? 1 : 0);
+
+  /* ---------- IDs & deadheads ---------- */
+  function validateBlockId(id) {
+    if (typeof id !== 'string') return 'Vehicle block ID must be text.';
+    if (!id) return '';
+    if (id !== id.trim() || BAD_ID.test(id)) return 'Vehicle block ID cannot start/end with spaces or contain control characters.';
+    if (id.length > 128) return 'Vehicle block ID is too long (128 characters max).';
+    return '';
+  }
+
+  function nextBlockId(used, prefix = 'B') {
+    const clean = (prefix || 'B').trim() || 'B';
+    for (let n = 1; ; n++) {
+      const id = clean + n;
+      if (!used.has(id)) { used.add(id); return id; }
+    }
+  }
+
+  const deadheadKey = (fromStopId, toStopId) => fromStopId + '\n' + toStopId;
+  const parseDeadheadKey = (key) => { const i = key.indexOf('\n'); return [key.slice(0, i), key.slice(i + 1)]; };
+
+  // Returns { known, seconds, sameStop }. Never silently assumes zero for different stops.
+  function deadheadOf(fromStopId, toStopId, deadheads) {
+    if (!fromStopId || !toStopId) return { known: false, seconds: null, sameStop: false };
+    if (fromStopId === toStopId) return { known: true, seconds: 0, sameStop: true };
+    const key = deadheadKey(fromStopId, toStopId);
+    if (deadheads && Object.prototype.hasOwnProperty.call(deadheads, key)) {
+      const v = deadheads[key];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return { known: true, seconds: v, sameStop: false };
+    }
+    return { known: false, seconds: null, sameStop: false };
+  }
+
+  function setDeadhead(deadheads, fromStopId, toStopId, seconds, both = false) {
+    if (!fromStopId || !toStopId || fromStopId === toStopId) return deadheads;
+    const next = { ...deadheads };
+    const apply = (a, b) => {
+      const k = deadheadKey(a, b);
+      if (seconds === null || seconds === undefined) delete next[k];
+      else next[k] = Math.max(0, Math.round(seconds));
+    };
+    apply(fromStopId, toStopId);
+    if (both) apply(toStopId, fromStopId);
+    return next;
+  }
+
+  // Evaluates the transition from prevTrip to nextTrip on the same vehicle.
+  function transition(prev, next, deadheads, minLayover = 0) {
+    const gap = next.start - prev.end;
+    const fromStopId = prev.lastStopId, toStopId = next.firstStopId;
+    if (gap < 0) return { type: 'overlap', gap, deadhead: null, layover: gap, known: true, sameStop: fromStopId === toStopId, fromStopId, toStopId };
+    const dh = deadheadOf(fromStopId, toStopId, deadheads);
+    if (!dh.known) return { type: 'unknown_transfer', gap, deadhead: null, layover: null, known: false, sameStop: false, fromStopId, toStopId };
+    const layover = gap - dh.seconds;
+    if (layover < 0) return { type: 'deadhead_conflict', gap, deadhead: dh.seconds, layover, known: true, sameStop: dh.sameStop, fromStopId, toStopId };
+    if (layover < minLayover) return { type: 'short_layover', gap, deadhead: dh.seconds, layover, known: true, sameStop: dh.sameStop, fromStopId, toStopId };
+    return { type: 'ok', gap, deadhead: dh.seconds, layover, known: true, sameStop: dh.sameStop, fromStopId, toStopId };
+  }
+
+  /* ---------- effective trip snapshots ---------- */
+  function blockOfTrip(edit, id, originalBlock, isMade = false) {
+    if (isMade) {
+      const m = (edit.made || []).find((x) => x.id === id);
+      return m ? (m.block || '') : '';
+    }
+    const map = edit.blocks || {};
+    return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : (originalBlock || '');
+  }
+
+  function makeStopIdLookup(stops) {
+    return (i) => (stops[i] ? stops[i].id : '');
+  }
+
+  function lineRun(trip, rec, blockId, stops, routes, isMade, prevDay = false, fromTrip = null) {
+    const src = rec || trip;
+    const base = fromTrip || trip;
+    const shift = prevDay ? -DAY : 0;
+    const start = begin(src) + shift;
+    const end = finish(src) + shift;
+    const stopId = makeStopIdLookup(stops);
+    const route = routes[base.route] || {};
+    return {
+      id: isMade ? rec.id : base.id,
+      feedTripId: base.id,
+      route: base.route,
+      routeId: route.id || '',
+      routeShort: route.short || route.id || '',
+      direction: base.direction || '',
+      headsign: base.headsign || '',
+      service: base.service,
+      block: blockId,
+      start,
+      end,
+      rawStart: begin(src),
+      rawEnd: finish(src),
+      firstStop: base.stops[0],
+      lastStop: base.stops[base.stops.length - 1],
+      firstStopId: stopId(base.stops[0]),
+      lastStopId: stopId(base.stops[base.stops.length - 1]),
+      made: isMade,
+      changed: Boolean(isMade || (editChangedTime(rec, base)) || blockId !== (base.block || '')),
+      blockChanged: !isMade && blockId !== (base.block || ''),
+      timeChanged: !isMade && editChangedTime(rec, base),
+      mate: false,
+      readOnly: prevDay,
+      ghost: prevDay,
+      frequency: Boolean(base.frequency),
+      refs: base.refs || [],
+    };
+  }
+
+  function editChangedTime(rec, base) {
+    if (!rec) return false;
+    return rec.arr.length !== base.arr.length || rec.arr.some((a, i) => a !== base.arr[i]) || rec.dep.some((d, i) => d !== base.dep[i]);
+  }
+
+  function mateRun(m, stops, prevDay = false) {
+    const shift = prevDay ? -DAY : 0;
+    const stopId = makeStopIdLookup(stops);
+    return {
+      id: m.id,
+      feedTripId: m.id,
+      route: -1,
+      routeId: m.routeId || '',
+      routeShort: m.routeId || '',
+      direction: m.direction || '',
+      headsign: m.headsign || '',
+      service: m.service,
+      block: m.block,
+      start: m.span[0] + shift,
+      end: m.span[1] + shift,
+      rawStart: m.span[0],
+      rawEnd: m.span[1],
+      firstStop: m.firstStop ?? -1,
+      lastStop: m.lastStop ?? -1,
+      firstStopId: m.firstStop >= 0 ? stopId(m.firstStop) : '',
+      lastStopId: m.lastStop >= 0 ? stopId(m.lastStop) : '',
+      made: false,
+      changed: false,
+      blockChanged: false,
+      timeChanged: false,
+      mate: true,
+      readOnly: true,
+      ghost: prevDay,
+      frequency: false,
+      refs: [],
+    };
+  }
+
+  /* ---------- single day schedule ---------- */
+  function runsForDay(day, trips, mates, edit, days, scope, stops, routes, old = false) {
+    const ownIds = new Set(trips.map((t) => t.id));
+    const otherMates = (mates || []).filter((m) => m.block && !ownIds.has(m.id));
+    const out = [];
+    const collect = (d, prevDay) => {
+      const inside = !old && (!scope || scope.has(d));
+      for (const t of trips) {
+        const set = days.get(t.service);
+        if (!set || !set.has(d)) continue;
+        const rec = inside && edit.trips ? edit.trips[t.id] : null;
+        const blk = inside ? blockOfTrip(edit, t.id, t.block, false) : (t.block || '');
+        const end = rec ? finish(rec) : finish(t);
+        if (prevDay && end < DAY) continue;
+        out.push(lineRun(t, rec, blk, stops, routes, false, prevDay));
+      }
+      if (inside) {
+        for (const m of edit.made || []) {
+          const base = trips.find((t) => t.id === m.like);
+          if (!base) continue;
+          const set = days.get(base.service);
+          if (!set || !set.has(d)) continue;
+          if (prevDay && finish(m) < DAY) continue;
+          out.push(lineRun(base, m, m.block || '', stops, routes, true, prevDay, base));
+        }
+      }
+      // Only include other-line mates that share a block with any active or edited trip (or all mates if inspecting).
+      for (const m of otherMates) {
+        const set = days.get(m.service);
+        if (!set || !set.has(d)) continue;
+        if (prevDay && m.span[1] < DAY) continue;
+        out.push(mateRun(m, stops, prevDay));
+      }
+    };
+    collect(day - 1, true);
+    collect(day, false);
+    // Keep only mate trips whose block is referenced by at least one loaded-line trip on this day (or previous day).
+    const lineBlocks = new Set(out.filter((r) => !r.mate && !r.ghost && r.block).map((r) => r.block));
+    for (const r of out) if (!r.mate && r.ghost && r.block) lineBlocks.add(r.block);
+    return out.filter((r) => !r.mate || lineBlocks.has(r.block))
+      .sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+  }
+
+  function buildDay(day, trips, mates, edit, days, scope, stops, routes, cfg = {}, old = false) {
+    const deadheads = cfg.deadheads || {};
+    const minLayover = Math.max(0, cfg.minLayover ?? 300);
+    const all = runsForDay(day, trips, mates, edit, days, scope, stops, routes, old);
+    const byBlock = new Map();
+    const unassigned = [];
+    for (const r of all) {
+      if (!r.block) { if (!r.ghost) unassigned.push(r); continue; }
+      if (!byBlock.has(r.block)) byBlock.set(r.block, []);
+      byBlock.get(r.block).push(r);
+    }
+    const conflicts = [], unknownTransfers = [], vehicles = [];
+    for (const [blockId, list] of [...byBlock.entries()].sort((a, b) => compareId(a[0], b[0]))) {
+      const sorted = [...list].sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+      // Skip blocks that only contain yesterday's ghost with no today trips at all.
+      if (!sorted.some((r) => !r.ghost)) continue;
+      const links = [];
+      for (let i = 0; i < sorted.length - 1; i++) {
+        const a = sorted[i], b = sorted[i + 1];
+        if (a.ghost && b.ghost) continue;
+        const tr = transition(a, b, deadheads, minLayover);
+        links.push({ from: a, to: b, ...tr });
+        if (tr.type !== 'ok') {
+          const item = {
+            type: tr.type,
+            block: blockId,
+            ids: [a.id, b.id],
+            from: a,
+            to: b,
+            gap: tr.gap,
+            deadhead: tr.deadhead,
+            layover: tr.layover,
+            fromStopId: tr.fromStopId,
+            toStopId: tr.toStopId,
+            before: a.ghost ? a.id : b.ghost ? b.id : '',
+            key: [tr.type, blockId, a.id, b.id, a.ghost ? 'prev' : 'cur', b.ghost ? 'prev' : 'cur'].join('|'),
+          };
+          conflicts.push(item);
+          if (tr.type === 'unknown_transfer') unknownTransfers.push(item);
+        }
+      }
+      // Also detect multi-trip overlaps where trip i overlaps trip j > i + 1 (e.g. long trip spanning two short trips).
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i + 2; j < sorted.length; j++) {
+          const a = sorted[i], b = sorted[j];
+          if (a.ghost && b.ghost) continue;
+          if (b.start >= a.end) break;
+          const item = {
+            type: 'overlap',
+            block: blockId,
+            ids: [a.id, b.id],
+            from: a,
+            to: b,
+            gap: b.start - a.end,
+            deadhead: null,
+            layover: b.start - a.end,
+            fromStopId: a.lastStopId,
+            toStopId: b.firstStopId,
+            before: a.ghost ? a.id : b.ghost ? b.id : '',
+            key: ['overlap', blockId, a.id, b.id, a.ghost ? 'prev' : 'cur', b.ghost ? 'prev' : 'cur'].join('|'),
+          };
+          conflicts.push(item);
+        }
+      }
+      vehicles.push({
+        block: blockId,
+        runs: sorted,
+        links,
+        hasConflict: conflicts.some((c) => c.block === blockId && c.type !== 'unknown_transfer'),
+        hasUnknown: unknownTransfers.some((c) => c.block === blockId),
+        hasMate: sorted.some((r) => r.mate),
+        hasOvernight: sorted.some((r) => r.ghost || r.rawEnd >= DAY),
+      });
+    }
+    const todayLine = all.filter((r) => !r.mate && !r.ghost);
+    return {
+      day,
+      vehicles,
+      unassigned,
+      conflicts,
+      unknownTransfers,
+      stats: {
+        vehicleCount: vehicles.length,
+        assignedTrips: todayLine.filter((r) => r.block).length,
+        unassignedTrips: unassigned.filter((r) => !r.mate).length,
+        conflictCount: conflicts.filter((c) => c.type !== 'unknown_transfer').length,
+        unknownTransferCount: unknownTransfers.length,
+        overlapCount: conflicts.filter((c) => c.type === 'overlap').length,
+        deadheadConflictCount: conflicts.filter((c) => c.type === 'deadhead_conflict').length,
+        shortLayoverCount: conflicts.filter((c) => c.type === 'short_layover').length,
+        overnightCount: all.filter((r) => r.ghost || (!r.mate && r.rawEnd >= DAY)).length,
+      },
+    };
+  }
+
+  /* ---------- multi-day survey ---------- */
+  // Groups identical calendar-signature days together so checking a full year stays fast.
+  function survey(trips, mates, edit, days, scope, stops, routes, cfg = {}) {
+    const ownIds = new Set(trips.map((t) => t.id));
+    const activeBlocks = new Set();
+    for (const t of trips) {
+      activeBlocks.add(t.block || '');
+      if (edit.blocks && Object.prototype.hasOwnProperty.call(edit.blocks, t.id)) activeBlocks.add(edit.blocks[t.id]);
+    }
+    for (const m of edit.made || []) if (m.block) activeBlocks.add(m.block);
+    activeBlocks.delete('');
+    const nearMates = (mates || []).filter((m) => m.block && !ownIds.has(m.id) && activeBlocks.has(m.block));
+    const ownServices = [...new Set(trips.map((t) => t.service))].filter((s) => days.has(s));
+    const allServices = [...new Set([...ownServices, ...nearMates.map((m) => m.service)])].filter((s) => days.has(s));
+
+    // Only inspect days where the line runs, plus the day after any overnight line trip!
+    const daySet = new Set();
+    for (const t of trips) {
+      const rec = edit.trips && edit.trips[t.id];
+      const overnight = finish(rec || t) >= DAY || finish(t) >= DAY;
+      for (const d of days.get(t.service) || []) { daySet.add(d); if (overnight) daySet.add(d + 1); }
+    }
+    for (const m of edit.made || []) {
+      const base = trips.find((t) => t.id === m.like);
+      if (!base) continue;
+      const overnight = finish(m) >= DAY;
+      for (const d of days.get(base.service) || []) { daySet.add(d); if (overnight) daySet.add(d + 1); }
+    }
+
+    const plans = new Map();
+    for (const d of daySet) {
+      const sig = (x) => allServices.map((s) => (days.get(s).has(x) ? '1' : '0')).join('') + (!scope || scope.has(x) ? '+' : '-');
+      const k = sig(d) + '|' + sig(d - 1);
+      if (!plans.has(k)) plans.set(k, []);
+      plans.get(k).push(d);
+    }
+
+    const found = new Map();
+    const order = { overlap: 0, deadhead_conflict: 1, short_layover: 2, unknown_transfer: 3 };
+    let maxVehicles = 0, maxUnassigned = 0;
+
+    for (const list of plans.values()) {
+      const d = list[0];
+      const cur = buildDay(d, trips, nearMates, edit, days, scope, stops, routes, cfg, false);
+      const old = buildDay(d, trips, nearMates, edit, days, scope, stops, routes, cfg, true);
+      if (cur.stats.vehicleCount > maxVehicles) maxVehicles = cur.stats.vehicleCount;
+      if (cur.stats.unassignedTrips > maxUnassigned) maxUnassigned = cur.stats.unassignedTrips;
+      const oldKeys = new Set(old.conflicts.map((c) => c.key));
+      for (const c of cur.conflicts) {
+        const fresh = !oldKeys.has(c.key);
+        const key = c.key + '|' + fresh;
+        if (!found.has(key)) found.set(key, { ...c, fresh, days: [] });
+        found.get(key).days.push(...list);
+      }
+    }
+
+    const conflicts = [...found.values()]
+      .map((c) => ({ ...c, days: Core.sorted(new Set(c.days)) }))
+      .sort((a, b) => (b.fresh - a.fresh) || order[a.type] - order[b.type] || compareId(a.block, b.block) || a.from.start - b.from.start || (a.key < b.key ? -1 : 1));
+
+    const byTrip = new Map();
+    for (const c of conflicts) {
+      for (const id of c.ids) {
+        if (!byTrip.has(id)) byTrip.set(id, []);
+        byTrip.get(id).push(c);
+      }
+    }
+    const unknownPairs = new Map();
+    for (const c of conflicts) {
+      if (c.type !== 'unknown_transfer') continue;
+      const k = deadheadKey(c.fromStopId, c.toStopId);
+      if (!unknownPairs.has(k)) unknownPairs.set(k, { fromStopId: c.fromStopId, toStopId: c.toStopId, count: 0, fresh: false, days: new Set() });
+      const u = unknownPairs.get(k);
+      u.count++;
+      if (c.fresh) u.fresh = true;
+      for (const d of c.days) u.days.add(d);
+    }
+
+    return {
+      conflicts,
+      unknownTransfers: conflicts.filter((c) => c.type === 'unknown_transfer'),
+      unknownPairs: [...unknownPairs.values()].map((u) => ({ ...u, days: Core.sorted(u.days) })).sort((a, b) => compareId(a.fromStopId, b.fromStopId) || compareId(a.toStopId, b.toStopId)),
+      byTrip,
+      maxVehicles,
+      maxUnassigned,
+    };
+  }
+
+  /* ---------- per-trip blocking validation ---------- */
+  // Returns blocking error messages for a trip edit if it causes an invalid block state.
+  // Pre-existing feed issues on unmodified trips are NOT attributed unless the trip itself was edited into them.
+  function validateTripBlock(tripId, blockId, surveyResult) {
+    const errs = [];
+    const badId = validateBlockId(blockId);
+    if (badId) return [badId];
+    if (!blockId) return [];
+    const list = (surveyResult && surveyResult.byTrip.get(tripId)) || [];
+    for (const c of list) {
+      if (!c.fresh) continue;
+      const other = c.ids.find((x) => x !== tripId) || c.ids[1];
+      if (c.type === 'overlap') errs.push('Vehicle block ' + c.block + ' overlaps trip ' + other + ' (' + hm(c.from.start) + '–' + hm(c.from.end) + ' vs ' + hm(c.to.start) + '–' + hm(c.to.end) + (c.before ? ', overnight from day before' : '') + ').');
+      else if (c.type === 'deadhead_conflict') errs.push('Vehicle block ' + c.block + ' lacks deadhead time between ' + c.fromStopId + ' and ' + c.toStopId + ' (gap ' + Math.round(c.gap / 60) + ' min, deadhead ' + Math.round(c.deadhead / 60) + ' min).');
+      else if (c.type === 'short_layover') errs.push('Vehicle block ' + c.block + ' layover with ' + other + ' is too short (' + Math.round(c.layover / 60) + ' min after deadhead).');
+      else if (c.type === 'unknown_transfer') errs.push('Unknown transfer from stop ' + c.fromStopId + ' to ' + c.toStopId + ' on block ' + c.block + ' (deadhead not configured; never assumed zero).');
+    }
+    return [...new Set(errs)];
+  }
+
+  /* ---------- deterministic feasible block generator (P13.0, NO optimization) ---------- */
+  // Greedy earliest-available-vehicle chaining across ALL selected scope dates simultaneously.
+  function generate(trips, mates, edit, days, scope, stops, routes, cfg = {}) {
+    const deadheads = cfg.deadheads || {};
+    const minLayover = Math.max(0, cfg.minLayover ?? 300);
+    const mode = cfg.mode === 'rebuild' ? 'rebuild' : 'unassigned';
+    const prefix = (cfg.prefix || 'B').trim() || 'B';
+    const ownIds = new Set(trips.map((t) => t.id));
+    const otherMates = (mates || []).filter((m) => m.block && !ownIds.has(m.id));
+    const stopId = makeStopIdLookup(stops);
+
+    const activeDaysOf = (service) => {
+      const set = days.get(service) || new Set();
+      return Core.sorted([...set].filter((d) => !scope || scope.has(d)));
+    };
+
+    // Reserve all globally known block IDs so new IDs never collide with unrelated lines.
+    const usedIds = new Set(cfg.allBlocks || []);
+    for (const t of trips) {
+      if (t.block) usedIds.add(t.block);
+      if (edit.blocks && edit.blocks[t.id]) usedIds.add(edit.blocks[t.id]);
+    }
+    for (const m of edit.made || []) if (m.block) usedIds.add(m.block);
+    for (const m of otherMates) usedIds.add(m.block);
+
+    const nextBlocks = { ...(edit.blocks || {}) };
+    const nextMade = (edit.made || []).map((m) => ({ ...m }));
+    const skippedFrequency = [], skippedProtected = [];
+
+    // Build candidate list: feed trips + made trips active in scope.
+    const candidates = [];
+    for (const t of trips) {
+      const on = activeDaysOf(t.service);
+      if (!on.length) continue;
+      const all = days.get(t.service) || new Set();
+      const part = on.length < all.size;
+      const curBlock = blockOfTrip(edit, t.id, t.block, false);
+      const rec = edit.trips && edit.trips[t.id];
+      const item = {
+        id: t.id, made: false, trip: t, days: on, daySet: new Set(on),
+        start: begin(rec || t), end: finish(rec || t),
+        firstStopId: stopId(t.stops[0]), lastStopId: stopId(t.stops[t.stops.length - 1]),
+        curBlock, origBlock: t.block || '',
+      };
+      if (t.frequency) { skippedFrequency.push(t.id); item.fixed = true; }
+      else if (part && t.refs && t.refs.length) { skippedProtected.push(t.id); item.fixed = true; }
+      else if (mode === 'rebuild') { item.target = ''; }
+      else { item.target = curBlock; item.fixed = Boolean(curBlock); }
+      candidates.push(item);
+    }
+    for (const m of nextMade) {
+      const base = trips.find((t) => t.id === m.like);
+      if (!base) continue;
+      const on = activeDaysOf(base.service);
+      if (!on.length) continue;
+      const curBlock = m.block || '';
+      const item = {
+        id: m.id, made: true, madeRef: m, trip: base, days: on, daySet: new Set(on),
+        start: begin(m), end: finish(m),
+        firstStopId: stopId(base.stops[0]), lastStopId: stopId(base.stops[base.stops.length - 1]),
+        curBlock, origBlock: '',
+      };
+      if (mode === 'rebuild') item.target = '';
+      else { item.target = curBlock; item.fixed = Boolean(curBlock); }
+      candidates.push(item);
+    }
+
+    // Per-block occupancy by day: blockId -> Map<day, run[]>
+    const occupancy = new Map();
+    const placeOn = (blockId, run, onDays) => {
+      if (!blockId) return;
+      if (!occupancy.has(blockId)) occupancy.set(blockId, new Map());
+      const map = occupancy.get(blockId);
+      for (const d of onDays) {
+        if (!map.has(d)) map.set(d, []);
+        map.get(d).push({ ...run, start: run.start, end: run.end });
+        if (run.end >= DAY) {
+          if (!map.has(d + 1)) map.set(d + 1, []);
+          map.get(d + 1).push({ ...run, start: run.start - DAY, end: run.end - DAY, ghost: true });
+        }
+      }
+    };
+
+    // Pre-populate occupancy with mates (other lines), outside-scope trips, and fixed trips!
+    for (const m of otherMates) {
+      const on = Core.sorted(days.get(m.service) || new Set());
+      placeOn(m.block, { id: m.id, start: m.span[0], end: m.span[1], firstStopId: m.firstStop >= 0 ? stopId(m.firstStop) : '', lastStopId: m.lastStop >= 0 ? stopId(m.lastStop) : '' }, on);
+    }
+    if (scope) {
+      for (const t of trips) {
+        if (!t.block) continue;
+        const outside = Core.sorted([...(days.get(t.service) || new Set())].filter((d) => !scope.has(d)));
+        if (outside.length) placeOn(t.block, { id: t.id, start: begin(t), end: finish(t), firstStopId: stopId(t.stops[0]), lastStopId: stopId(t.stops[t.stops.length - 1]) }, outside);
+      }
+    }
+    for (const c of candidates) if (c.fixed && c.curBlock) placeOn(c.curBlock, c, c.days);
+
+    // Feasibility check against every active day (including overnight boundaries d-1 -> d and d -> d+1).
+    // Only the immediate predecessor and immediate successor on each day determine the transition.
+    const checkFit = (blockId, c) => {
+      const map = occupancy.get(blockId);
+      if (!map) return { ok: true, score: Infinity };
+      let minGap = Infinity;
+      const checkDayList = (d, start, end) => {
+        const list = map.get(d);
+        if (!list || !list.length) return true;
+        let prev = null, next = null;
+        for (const r of list) {
+          if (start < r.end && r.start < end) return false;
+          if (r.end <= start) {
+            if (!prev || r.end > prev.end || (r.end === prev.end && r.start > prev.start)) prev = r;
+          } else if (end <= r.start) {
+            if (!next || r.start < next.start || (r.start === next.start && r.end < next.end)) next = r;
+          }
+        }
+        if (prev) {
+          const tr = transition({ end: prev.end, lastStopId: prev.lastStopId }, { start, firstStopId: c.firstStopId }, deadheads, minLayover);
+          if (tr.type !== 'ok') return false;
+          if (tr.layover < minGap) minGap = tr.layover;
+        }
+        if (next) {
+          const tr = transition({ end, lastStopId: c.lastStopId }, { start: next.start, firstStopId: next.firstStopId }, deadheads, minLayover);
+          if (tr.type !== 'ok') return false;
+          if (tr.layover < minGap) minGap = tr.layover;
+        }
+        return true;
+      };
+      for (const d of c.days) {
+        if (!checkDayList(d, c.start, c.end)) return { ok: false, score: Infinity };
+        if (c.end >= DAY && !checkDayList(d + 1, c.start - DAY, c.end - DAY)) return { ok: false, score: Infinity };
+      }
+      return { ok: true, score: minGap };
+    };
+
+    // Deterministic order: start time, end time, trip ID.
+    const toAssign = candidates.filter((c) => !c.fixed).sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+    const pool = [...new Set([...candidates.filter((c) => c.fixed && c.curBlock).map((c) => c.curBlock)])].sort(compareId);
+    const createdBlocks = [];
+    let assignedCount = 0, changedCount = 0;
+
+    for (const c of toAssign) {
+      // Pick feasible vehicle with smallest valid layover (greedy FIFO / earliest-ready), deterministic tie-break by block ID.
+      let best = null;
+      for (const bid of pool) {
+        const fit = checkFit(bid, c);
+        if (!fit.ok) continue;
+        if (!best || fit.score < best.score || (fit.score === best.score && compareId(bid, best.bid) < 0)) {
+          best = { bid, score: fit.score };
+        }
+      }
+      const chosen = best ? best.bid : nextBlockId(usedIds, prefix);
+      if (!best) { pool.push(chosen); pool.sort(compareId); createdBlocks.push(chosen); }
+      placeOn(chosen, c, c.days);
+      assignedCount++;
+      if (c.made) {
+        if ((c.madeRef.block || '') !== chosen) changedCount++;
+        c.madeRef.block = chosen;
+      } else {
+        if (chosen === c.origBlock) delete nextBlocks[c.id];
+        else nextBlocks[c.id] = chosen;
+        if (chosen !== c.curBlock) changedCount++;
+      }
+    }
+
+    // Keep blocks clean: drop keys equal to original feed value.
+    for (const t of trips) {
+      if (Object.prototype.hasOwnProperty.call(nextBlocks, t.id) && nextBlocks[t.id] === (t.block || '')) delete nextBlocks[t.id];
+    }
+
+    return {
+      edit: { ...edit, blocks: nextBlocks, made: nextMade },
+      createdBlocks,
+      assignedCount,
+      changedCount,
+      skippedFrequency,
+      skippedProtected,
+      pool,
+    };
+  }
+
+  function clearBlocks(edit, trips, days, scope) {
+    const nextBlocks = { ...(edit.blocks || {}) };
+    const nextMade = (edit.made || []).map((m) => ({ ...m }));
+    let changed = 0;
+    const skippedProtected = [];
+    for (const t of trips) {
+      const all = days.get(t.service) || new Set();
+      const on = [...all].filter((d) => !scope || scope.has(d));
+      if (!on.length) continue;
+      if (t.frequency) { skippedProtected.push(t.id); continue; }
+      if (on.length < all.size && t.refs && t.refs.length) { skippedProtected.push(t.id); continue; }
+      const cur = blockOfTrip(edit, t.id, t.block, false);
+      if (cur !== '') {
+        if ((t.block || '') === '') delete nextBlocks[t.id];
+        else nextBlocks[t.id] = '';
+        changed++;
+      }
+    }
+    for (const m of nextMade) {
+      if (m.block) { m.block = ''; changed++; }
+    }
+    return { edit: { ...edit, blocks: nextBlocks, made: nextMade }, changed, skippedProtected };
+  }
+
+  function setTripBlock(edit, trip, blockId, isMade = false) {
+    if (isMade) {
+      return { ...edit, made: (edit.made || []).map((m) => (m.id === trip.id ? { ...m, block: blockId } : m)) };
+    }
+    const nextBlocks = { ...(edit.blocks || {}) };
+    if (blockId === (trip.block || '')) delete nextBlocks[trip.id];
+    else nextBlocks[trip.id] = blockId;
+    return { ...edit, blocks: nextBlocks };
+  }
+
+  /* ---------- report summary ---------- */
+  function summary(dayInfo, surveyResult, cfg, deadheads, stops) {
+    const stopName = (id) => { const s = stops.find((x) => x.id === id); return s ? s.name : id; };
+    return {
+      min_layover_seconds: Math.max(0, cfg.minLayover ?? 300),
+      deadheads: Object.entries(deadheads || {}).map(([k, secs]) => {
+        const [from, to] = parseDeadheadKey(k);
+        return { from_stop_id: from, from_stop_name: stopName(from), to_stop_id: to, to_stop_name: stopName(to), seconds: secs };
+      }),
+      vehicle_count_max: surveyResult.maxVehicles,
+      unassigned_trips_max: surveyResult.maxUnassigned,
+      conflicts: surveyResult.conflicts.map((c) => ({
+        type: c.type,
+        block_id: c.block,
+        trips: c.ids,
+        from_stop_id: c.fromStopId,
+        to_stop_id: c.toStopId,
+        gap_seconds: c.gap,
+        deadhead_seconds: c.deadhead,
+        layover_seconds: c.layover,
+        from_the_day_before: c.before || null,
+        already_in_the_feed: !c.fresh,
+        dates: c.days.map(Core.fromDay),
+      })),
+    };
+  }
+
+  return Object.freeze({
+    DAY,
+    hm,
+    compareId,
+    validateBlockId,
+    nextBlockId,
+    deadheadKey,
+    parseDeadheadKey,
+    deadheadOf,
+    setDeadhead,
+    transition,
+    blockOfTrip,
+    runsForDay,
+    buildDay,
+    survey,
+    validateTripBlock,
+    generate,
+    clearBlocks,
+    setTripBlock,
+    summary,
+  });
+}));
+</script>
+<script>
+/* BlocksView: draws the vehicle blocks of one service date as an interactive Gantt chart.
+   Each row is one vehicle block (plus Unassigned at the bottom). Time runs left to right, including past 24:00.
+   Bars and connectors differ in pattern, border and text as well as colour. */
+window.BlocksView = (function () {
+  'use strict';
+
+  const BC = window.BlocksCore, TOP = 28, ROW_H = 44, BAR_H = 26, PAD = 16;
+  const STEPS = [15, 30, 60, 120, 180, 240];
+
+  function s(tag, props, ...kids) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(props || {})) if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+    n.append(...kids.flat(3).filter((c) => c !== null && c !== undefined && c !== false));
+    return n;
+  }
+
+  const dirArrow = (d) => (d === '0' ? '→' : d === '1' ? '←' : '•');
+  const mins = (sec) => {
+    const neg = sec < 0, a = Math.abs(Math.round(sec));
+    const m = Math.floor(a / 60), r = a % 60;
+    return (neg ? '−' : '') + m + (r ? ':' + String(r).padStart(2, '0') : '') + 'm';
+  };
+  const cut = (text, max) => (text.length > max ? text.slice(0, max - 1) + '…' : text);
+
+  // Computes SVG { labels, plot } and attaches layout coordinates onto model `m`.
+  function gantt(m) {
+    const { dayInfo, selId, conflictsByTrip, width, narrow } = m;
+    const rows = dayInfo.vehicles.map((v) => ({
+      id: v.block,
+      label: v.block,
+      sub: v.runs.filter((r) => !r.ghost && !r.mate).length + 't' + (v.hasMate ? ' +other' : '') + (v.hasOvernight ? ' ☾' : ''),
+      runs: v.runs,
+      links: v.links,
+      unassigned: false,
+      hasConflict: v.hasConflict,
+      hasUnknown: v.hasUnknown,
+    }));
+    if (dayInfo.unassigned.length) {
+      rows.push({
+        id: '',
+        label: 'Unassigned',
+        sub: dayInfo.unassigned.length + (dayInfo.unassigned.length === 1 ? ' trip' : ' trips'),
+        runs: dayInfo.unassigned,
+        links: [],
+        unassigned: true,
+        hasConflict: false,
+        hasUnknown: false,
+      });
+    }
+    const left = narrow ? 88 : 124;
+    const room = Math.max(220, width - left - 2);
+    const allRuns = rows.flatMap((r) => r.runs);
+    const minT = allRuns.length ? Math.min(...allRuns.map((r) => r.start)) : 5 * 3600;
+    const maxT = allRuns.length ? Math.max(...allRuns.map((r) => r.end)) : 24 * 3600;
+    const from = Math.floor((Math.min(minT, maxT - 3600) - 900) / 3600) * 3600;
+    const to = Math.ceil((Math.max(maxT, from + 3600) + 900) / 3600) * 3600;
+    const fit = (room - 2 * PAD) / Math.max(60, (to - from) / 60);
+    m.fit = fit;
+    m.scale = Math.min(18, Math.max(fit, m.scale ?? Math.max(fit, narrow ? 0.55 : 0.95)));
+    m.from = from;
+    m.to = to;
+    m.wide = Math.max(room, (to - from) / 60 * m.scale + 2 * PAD);
+    m.x = (t) => (t - from) / 60 * m.scale + PAD;
+    m.rows = rows;
+    m.rowY = (idx) => TOP + idx * ROW_H;
+    m.rowAtY = (y) => {
+      if (!rows.length) return -1;
+      const idx = Math.floor((y - TOP) / ROW_H);
+      return Math.max(0, Math.min(rows.length - 1, idx));
+    };
+
+    const high = TOP + Math.max(1, rows.length) * ROW_H + 10;
+    const step = STEPS.find((n) => n * m.scale >= 50) || 240;
+    const ticks = [], hours = [];
+    for (let t = Math.ceil(from / 60 / step) * step * 60; t <= to; t += step * 60) {
+      const x = m.x(t);
+      const isMid = t > 0 && t % BC.DAY === 0;
+      ticks.push(s('path', { class: isMid ? 'blk-tick midnight' : 'blk-tick', d: `M${x.toFixed(1)} ${TOP}V${high}` }));
+      hours.push(s('text', { class: isMid ? 'blk-hour midnight' : 'blk-hour', x: x.toFixed(1), y: 18, 'text-anchor': 'middle' }, BC.hm(t)));
+    }
+
+    // Left frozen vehicle label column
+    const labelNodes = [];
+    rows.forEach((row, i) => {
+      const y = m.rowY(i);
+      labelNodes.push(
+        s('g', { class: 'blk-label-row' + (row.unassigned ? ' unassigned' : '') + (row.hasConflict ? ' bad' : row.hasUnknown ? ' unk' : ''), 'data-row-idx': i, 'data-block': row.id },
+          s('rect', { x: 0, y, width: left, height: ROW_H, class: 'blk-label-bg' }),
+          s('line', { x1: 0, y1: y + ROW_H, x2: left, y2: y + ROW_H, class: 'blk-gridline' }),
+          s('text', { x: 10, y: y + 19, class: 'blk-label-name' }, s('title', {}, row.label), cut(row.label, narrow ? 10 : 14)),
+          s('text', { x: 10, y: y + 34, class: 'blk-label-sub' }, row.sub),
+          (row.hasConflict || row.hasUnknown) && s('text', { x: left - 12, y: y + 22, class: row.hasConflict ? 'blk-row-flag bad' : 'blk-row-flag unk', 'text-anchor': 'middle', 'aria-hidden': 'true' }, row.hasConflict ? '!' : '?')
+        )
+      );
+    });
+    const labels = s('svg', { class: 'blk-labels', width: left, height: high, viewBox: `0 0 ${left} ${high}`, 'aria-hidden': 'true' },
+      s('rect', { x: 0, y: 0, width: left, height: TOP, class: 'blk-corner' }),
+      s('text', { x: 10, y: 18, class: 'blk-corner-text' }, 'Vehicle'),
+      s('line', { x1: 0, y1: TOP, x2: left, y2: TOP, class: 'blk-gridline' }),
+      ...labelNodes
+    );
+
+    const rowBg = [], linkNodes = [], barNodes = [], dropLayer = s('g', { class: 'blk-drop-layer', 'aria-hidden': 'true' });
+    // Pure inline SVG diagonal hatch lines (no CSS pattern references, keeping strict CSP/offline checks clean).
+    const hatch = (x, y, w, h, step, cls) => {
+      if (w < 6 || h < 6) return null;
+      let d = '';
+      for (let i = -h; i < w; i += step) {
+        const ax = Math.max(x, x + i), bx = Math.min(x + w, x + i + h);
+        const ay = y + (ax - (x + i)), by = y + (bx - (x + i));
+        if (bx > ax) d += `M${ax.toFixed(1)} ${by.toFixed(1)}L${bx.toFixed(1)} ${ay.toFixed(1)}`;
+      }
+      return d ? s('path', { d, class: cls, 'aria-hidden': 'true' }) : null;
+    };
+
+    rows.forEach((row, i) => {
+      const y = m.rowY(i), midY = y + ROW_H / 2;
+      rowBg.push(s('rect', { x: 0, y, width: m.wide, height: ROW_H, class: 'blk-lane' + (row.unassigned ? ' unassigned' : i % 2 ? ' alt' : ''), 'data-row-idx': i, 'data-block': row.id }));
+      rowBg.push(s('line', { x1: 0, y1: y + ROW_H, x2: m.wide, y2: y + ROW_H, class: 'blk-gridline' }));
+
+      // Layovers, deadheads, unknown transfers & overlaps
+      for (const lk of row.links) {
+        const x1 = m.x(lk.from.end), x2 = m.x(lk.to.start);
+        if (lk.type === 'overlap') {
+          const ox1 = Math.max(m.x(lk.from.start), m.x(lk.to.start)), ox2 = Math.min(m.x(lk.from.end), m.x(lk.to.end));
+          if (ox2 > ox1) {
+            const ow = Math.max(3, ox2 - ox1);
+            linkNodes.push(s('g', {},
+              s('title', {}, `Overlap on ${row.label}: ${lk.from.id} and ${lk.to.id} (${mins(lk.gap)})`),
+              s('rect', { x: ox1, y: y + 5, width: ow, height: ROW_H - 10, class: 'blk-overlap', rx: 3 }),
+              hatch(ox1, y + 5, ow, ROW_H - 10, 7, 'blk-stripe bad')
+            ));
+          }
+          continue;
+        }
+        const w = x2 - x1;
+        if (w < 1) continue;
+        const cls = lk.type === 'unknown_transfer' ? 'unk' : lk.type === 'deadhead_conflict' ? 'bad' : lk.type === 'short_layover' ? 'short' : lk.sameStop ? 'layover' : 'deadhead';
+        const tip = lk.type === 'unknown_transfer'
+          ? `Unknown transfer ${lk.fromStopId} → ${lk.toStopId} (gap ${mins(lk.gap)}; deadhead not configured)`
+          : lk.type === 'deadhead_conflict'
+            ? `Deadhead conflict ${lk.fromStopId} → ${lk.toStopId}: gap ${mins(lk.gap)} < deadhead ${mins(lk.deadhead)}`
+            : lk.type === 'short_layover'
+              ? `Short layover: ${mins(lk.layover)} (gap ${mins(lk.gap)}, deadhead ${mins(lk.deadhead)})`
+              : lk.sameStop
+                ? `Layover ${mins(lk.layover)} at ${lk.fromStopId}`
+                : `Deadhead ${mins(lk.deadhead)} (${lk.fromStopId} → ${lk.toStopId}), layover ${mins(lk.layover)}`;
+        linkNodes.push(s('g', { class: 'blk-link ' + cls },
+          s('title', {}, tip),
+          s('line', { x1, y1: midY, x2, y2: midY, class: 'blk-link-line' }),
+          w >= 20 && s('text', { x: (x1 + x2) / 2, y: midY - 4, 'text-anchor': 'middle', class: 'blk-link-txt' },
+            lk.type === 'unknown_transfer' ? '?' : lk.type === 'deadhead_conflict' ? '!' : !lk.sameStop ? 'DH ' + mins(lk.deadhead) : mins(lk.layover)),
+          lk.type === 'unknown_transfer' && w >= 12 && w < 20 && s('text', { x: (x1 + x2) / 2, y: midY - 4, 'text-anchor': 'middle', class: 'blk-link-txt' }, '?')
+        ));
+      }
+
+      // Trip bars
+      const barY = y + (ROW_H - BAR_H) / 2;
+      for (const r of row.runs) {
+        const x1 = m.x(r.start), x2 = m.x(r.end), w = Math.max(8, x2 - x1);
+        const list = (conflictsByTrip && conflictsByTrip.get(r.id)) || [];
+        const hasHard = list.some((c) => c.type !== 'unknown_transfer' && c.block === row.id);
+        const hasUnk = list.some((c) => c.type === 'unknown_transfer' && c.block === row.id);
+        const selected = !r.mate && !r.ghost && r.id === selId;
+        const dirCls = r.direction === '0' ? 'dir0' : r.direction === '1' ? 'dir1' : 'dirx';
+        const cls = [
+          'blk-bar',
+          r.mate ? 'mate' : r.ghost ? 'ghost' : dirCls,
+          r.made && 'made',
+          r.changed && !r.made && 'changed',
+          hasHard && 'bad',
+          !hasHard && hasUnk && 'unk',
+          selected && 'on',
+        ].filter(Boolean).join(' ');
+        const tag = (r.routeShort || r.routeId) + ' ' + dirArrow(r.direction);
+        const text = w >= 78 ? tag + ' ' + BC.hm(r.start) : w >= 40 ? tag : w >= 20 ? (r.routeShort || '') : '';
+        const aria = `${r.mate ? 'Other line ' : r.ghost ? 'Previous day ' : ''}${r.made ? 'New ' : ''}trip ${r.id}, route ${r.routeShort || r.routeId} direction ${r.direction || 'unset'}${r.headsign ? ' towards ' + r.headsign : ''}, ${BC.hm(r.start)} to ${BC.hm(r.end)}, stops ${r.firstStopId} to ${r.lastStopId}, vehicle ${row.label}` + (hasHard ? ', has conflict' : hasUnk ? ', unknown transfer' : '');
+        const interactive = !r.mate && !r.ghost;
+        barNodes.push(
+          s('g', {
+            class: cls,
+            'data-trip-id': r.id,
+            'data-block': row.id,
+            'data-row-idx': i,
+            'data-key': interactive ? 'blk ' + r.id : null,
+            role: interactive ? 'button' : 'img',
+            tabindex: interactive ? (selected ? '0' : '-1') : null,
+            'aria-label': aria,
+            'aria-pressed': interactive ? String(selected) : null,
+          },
+            s('title', {}, aria),
+            s('rect', { x: x1, y: barY, width: w, height: BAR_H, rx: 5, class: 'blk-bar-rect' }),
+            (r.mate || r.ghost) && hatch(x1 + 1, barY + 1, w - 2, BAR_H - 2, 8, r.ghost ? 'blk-stripe ghost' : 'blk-stripe'),
+            text && s('text', { x: x1 + 5, y: barY + 17, class: 'blk-bar-txt' }, text),
+            (hasHard || hasUnk) && w >= 18 && s('circle', { cx: x1 + w - 7, cy: barY + 7, r: 5.5, class: hasHard ? 'blk-badge bad' : 'blk-badge unk' }),
+            (hasHard || hasUnk) && w >= 18 && s('text', { x: x1 + w - 7, y: barY + 10.5, 'text-anchor': 'middle', class: 'blk-badge-txt', 'aria-hidden': 'true' }, hasHard ? '!' : '?')
+          )
+        );
+      }
+    });
+
+    const plot = s('svg', {
+      class: 'blk-plot',
+      width: m.wide,
+      height: high,
+      viewBox: `0 0 ${m.wide} ${high}`,
+      role: 'group',
+      'aria-label': `Fleet timeline Gantt chart: ${dayInfo.vehicles.length} vehicles, ${dayInfo.unassigned.length} unassigned trips, ${BC.hm(from)} to ${BC.hm(to)}.`,
+    },
+      s('g', { 'aria-hidden': 'true' },
+        s('rect', { x: 0, y: 0, width: m.wide, height: TOP, class: 'blk-header-bg' }),
+        ...rowBg, ...ticks, ...hours,
+        s('line', { x1: 0, y1: TOP, x2: m.wide, y2: TOP, class: 'blk-gridline' })
+      ),
+      s('g', { class: 'blk-links' }, ...linkNodes),
+      dropLayer,
+      s('g', { class: 'blk-bars' }, ...barNodes)
+    );
+
+    return { labels, plot };
+  }
+
+  return { gantt, dirArrow, mins };
+}());
+</script>
+<script>
+/* BlocksUI: interactive Vehicle Blocks & Fleet Timeline tab inside Timetable Studio (P13.0 + P13.1).
+   Shares the exact same edit snapshot, Undo/Redo history, date scope and verified ZIP export pipeline. */
+window.BlocksUI = (function () {
+  'use strict';
+
+  const BC = window.BlocksCore, BV = window.BlocksView, TC = window.TimesCore;
+  let drag = null;
+
+  const minsText = (sec) => {
+    const m = sec / 60;
+    return Number.isInteger(m) ? String(m) : (Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'));
+  };
+  const parseMins = (text) => {
+    const m = /^\s*(\d{1,3})(?::([0-5]\d))?\s*$/.exec(String(text || ''));
+    if (!m) return null;
+    const secs = (+m[1]) * 60 + (+(m[2] || 0));
+    return secs <= 720 * 60 ? secs : null;
+  };
+  const many = (n, one, more = one + 's') => n + ' ' + (n === 1 ? one : more);
+
+  function ensureState(M) {
+    if (!M.blk) {
+      M.blk = {
+        minLayover: 300,
+        deadheads: {},
+        mode: 'unassigned',
+        prefix: 'B',
+        scale: null,
+        selId: '',
+        dhFrom: '',
+        dhTo: '',
+        dhMin: '5',
+        dhBoth: true,
+        openDh: false,
+        openOld: false,
+        newBlockName: '',
+      };
+    }
+    return M.blk;
+  }
+
+  function compute(M, edit, scope) {
+    const cfg = ensureState(M);
+    const allTrips = M.data.trips;
+    const stops = M.feed.stops;
+    const routes = M.feed.routes;
+    const days = M.data.days;
+    const mates = M.data.mates;
+    const bCfg = { minLayover: cfg.minLayover, deadheads: cfg.deadheads, allBlocks: M.data.allBlocks || [] };
+    const dayInfo = M.dayList.length
+      ? BC.buildDay(M.day, allTrips, mates, edit, days, scope, stops, routes, bCfg, false)
+      : { day: M.day, vehicles: [], unassigned: [], conflicts: [], unknownTransfers: [], stats: { vehicleCount: 0, assignedTrips: 0, unassignedTrips: 0, conflictCount: 0, unknownTransferCount: 0, overlapCount: 0, deadheadConflictCount: 0, shortLayoverCount: 0, overnightCount: 0 } };
+    const survey = BC.survey(allTrips, mates, edit, days, scope, stops, routes, bCfg);
+    return { dayInfo, survey, bCfg };
+  }
+
+  function stopLabel(M, id) {
+    const s = M.feed.stops.find((x) => x.id === id);
+    return s ? s.name + ' [' + id + ']' : id;
+  }
+
+  function stopDrag() {
+    if (!drag) return;
+    const ls = drag.listeners;
+    drag = null;
+    for (const [type, fn] of ls) window.removeEventListener(type, fn, type === 'keydown');
+  }
+
+  function panel(ctx) {
+    const { M, h, btn, edit, change, scope, statusText, dateText, dates, show, find, jumpToTimetable, approval } = ctx;
+    const cfg = ensureState(M);
+    const { dayInfo, survey, bCfg } = M.blkData;
+    const st = dayInfo.stats;
+    const freshConflicts = survey.conflicts.filter((c) => c.fresh && c.type !== 'unknown_transfer');
+    const oldConflicts = survey.conflicts.filter((c) => !c.fresh && c.type !== 'unknown_transfer');
+    const unkFresh = survey.unknownTransfers.filter((c) => c.fresh);
+    const unkOld = survey.unknownTransfers.filter((c) => !c.fresh);
+
+    const editableRuns = [...dayInfo.vehicles.flatMap((v) => v.runs), ...dayInfo.unassigned].filter((r) => !r.mate && !r.ghost);
+    if (!editableRuns.some((r) => r.id === cfg.selId)) {
+      cfg.selId = editableRuns.length ? editableRuns[0].id : '';
+    }
+    const selRun = editableRuns.find((r) => r.id === cfg.selId) || null;
+
+    const usedIds = new Set(M.data.allBlocks || []);
+    for (const v of dayInfo.vehicles) usedIds.add(v.block);
+    for (const t of M.data.trips) if (t.block) usedIds.add(t.block);
+    for (const b of Object.values(edit().blocks || {})) if (b) usedIds.add(b);
+    for (const m of edit().made || []) if (m.block) usedIds.add(m.block);
+
+    const assignTrip = (tripId, targetBlock, focusKey) => {
+      const bad = BC.validateBlockId(targetBlock);
+      if (bad) { statusText(bad); return; }
+      const isMade = (edit().made || []).some((m) => m.id === tripId);
+      const trip = isMade
+        ? (edit().made || []).find((m) => m.id === tripId)
+        : M.data.trips.find((t) => t.id === tripId);
+      if (!trip) return;
+      const baseTrip = isMade ? M.data.trips.find((t) => t.id === trip.like) : trip;
+      if (baseTrip && baseTrip.frequency) {
+        statusText('Trip ' + tripId + ' repeats by frequency (frequencies.txt) and cannot be reassigned.');
+        return;
+      }
+      const next = BC.setTripBlock(edit(), trip, targetBlock, isMade);
+      cfg.selId = tripId;
+      change(next, 'Trip ' + tripId + ' assigned to ' + (targetBlock || 'Unassigned') + '.', focusKey || ('blk ' + tripId));
+    };
+
+    const runGenerate = () => {
+      const res = BC.generate(M.data.trips, M.data.mates, edit(), M.data.days, scope(), M.feed.stops, M.feed.routes, {
+        ...bCfg,
+        mode: cfg.mode,
+        prefix: cfg.prefix,
+      });
+      const notes = [
+        'Generated blocks: ' + many(res.assignedCount, 'trip') + ' assigned' + (res.createdBlocks.length ? ', ' + many(res.createdBlocks.length, 'new vehicle') : '') + '.',
+      ];
+      if (res.skippedFrequency.length) notes.push(many(res.skippedFrequency.length, 'frequency trip') + ' left unchanged.');
+      if (res.skippedProtected.length) notes.push(many(res.skippedProtected.length, 'referenced trip') + ' skipped (cannot split across dates).');
+      change(res.edit, notes.join(' '), 'blk generate');
+    };
+
+    const runClear = () => {
+      const res = BC.clearBlocks(edit(), M.data.trips, M.data.days, scope());
+      const note = 'Cleared vehicle blocks on ' + many(res.changed, 'trip') + '.' + (res.skippedProtected.length ? ' ' + many(res.skippedProtected.length, 'protected trip') + ' left unchanged.' : '');
+      change(res.edit, note, 'blk clear');
+    };
+
+    const setDh = (fromId, toId, raw, both) => {
+      if (raw === null) {
+        cfg.deadheads = BC.setDeadhead(cfg.deadheads, fromId, toId, null, both);
+        ctx.update('Removed deadhead ' + fromId + ' → ' + toId + '. It is now unknown (not assumed zero).', 'blk dh-summary');
+        return;
+      }
+      const secs = parseMins(raw);
+      if (secs === null) {
+        statusText('Write deadhead time as minutes or minutes:seconds (0 to 720), for example 5 or 0.');
+        return;
+      }
+      cfg.deadheads = BC.setDeadhead(cfg.deadheads, fromId, toId, secs, both);
+      ctx.update('Deadhead ' + fromId + (both ? ' ↔ ' : ' → ') + toId + ' set to ' + minsText(secs) + ' min.', 'blk dh-summary');
+    };
+
+    // Deadhead editor rows: all unknown pairs seen in survey + all configured pairs.
+    const lineStops = [...new Set(M.data.trips.flatMap((t) => t.stops))]
+      .map((i) => M.feed.stops[i])
+      .filter(Boolean)
+      .sort((a, b) => BC.compareId(a.id, b.id));
+    if (!cfg.dhFrom && lineStops.length) cfg.dhFrom = lineStops[0].id;
+    if (!cfg.dhTo && lineStops.length > 1) cfg.dhTo = lineStops[1].id;
+
+    const dhRows = [];
+    const seenPairs = new Set();
+    for (const u of survey.unknownPairs) {
+      const k = BC.deadheadKey(u.fromStopId, u.toStopId);
+      seenPairs.add(k);
+      const inp = h('input', { type: 'text', inputmode: 'numeric', value: '', placeholder: 'min', 'aria-label': 'Deadhead minutes from ' + u.fromStopId + ' to ' + u.toStopId, 'data-key': 'dh-in ' + u.fromStopId + '|' + u.toStopId });
+      dhRows.push(h('tr', {},
+        h('td', {}, stopLabel(M, u.fromStopId)),
+        h('td', {}, stopLabel(M, u.toStopId)),
+        h('td', {}, h('span', { class: 'match-tag open' }, 'Unknown — not assumed 0'), ' ', u.fresh ? '(new)' : '(in feed)'),
+        h('td', {}, inp, ' ', btn('Set', () => setDh(u.fromStopId, u.toStopId, inp.value, cfg.dhBoth), { 'data-key': 'dh-set ' + u.fromStopId + '|' + u.toStopId }))
+      ));
+    }
+    for (const [k, secs] of Object.entries(cfg.deadheads)) {
+      const [fromId, toId] = BC.parseDeadheadKey(k);
+      dhRows.push(h('tr', {},
+        h('td', {}, stopLabel(M, fromId)),
+        h('td', {}, stopLabel(M, toId)),
+        h('td', {}, h('span', { class: 'match-tag yes' }, minsText(secs) + ' min (configured)')),
+        h('td', {}, btn('Remove', () => setDh(fromId, toId, null, false), { 'data-key': 'dh-del ' + fromId + '|' + toId }))
+      ));
+    }
+
+    // Selected trip accessible reassignment panel
+    const vehicleOptions = dayInfo.vehicles.map((v) => v.block);
+    if (selRun && selRun.block && !vehicleOptions.includes(selRun.block)) vehicleOptions.push(selRun.block);
+    vehicleOptions.sort(BC.compareId);
+    const makeNewId = () => BC.nextBlockId(new Set(usedIds), cfg.prefix);
+
+    const onePanel = () => {
+      if (!selRun) return h('section', { id: 'blocks-one', class: 'blk-one' }, h('p', {}, 'No editable trip on ' + dateText(M.day) + '.'));
+      const curIdx = selRun.block ? vehicleOptions.indexOf(selRun.block) : vehicleOptions.length;
+      const allLanes = [...vehicleOptions, ''];
+      const moveLane = (delta, key) => {
+        const idx = allLanes.indexOf(selRun.block);
+        const nextIdx = Math.max(0, Math.min(allLanes.length - 1, (idx < 0 ? allLanes.length - 1 : idx) + delta));
+        if (nextIdx !== idx) assignTrip(selRun.id, allLanes[nextIdx], key);
+      };
+      const tripsConflicts = (survey.byTrip.get(selRun.id) || []).filter((c) => c.block === selRun.block && c.days.includes(M.day));
+      const newId = makeNewId();
+      const customInp = h('input', { type: 'text', value: cfg.newBlockName, placeholder: newId, maxlength: '64', 'aria-label': 'Custom vehicle block ID', 'data-key': 'blk custom-id', oninput: (e) => { cfg.newBlockName = e.target.value; } });
+      return h('section', { id: 'blocks-one', class: 'blk-one', 'aria-labelledby': 'blocks-one-title' },
+        h('h4', { id: 'blocks-one-title' }, (selRun.made ? 'New trip ' : 'Trip ') + selRun.id + ' · ' + (selRun.routeShort || selRun.routeId) + ' ' + BV.dirArrow(selRun.direction) + ' ' + BC.hm(selRun.start) + '–' + BC.hm(selRun.end)),
+        h('p', {}, [
+          selRun.headsign ? 'Towards ' + selRun.headsign : '',
+          'Stops: ' + stopLabel(M, selRun.firstStopId) + ' → ' + stopLabel(M, selRun.lastStopId),
+          'Service ' + selRun.service,
+          selRun.rawEnd >= BC.DAY ? 'Overnight (ends ' + BC.hm(selRun.rawEnd) + ')' : '',
+          selRun.frequency ? 'Frequency trip (protected)' : '',
+        ].filter(Boolean).join(' · ')),
+        tripsConflicts.length > 0 && h('p', { class: 'match-note' }, tripsConflicts.map((c) => conflictText(c)).join(' ')),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Assign to vehicle',
+            h('select', { 'data-key': 'blk assign-select', disabled: selRun.frequency, onchange: (e) => {
+              const val = e.target.value;
+              assignTrip(selRun.id, val === '__NEW__' ? makeNewId() : val, 'blk assign-select');
+            } },
+              h('option', { value: '', selected: selRun.block === '' }, 'Unassigned'),
+              vehicleOptions.map((bid) => h('option', { value: bid, selected: selRun.block === bid }, bid)),
+              h('option', { value: '__NEW__' }, '+ New vehicle (' + newId + ')')
+            )
+          ),
+          h('label', {}, 'Or custom ID', customInp),
+          btn('Assign ID', () => {
+            const name = (cfg.newBlockName || '').trim() || makeNewId();
+            cfg.newBlockName = '';
+            assignTrip(selRun.id, name, 'blk assign-select');
+          }, { 'data-key': 'blk assign-custom', disabled: selRun.frequency })
+        ),
+        h('div', { class: 'pdf-actions' },
+          btn('Move up a vehicle', () => moveLane(-1, 'blk move-up'), { 'data-key': 'blk move-up', disabled: selRun.frequency || curIdx <= 0 }),
+          btn('Move down a vehicle', () => moveLane(1, 'blk move-down'), { 'data-key': 'blk move-down', disabled: selRun.frequency || selRun.block === '' }),
+          btn('New vehicle (' + newId + ')', () => assignTrip(selRun.id, newId, 'blk ' + selRun.id), { 'data-key': 'blk new-vehicle', disabled: selRun.frequency }),
+          btn('Unassign', () => assignTrip(selRun.id, '', 'blk ' + selRun.id), { 'data-key': 'blk unassign', disabled: selRun.frequency || !selRun.block }),
+          !selRun.mate && btn('Open in Timetable', () => jumpToTimetable(selRun), { 'data-key': 'blk to-timetable' })
+        )
+      );
+    };
+
+    const conflictText = (c) => {
+      const pair = c.ids[0] + ' and ' + c.ids[1] + (c.before ? ' (from day before)' : '');
+      if (c.type === 'overlap') return 'Overlap on ' + c.block + ': ' + pair + ' (' + BV.mins(c.gap) + ').';
+      if (c.type === 'deadhead_conflict') return 'Insufficient deadhead on ' + c.block + ': ' + pair + ' (' + c.fromStopId + ' → ' + c.toStopId + ', gap ' + BV.mins(c.gap) + ', deadhead ' + BV.mins(c.deadhead) + ').';
+      if (c.type === 'short_layover') return 'Layover too short on ' + c.block + ': ' + pair + ' (' + BV.mins(c.layover) + ' left after ' + BV.mins(c.deadhead || 0) + ' deadhead).';
+      return 'Unknown transfer on ' + c.block + ': ' + pair + ' (' + c.fromStopId + ' → ' + c.toStopId + ', gap ' + BV.mins(c.gap) + '; deadhead not configured).';
+    };
+
+    const conflictList = (list, id) => h('ul', { class: 'studio-clashes', id },
+      list.slice(0, 60).map((c, i) => {
+        const go = () => {
+          const d = c.days.includes(M.day) ? M.day : c.days.find((x) => M.dayList.includes(x));
+          if (d !== undefined) M.day = d;
+          const target = c.ids.find((x) => x !== c.before && M.data.trips.some((t) => t.id === x)) || c.ids.find((x) => x !== c.before) || c.ids[0];
+          cfg.selId = target;
+          ctx.update('', 'blk ' + target);
+        };
+        return h('li', { 'data-type': c.type },
+          h('span', { class: 'match-tag ' + (c.fresh ? 'open' : 'yes') }, c.fresh ? 'New' : 'In feed'), ' ',
+          conflictText(c),
+          h('small', {}, ' ' + dates(c.days) + ' '),
+          btn('Show', go, { 'data-key': 'blk-show ' + id + i, 'aria-label': 'Show conflict ' + (i + 1) })
+        );
+      }),
+      list.length > 60 && h('p', {}, 'Only the first 60 of ' + list.length + ' are shown.')
+    );
+
+    const zoomTool = (sign, label, onclick) => btn(sign, onclick, { 'data-key': 'blk-zoom ' + label, 'aria-label': label, title: label });
+    const zoomBy = (factor) => {
+      if (!M.blkDraw) return;
+      const box = document.getElementById('blocks-scroll');
+      const midT = factor ? M.blkDraw.from + ((box.scrollLeft + box.clientWidth / 2 - 16) / M.blkDraw.scale) * 60 : null;
+      cfg.scale = factor ? Math.max(M.blkDraw.fit, M.blkDraw.scale * factor) : null;
+      show();
+      if (midT !== null && M.blkDraw) {
+        const next = document.getElementById('blocks-scroll');
+        if (next) next.scrollLeft = M.blkDraw.x(midT) - next.clientWidth / 2;
+      }
+    };
+    const pan = (by) => { const box = document.getElementById('blocks-scroll'); if (box) box.scrollLeft += by * box.clientWidth * 0.7; };
+
+    return [
+      h('h3', {}, 'Vehicle Blocks & Fleet Timeline'),
+      h('p', {}, 'Manage GTFS block_id across both directions of this line on ' + dateText(M.day) + '. Same-stop transitions assume 0 deadhead; different-stop transitions are flagged as unknown until you configure deadhead time. Unrelated lines, trips and calendars stay untouched.'),
+      h('div', { class: 'update-counts blk-stats', role: 'region', 'aria-label': 'Fleet summary' },
+        h('div', { class: 'ok' }, h('b', { id: 'blk-stat-vehicles' }, String(st.vehicleCount)), h('span', {}, 'Vehicles (' + dateText(M.day).split(' ').slice(0, 3).join(' ') + ')')),
+        h('div', {}, h('b', { id: 'blk-stat-assigned' }, String(st.assignedTrips)), h('span', {}, 'Assigned trips')),
+        h('div', { class: st.unassignedTrips ? 'unk' : 'ok' }, h('b', { id: 'blk-stat-unassigned' }, String(st.unassignedTrips)), h('span', {}, 'Unassigned trips')),
+        h('div', { class: st.conflictCount ? 'bad' : 'ok' }, h('b', { id: 'blk-stat-conflicts' }, String(st.conflictCount)), h('span', {}, 'Conflicts on date')),
+        h('div', { class: st.unknownTransferCount ? 'unk' : 'ok' }, h('b', { id: 'blk-stat-unknown' }, String(st.unknownTransferCount)), h('span', {}, 'Unknown transfers'))
+      ),
+      h('div', { class: 'blk-controls' },
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Min layover (min)',
+            h('input', { type: 'text', inputmode: 'numeric', value: minsText(cfg.minLayover), 'data-key': 'blk min-layover', autocomplete: 'off', onchange: (e) => {
+              const s = parseMins(e.target.value);
+              if (s === null || s > 120 * 60) { statusText('Write minimum layover between 0 and 120 minutes.'); return; }
+              cfg.minLayover = s;
+              ctx.update('Minimum layover set to ' + minsText(s) + ' min.', 'blk min-layover');
+            } })
+          ),
+          h('label', {}, 'Generator mode',
+            h('select', { 'data-key': 'blk mode', onchange: (e) => { cfg.mode = e.target.value; } },
+              h('option', { value: 'unassigned', selected: cfg.mode === 'unassigned' }, 'Assign unassigned trips only'),
+              h('option', { value: 'rebuild', selected: cfg.mode === 'rebuild' }, 'Rebuild line blocks')
+            )
+          ),
+          h('label', {}, 'Block ID prefix',
+            h('input', { type: 'text', value: cfg.prefix, maxlength: '16', 'data-key': 'blk prefix', oninput: (e) => { cfg.prefix = e.target.value; } })
+          )
+        ),
+        h('div', { class: 'pdf-actions' },
+          btn('Generate feasible blocks', runGenerate, { 'data-key': 'blk generate', class: 'primary' }),
+          btn('Clear line blocks', runClear, { 'data-key': 'blk clear' })
+        ),
+        h('p', { class: 'update-hint' }, 'Deterministic earliest-available-vehicle chaining across all selected dates (no optimization). Never chains different stops without a configured deadhead.')
+      ),
+      h('details', { class: 'blk-deadheads', open: cfg.openDh, ontoggle: (e) => { cfg.openDh = e.target.open; } },
+        h('summary', { 'data-key': 'blk dh-summary' }, 'Deadhead times (' + Object.keys(cfg.deadheads).length + ' configured, ' + survey.unknownPairs.length + ' unknown)'),
+        h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: cfg.dhBoth, 'data-key': 'blk dh-both', onchange: (e) => { cfg.dhBoth = e.target.checked; } }), 'Apply new deadheads in both directions (A → B and B → A)'),
+        dhRows.length > 0 && h('div', { class: 'pdf-scroll' },
+          h('table', { class: 'blk-dh-table' },
+            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'From stop'), h('th', { scope: 'col' }, 'To stop'), h('th', { scope: 'col' }, 'Status'), h('th', { scope: 'col' }, 'Action'))),
+            h('tbody', {}, dhRows)
+          )
+        ),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'From stop',
+            h('select', { 'data-key': 'blk dh-from', onchange: (e) => { cfg.dhFrom = e.target.value; } },
+              lineStops.map((s) => h('option', { value: s.id, selected: cfg.dhFrom === s.id }, s.name + ' [' + s.id + ']'))
+            )
+          ),
+          h('label', {}, 'To stop',
+            h('select', { 'data-key': 'blk dh-to', onchange: (e) => { cfg.dhTo = e.target.value; } },
+              lineStops.map((s) => h('option', { value: s.id, selected: cfg.dhTo === s.id }, s.name + ' [' + s.id + ']'))
+            )
+          ),
+          h('label', {}, 'Minutes',
+            h('input', { type: 'text', inputmode: 'numeric', value: cfg.dhMin, 'data-key': 'blk dh-min', oninput: (e) => { cfg.dhMin = e.target.value; } })
+          ),
+          btn('Add deadhead', () => setDh(cfg.dhFrom, cfg.dhTo, cfg.dhMin, cfg.dhBoth), { 'data-key': 'blk dh-add' })
+        )
+      ),
+      h('section', { 'aria-labelledby': 'blocks-gantt-title' },
+        h('h4', { id: 'blocks-gantt-title' }, 'Fleet timeline Gantt · ' + dateText(M.day)),
+        h('div', { class: 'pdf-actions route-tools' },
+          zoomTool('+', 'Zoom in', () => zoomBy(1.6)),
+          zoomTool('−', 'Zoom out', () => zoomBy(1 / 1.6)),
+          btn('Whole day', () => zoomBy(0), { 'data-key': 'blk-zoom whole' }),
+          zoomTool('←', 'Earlier', () => pan(-1)),
+          zoomTool('→', 'Later', () => pan(1))
+        ),
+        h('div', { id: 'blocks-gantt', class: 'blk-gantt-wrap' }),
+        h('ul', { class: 'update-key', 'aria-label': 'Timeline legend' },
+          h('li', {}, h('span', { class: 'blk-legend-chip dir0', 'aria-hidden': 'true' }), 'Direction 0 (→)'),
+          h('li', {}, h('span', { class: 'blk-legend-chip dir1', 'aria-hidden': 'true' }), 'Direction 1 (←)'),
+          h('li', {}, h('span', { class: 'blk-legend-chip mate', 'aria-hidden': 'true' }), 'Other line (read-only)'),
+          h('li', {}, h('span', { class: 'blk-legend-chip ghost', 'aria-hidden': 'true' }), 'Overnight from day before'),
+          h('li', {}, h('span', { class: 'blk-legend-chip layover', 'aria-hidden': 'true' }), 'Layover'),
+          h('li', {}, h('span', { class: 'blk-legend-chip deadhead', 'aria-hidden': 'true' }), 'Deadhead (configured)'),
+          h('li', {}, h('span', { class: 'blk-legend-chip unk', 'aria-hidden': 'true' }), 'Unknown transfer (?)'),
+          h('li', {}, h('span', { class: 'blk-legend-chip bad', 'aria-hidden': 'true' }), 'Conflict (!)')
+        ),
+        h('p', { class: 'update-hint', id: 'blocks-gantt-help' }, 'Drag a trip bar up or down across vehicles to reassign it. Keyboard: Arrow keys move between trips, Shift+ArrowUp/ArrowDown reassigns the trip across vehicles, Enter opens the assignment panel below. Escape cancels a drag.')
+      ),
+      onePanel(),
+      h('h3', {}, 'Conflicts & unknown transfers (all selected dates)'),
+      h('div', { class: 'studio-steps' },
+        freshConflicts.length > 0
+          ? h('div', { class: 'pdf-box wrong', id: 'blk-fresh-box' }, h('p', {}, h('b', {}, many(freshConflicts.length, 'new conflict') + ' — export blocked until resolved.')), conflictList(freshConflicts, 'blk-fresh'))
+          : h('div', { class: 'pdf-box done' }, h('p', {}, 'No new overlap, deadhead or layover conflicts.')),
+        unkFresh.length > 0 && h('div', { class: 'pdf-box must', id: 'blk-unk-box' }, h('p', {}, h('b', {}, many(unkFresh.length, 'new unknown transfer') + ' (deadhead not configured; never assumed zero).')), conflictList(unkFresh, 'blk-unk-fresh')),
+        (oldConflicts.length > 0 || unkOld.length > 0) && h('details', { open: cfg.openOld, ontoggle: (e) => { cfg.openOld = e.target.open; } },
+          h('summary', { 'data-key': 'blk old-summary' }, 'Already in the feed: ' + oldConflicts.length + ' conflicts, ' + unkOld.length + ' unknown transfers'),
+          oldConflicts.length > 0 && conflictList(oldConflicts, 'blk-old'),
+          unkOld.length > 0 && conflictList(unkOld, 'blk-unk-old')
+        )
+      ),
+      approval(),
+    ];
+  }
+
+  function drawGantt(ctx) {
+    const { M, edit, change, scope, statusText } = ctx;
+    const host = document.getElementById('blocks-gantt');
+    if (!host || !M.blkData) return;
+    stopDrag();
+    const cfg = ensureState(M);
+    const oldScroll = document.getElementById('blocks-scroll');
+    const prevLeft = oldScroll ? oldScroll.scrollLeft : 0;
+    const wide = Math.max(260, (host.parentElement ? host.parentElement.clientWidth : innerWidth - 48));
+    const m = {
+      dayInfo: M.blkData.dayInfo,
+      selId: cfg.selId,
+      conflictsByTrip: M.blkData.survey.byTrip,
+      width: wide,
+      scale: cfg.scale,
+      narrow: innerWidth <= 820,
+    };
+    const { labels, plot } = BV.gantt(m);
+    M.blkDraw = m;
+    const scrollBox = document.createElement('div');
+    scrollBox.id = 'blocks-scroll';
+    scrollBox.className = 'blk-scroll';
+    scrollBox.append(plot);
+    host.replaceChildren(labels, scrollBox);
+    scrollBox.scrollLeft = prevLeft;
+
+    const selectTrip = (tripId, focus = true) => {
+      cfg.selId = tripId;
+      ctx.show(focus ? 'blk ' + tripId : undefined);
+    };
+
+    const assignTrip = (tripId, targetBlock) => {
+      const isMade = (edit().made || []).some((x) => x.id === tripId);
+      const trip = isMade ? (edit().made || []).find((x) => x.id === tripId) : M.data.trips.find((t) => t.id === tripId);
+      if (!trip) return;
+      const baseTrip = isMade ? M.data.trips.find((t) => t.id === trip.like) : trip;
+      if (baseTrip && baseTrip.frequency) { statusText('Trip ' + tripId + ' repeats by frequency (frequencies.txt) and cannot be reassigned.'); return; }
+      cfg.selId = tripId;
+      change(BC.setTripBlock(edit(), trip, targetBlock, isMade), 'Trip ' + tripId + ' moved to ' + (targetBlock || 'Unassigned') + '.', 'blk ' + tripId);
+    };
+
+    // Click & pointer drag across vehicle lanes
+    plot.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      const bar = e.target.closest('.blk-bar[data-trip-id]');
+      if (!bar || bar.classList.contains('mate') || bar.classList.contains('ghost')) return;
+      const tripId = bar.dataset.tripId;
+      const origIdx = +bar.dataset.rowIdx;
+      const touch = e.pointerType === 'touch';
+      // On touch, drag only from an already-selected bar so normal scrolling works.
+      if (touch && tripId !== cfg.selId) {
+        const sx = e.clientX, sy = e.clientY;
+        const onUp = (u) => {
+          window.removeEventListener('pointerup', onUp);
+          if (Math.hypot(u.clientX - sx, u.clientY - sy) < 10) selectTrip(tripId, true);
+        };
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
+      e.preventDefault();
+      const rect = plot.getBoundingClientRect();
+      const dropLayer = plot.querySelector('.blk-drop-layer');
+      const startY = e.clientY;
+      const origBlock = m.rows[origIdx].id;
+      let targetIdx = origIdx, moved = false;
+
+      const drawPreview = (idx) => {
+        if (!dropLayer) return;
+        const row = m.rows[idx];
+        const y = m.rowY(idx);
+        const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        r.setAttribute('x', '0');
+        r.setAttribute('y', String(y));
+        r.setAttribute('width', String(m.wide));
+        r.setAttribute('height', '44');
+        r.setAttribute('class', 'blk-drop-target');
+        dropLayer.replaceChildren(r);
+        statusText('Release to move trip ' + tripId + ' to ' + row.label + '. Press Escape to cancel.');
+      };
+
+      const onMove = (ev) => {
+        if (!drag || ev.pointerId !== drag.pointer) return;
+        if (!moved && Math.abs(ev.clientY - startY) < 6) return;
+        moved = true;
+        const localY = ev.clientY - plot.getBoundingClientRect().top;
+        const nextIdx = m.rowAtY(localY);
+        if (nextIdx !== targetIdx && nextIdx >= 0) {
+          targetIdx = nextIdx;
+          drawPreview(targetIdx);
+        }
+      };
+
+      const onUp = (ev) => {
+        if (!drag || ev.pointerId !== drag.pointer) return;
+        const didMove = moved, toIdx = targetIdx;
+        stopDrag();
+        if (didMove && toIdx >= 0 && m.rows[toIdx].id !== origBlock) {
+          assignTrip(tripId, m.rows[toIdx].id);
+        } else if (didMove) {
+          if (dropLayer) dropLayer.replaceChildren();
+          statusText('Trip ' + tripId + ' stayed on ' + (origBlock || 'Unassigned') + '.');
+        } else {
+          selectTrip(tripId, true);
+        }
+      };
+
+      const onCancel = (ev) => {
+        if (!drag) return;
+        if (ev.type === 'keydown' && ev.key !== 'Escape') return;
+        if (ev.type === 'pointercancel' && ev.pointerId !== drag.pointer) return;
+        if (ev.type === 'keydown') { ev.preventDefault(); ev.stopPropagation(); }
+        stopDrag();
+        if (dropLayer) dropLayer.replaceChildren();
+        statusText('Reassignment cancelled. Nothing changed.');
+      };
+
+      const listeners = [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onCancel], ['keydown', onCancel]];
+      drag = { pointer: e.pointerId, listeners };
+      plot.setPointerCapture(e.pointerId);
+      for (const [type, fn] of listeners) window.addEventListener(type, fn, type === 'keydown');
+    });
+
+    // Keyboard navigation & accessible Shift+Arrow reassignment
+    plot.addEventListener('keydown', (e) => {
+      const bar = e.target.closest('.blk-bar[data-trip-id]');
+      if (!bar || drag || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tripId = bar.dataset.tripId;
+      const rowIdx = +bar.dataset.rowIdx;
+      const row = m.rows[rowIdx];
+      if (!row) return;
+      const interactiveInRow = row.runs.filter((r) => !r.mate && !r.ghost);
+      const pos = interactiveInRow.findIndex((r) => r.id === tripId);
+
+      if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        const toIdx = Math.max(0, Math.min(m.rows.length - 1, rowIdx + (e.key === 'ArrowUp' ? -1 : 1)));
+        if (toIdx !== rowIdx) assignTrip(tripId, m.rows[toIdx].id);
+        return;
+      }
+      if (e.key === 'ArrowLeft' && pos > 0) {
+        e.preventDefault(); selectTrip(interactiveInRow[pos - 1].id, true);
+      } else if (e.key === 'ArrowRight' && pos >= 0 && pos < interactiveInRow.length - 1) {
+        e.preventDefault(); selectTrip(interactiveInRow[pos + 1].id, true);
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
+        e.preventDefault();
+        const step = e.key === 'ArrowUp' ? -1 : 1;
+        for (let i = rowIdx + step; i >= 0 && i < m.rows.length; i += step) {
+          const list = m.rows[i].runs.filter((r) => !r.mate && !r.ghost);
+          if (list.length) {
+            const cur = interactiveInRow[pos];
+            const best = list.reduce((a, b) => (Math.abs(b.start - cur.start) < Math.abs(a.start - cur.start) ? b : a));
+            selectTrip(best.id, true);
+            break;
+          }
+        }
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const sel = ctx.find('blk assign-select');
+        if (sel) sel.focus();
+      }
+    });
+  }
+
+  return { ensureState, compute, panel, drawGantt, stopDrag };
+}());
+</script>
+<!-- vehicle-blocks:end -->
 <!-- timetable-studio:start (built by builder/offline/pdf/build.mjs) -->
 <style>
 /* The rest comes from ../update/update-ui.css, which covers all three screens. */
@@ -12958,13 +14561,15 @@ window.RouteEditor = (function () {
   /* ---------- edits ---------- */
   /* trips: {trip of the feed: record}, made: [{id, like: trip of the feed, base: {arr, dep}, ...record}].
      A record is {arr, dep, how, pct, dwell}. how says for each stop who set the time: '' feed or copy, 'moved', 'rule' or 'hand'. */
-  const start = () => ({ trips: {}, made: [], count: 0 });
+  const start = () => ({ trips: {}, made: [], count: 0, blocks: {} });
   const plain = (v) => ({ arr: v.arr, dep: v.dep, how: v.arr.map(() => ''), pct: 100, dwell: {} });
   function get(edit, group, id) {
     const m = edit.made.find((x) => x.id === id), trip = group.byId.get(m ? m.like : id);
     if (!trip) return null;
     const rec = m || edit.trips[id] || plain(trip);
-    return { id, made: Boolean(m), trip, base: m ? m.base : { arr: trip.arr, dep: trip.dep }, arr: rec.arr, dep: rec.dep, how: rec.how, pct: rec.pct, dwell: rec.dwell, rows: group.rows.get(trip.id), changed: Boolean(m) || Boolean(edit.trips[id]) };
+    const hasBlock = m ? Boolean(m.block) : Boolean(edit.blocks && Object.prototype.hasOwnProperty.call(edit.blocks, id));
+    const block = m ? (m.block || '') : (edit.blocks && Object.prototype.hasOwnProperty.call(edit.blocks, id) ? edit.blocks[id] : (trip.block || ''));
+    return { id, made: Boolean(m), trip, base: m ? m.base : { arr: trip.arr, dep: trip.dep }, arr: rec.arr, dep: rec.dep, how: rec.how, pct: rec.pct, dwell: rec.dwell, rows: group.rows.get(trip.id), block, blockChanged: !m && hasBlock && block !== (trip.block || ''), changed: Boolean(m) || Boolean(edit.trips[id]) || hasBlock };
   }
   function put(edit, group, id, change) {
     const now = get(edit, group, id), rec = { arr: now.arr, dep: now.dep, how: now.how, pct: now.pct, dwell: now.dwell, ...change };
@@ -12977,19 +14582,25 @@ window.RouteEditor = (function () {
   const reset = (edit, ids) => { const trips = { ...edit.trips }; for (const id of ids) delete trips[id]; return { ...edit, trips }; };
   const discard = (edit, ids) => ({ ...edit, made: edit.made.filter((m) => !ids.includes(m.id)) });
   // Only the changes of these departures, for example those that are approved.
-  const only = (edit, ids) => ({ ...edit, trips: Object.fromEntries(Object.entries(edit.trips).filter(([id]) => ids.has(id))), made: edit.made.filter((m) => ids.has(m.id)) });
+  const only = (edit, ids) => ({
+    ...edit,
+    trips: Object.fromEntries(Object.entries(edit.trips).filter(([id]) => ids.has(id))),
+    blocks: Object.fromEntries(Object.entries(edit.blocks || {}).filter(([id]) => ids.has(id))),
+    made: edit.made.filter((m) => ids.has(m.id)),
+  });
   const sameMap = (a, b) => {
     if (a === b) return true;
     const ka = Object.keys(a), kb = Object.keys(b);
     return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
   };
   const sameRec = (a, b) => equal(a.arr, b.arr) && equal(a.dep, b.dep) && equal(a.how, b.how) && a.pct === b.pct && sameMap(a.dwell, b.dwell);
-  // Compares meaningful edit state (times, metadata and manual protection), ignoring object identity and discarded ID counter.
+  // Compares meaningful edit state (times, blocks, metadata and manual protection), ignoring object identity and discarded ID counter.
   function sameEdit(a, b) {
     if (a === b) return true;
     const ka = Object.keys(a.trips), kb = Object.keys(b.trips);
     if (ka.length !== kb.length || !ka.every((k) => Object.prototype.hasOwnProperty.call(b.trips, k) && sameRec(a.trips[k], b.trips[k]))) return false;
-    return a.made.length === b.made.length && a.made.every((m, i) => { const n = b.made[i]; return m.id === n.id && m.like === n.like && equal(m.base.arr, n.base.arr) && equal(m.base.dep, n.base.dep) && sameRec(m, n); });
+    if (!sameMap(a.blocks || {}, b.blocks || {})) return false;
+    return a.made.length === b.made.length && a.made.every((m, i) => { const n = b.made[i]; return m.id === n.id && m.like === n.like && (m.block || '') === (n.block || '') && equal(m.base.arr, n.base.arr) && equal(m.base.dep, n.base.dep) && sameRec(m, n); });
   }
 
   const add = (list, by, from = 0) => list.map((t, k) => (t === null || k < from ? t : t + by));
@@ -13068,7 +14679,7 @@ window.RouteEditor = (function () {
       const all = days.get(t.service) || new Set(), rec = edit.trips[t.id];
       if (!rec) take(begin(t), all); else { take(begin(rec), daysOf(t, days, scope)); if (scope) take(begin(t), new Set([...all].filter((d) => !scope.has(d)))); }
     }
-    for (const m of edit.made) if (group.byId.get(m.like).stops.join() === key) take(begin(m), daysOf(group.byId.get(m.like), days, scope));
+    for (const m of edit.made) { const mb = group.byId.get(m.like); if (mb && mb.stops.join() === key) take(begin(m), daysOf(mb, days, scope)); }
     for (const t of times) {
       if ((taken.get(minute(t)) || []).some((set) => [...mine].some((d) => set.has(d)))) { skipped.push(t); continue; }
       const count = edit.count + 1, at0 = (v) => ({ arr: add(v.arr, t - begin(v)), dep: add(v.dep, t - begin(v)) }), times = at0(from), m = { id: '+' + count, like: from.trip.id, ...(own ? { base: times, ...plain(times) } : { base: at0(from.base), ...times, how: from.how.map((h) => (h === 'rule' ? h : '')), pct: from.pct, dwell: from.dwell }) };
@@ -13114,7 +14725,7 @@ window.RouteEditor = (function () {
   function runs(edit, group, day, { days, scope, old = false }) {
     const inside = !scope || scope.has(day), out = [];
     for (const t of group.trips) if ((days.get(t.service) || new Set()).has(day)) out.push(get(inside && !old ? edit : { trips: {}, made: [] }, group, t.id));
-    if (!old && inside) for (const m of edit.made) if (days.get(group.byId.get(m.like).service).has(day)) out.push(get(edit, group, m.id));
+    if (!old && inside) for (const m of edit.made) { const mb = group.byId.get(m.like); if (mb && days.get(mb.service).has(day)) out.push(get(edit, group, m.id)); }
     return out.sort((a, b) => begin(a) - begin(b) || (a.id < b.id ? -1 : 1));
   }
   const timeAt = (v, row) => { const k = v.rows.indexOf(row); return k < 0 ? null : at(v, k); };
@@ -13163,9 +14774,9 @@ window.RouteEditor = (function () {
     for (const { a, b, ...g } of gaps) if (g.state === 'close' && !(a.before && b.before) && !same.has(a.id + '|' + b.id) && !same.has(b.id + '|' + a.id)) put('close', a, b, { row: options.row, time: g.time, gap: g.gap, tag: g.gap });
     for (const g of headways(list, options).gaps) if (g.state === 'irregular') put('gap', g.a, g.b, { row: options.row, time: g.time, gap: g.gap, tag: g.gap });
     for (const v of list) {
-      if (!v.changed || v.made || !v.trip.block) continue;
+      if (!v.changed || v.made || !v.block) continue;
       const now = Core.span(v), was = Core.span(v.trip), hit = (x, y) => x[0] < y[1] && y[0] < x[1];
-      for (const m of others) if (m.block === v.trip.block && m.id !== v.id && !(by.has(m.id) && by.get(m.id).changed && m.id < v.id)) { const span = by.has(m.id) ? Core.span(by.get(m.id)) : m.span; if (hit(now, span) && !hit(was, m.span)) put('block', v, m, { row: v.rows[0], time: now[0], block: m.block }); }
+      for (const m of others) if (m.block === v.block && m.id !== v.id && !(by.has(m.id) && by.get(m.id).changed && m.id < v.id)) { const span = by.has(m.id) ? Core.span(by.get(m.id)) : m.span; if (hit(now, span) && !hit(was, m.span)) put('block', v, m, { row: v.rows[0], time: now[0], block: m.block }); }
     }
     return out;
   }
@@ -13192,29 +14803,40 @@ window.RouteEditor = (function () {
   }
 
   /* ---------- items ---------- */
-  // One item for each departure that changes or is new, on its own dates inside the scope (null: all of them).
-  function items(edit, group, { days, scope = null, stops, type }) {
+  // One item for each departure that changes (times and/or vehicle block) or is new, on its own dates inside the scope (null: all of them).
+  function items(edit, group, { days, scope = null, stops, type, blockErrors = null }) {
     const out = [];
-    for (const id of [...Object.keys(edit.trips), ...edit.made.map((m) => m.id)]) {
+    const blockIds = Object.keys(edit.blocks || {}).filter((id) => group.byId.has(id));
+    const madeIds = edit.made.filter((m) => group.byId.has(m.like)).map((m) => m.id);
+    const timeIds = Object.keys(edit.trips).filter((id) => group.byId.has(id));
+    for (const id of [...new Set([...timeIds, ...blockIds, ...madeIds])]) {
       const v = get(edit, group, id), { trip } = v, all = days.get(trip.service) || new Set(), on = Core.sorted(daysOf(trip, days, scope)), part = on.length < all.size, notes = [];
       if (!on.length) continue;
+      const hasBlockEdit = !v.made && Boolean(edit.blocks && Object.prototype.hasOwnProperty.call(edit.blocks, id));
       const it = { id: 'times|' + id, kind: v.made ? 'added' : 'changed', route: trip.route, update: null, trip: v.made ? null : trip, ...(v.made ? { like: trip } : {}), days: on, notes, blocked: '', studio: id }, reject = (text) => { it.blocked = it.blocked || text; };
       if (trip.frequency) reject(v.made ? 'The copied trip repeats by frequency (frequencies.txt), so it cannot be copied here.' : 'This trip repeats by frequency (frequencies.txt), which cannot be changed here.');
       if (!v.made && trip.refs.length && part) reject('Other files refer to this trip (' + trip.refs.join(', ') + '), so it cannot be changed on only some of its dates.');
       for (const p of check(v, stops, type).problems) reject(p);
+      if (blockErrors) {
+        const wantBlk = v.made ? (v.block || '') : (hasBlockEdit ? v.block : undefined);
+        if (wantBlk !== undefined) for (const err of blockErrors(id, wantBlk)) reject(err);
+      }
       if (v.made) {
         const first = begin(v), same = (x) => begin(x) === first, twin = [...group.trips.filter((t) => same(edit.trips[t.id] || t)), ...edit.made.filter((m) => m.id !== id && same(m))].map((x) => get(edit, group, x.id)).find((x) => equal(x.trip.stops, trip.stops) && equal(x.arr, v.arr) && equal(x.dep, v.dep) && daysOf(x.trip, days, scope).size && on.some((d) => daysOf(x.trip, days, scope).has(d)));
         if (twin) reject('The same departure is already there (' + (twin.made ? 'new ' : 'trip ') + twin.id + ').');
-        notes.push('Copies the stops, route shape and other details of trip ' + trip.id + ', also a trip number if the feed has one. It has no vehicle block.');
+        notes.push('Copies the stops, route shape and other details of trip ' + trip.id + ', also a trip number if the feed has one.' + (v.block ? ' Assigned to vehicle block ' + v.block + '.' : ' It has no vehicle block.'));
       } else {
         if (v.arr.some((t, k) => trip.tp && trip.tp[k] === '1' && t !== trip.arr[k])) notes.push('A timing point of the feed gets a new time.');
+        if (hasBlockEdit) notes.push('Vehicle block: ' + (trip.block || 'unassigned') + ' → ' + (v.block || 'unassigned') + '.');
         if (trip.refs.length) notes.push('Other files refer to this trip (' + trip.refs.join(', ') + '). Check them after the update.');
         if (part) notes.push('On ' + (all.size - on.length) + ' other dates this trip stays as it is.');
       }
       if (v.how.includes('rule')) notes.push('Times were calculated from ' + [v.pct !== 100 && 'a journey time of ' + v.pct + '%', Object.keys(v.dwell).length > 0 && 'a dwell that you set'].filter(Boolean).join(' and ') + '.');
       const n = trip.stops.length, none = Array(n).fill(false);
       // "exact" keeps the text of times that stay the same.
-      it.next = { arr: v.arr, dep: v.dep, est: none, manual: v.how.map((h) => h === 'hand'), estimated: 0, ok: !it.blocked, stops: trip.stops, from: trip.stops.map((_, k) => k), moved: none, put: [], added: [], shape: null, along: null, exact: true, how: v.how };
+      const next = { arr: v.arr, dep: v.dep, est: none, manual: v.how.map((h) => h === 'hand'), estimated: 0, ok: !it.blocked, stops: trip.stops, from: trip.stops.map((_, k) => k), moved: none, put: [], added: [], shape: null, along: null, exact: true, how: v.how };
+      if (hasBlockEdit || (v.made && v.block)) next.block = v.block;
+      it.next = next;
       out.push(it);
     }
     return out.sort((a, b) => begin(a.next) - begin(b.next) || (a.id < b.id ? -1 : 1));
@@ -13400,8 +15022,20 @@ window.TimetableStudio = (function () {
   function refuse(input, text) { statusText(text); if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); } }
 
   /* ---------- state ---------- */
-  const group = () => M.groups[M.at], history = () => { const k = group().key; if (!M.edits.has(k)) M.edits.set(k, { list: [Core.start()], now: 0 }); return M.edits.get(k); };
-  const edit = () => { const s = history(); return s.list[s.now]; }, dirty = (s) => !Core.sameEdit(s.list[s.now], s.saved || s.list[0]), edited = () => Boolean(M && [...M.edits.values()].some(dirty));
+  const group = () => M.groups[M.at];
+  const history = () => {
+    if (!M.hist) M.hist = { list: [Core.start()], now: 0, saved: Core.start(), mark: null };
+    return M.hist;
+  };
+  const edit = () => { const s = history(); return s.list[s.now]; };
+  const sliceOf = (e, g) => ({
+    trips: Object.fromEntries(Object.entries(e.trips || {}).filter(([id]) => g.byId.has(id))),
+    blocks: Object.fromEntries(Object.entries(e.blocks || {}).filter(([id]) => g.byId.has(id))),
+    made: (e.made || []).filter((m) => g.byId.has(m.like)),
+    count: 0,
+  });
+  const dirtyGroup = (g) => { const s = history(); return !Core.sameEdit(sliceOf(s.list[s.now], g), sliceOf(s.saved, g)); };
+  const edited = () => Boolean(M && M.hist && !Core.sameEdit(M.hist.list[M.hist.now], M.hist.saved));
   // Steps with the same mark, such as several presses of an arrow key, are undone together.
   function change(next, text, focus, mark) {
     const s = history();
@@ -13422,13 +15056,30 @@ window.TimetableStudio = (function () {
   const world = () => ({ days: M.data.days, scope: scope(), stops: M.feed.stops, type: M.feed.routes[M.line].type });
   const now = (id) => Core.get(edit(), group(), id);
   const survey = (e) => Core.survey(e, group(), { days: M.data.days, scope: scope(), options: M.check, mates: M.data.mates });
+  const resetCurrentGroup = () => {
+    const e = edit(), g = group();
+    return {
+      ...e,
+      trips: Object.fromEntries(Object.entries(e.trips).filter(([id]) => !g.byId.has(id))),
+      made: e.made.filter((m) => !g.byId.has(m.like)),
+    };
+  };
   // Works out everything again. An approval survives only if the user would see exactly the same content.
   function update(text, focus) {
-    const w = world(), g = group(), all = UpdateCore.sorted(new Set([...new Set(g.trips.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])]))), before = M.approved.size;
+    const w = world(), g = group(), before = M.approved.size;
+    const isBlocks = M.tab === 'blocks';
+    const daySource = isBlocks ? M.data.trips : g.trips;
+    const all = UpdateCore.sorted(new Set([...new Set(daySource.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])])));
     // Only dates on which the changes apply can be shown, so nothing is edited on a date that stays as it is.
     M.dayList = w.scope ? all.filter((d) => w.scope.has(d)) : all;
     if (!M.dayList.includes(M.day) && M.dayList.length) M.day = M.dayList[0];
-    M.items = Core.items(edit(), g, w);
+    // Always compute vehicle block state so both views stay in sync and edited block_ids are strictly validated.
+    M.blkData = BlocksUI.compute(M, edit(), w.scope);
+    const blockErrors = (id, blk) => BlocksCore.validateTripBlock(id, blk, M.blkData.survey);
+    const wWithBlock = { ...w, blockErrors };
+    M.items = isBlocks
+      ? M.groups.flatMap((gr) => Core.items(edit(), gr, wWithBlock)).sort((a, b) => Core.begin(a.next) - Core.begin(b.next) || (a.id < b.id ? -1 : 1))
+      : Core.items(edit(), g, wWithBlock);
     for (const [id, stamp] of M.approved) { const it = M.items.find((x) => x.id === id); if (!it || it.blocked || UpdateCore.stamp(it) !== stamp) M.approved.delete(id); }
     const day = M.dayList.length ? Core.runs(edit(), g, M.day, w) : [], { from, to } = M.window;
     M.runs = day.filter((v) => { const [a, z] = UpdateCore.span(v); return (from === null || z >= from) && (to === null || a <= to); });
@@ -13442,9 +15093,14 @@ window.TimetableStudio = (function () {
     M.clash = new Set(M.conflicts.filter((c) => c.fresh && c.type !== 'gap' && c.days.includes(M.day)).flatMap((c) => c.ids.map((id) => id + '|' + c.row)));
     M.ways = Core.headways(day, M.check);
     M.gaps = new Map(M.ways.gaps.map((x) => [x.b.id, x]));
-    const dropped = before - M.approved.size, bad = M.items.filter((i) => i.blocked).length, fresh = M.conflicts.filter((c) => c.fresh && c.type !== 'gap').length, off = Object.keys(edit().trips).length + edit().made.length - M.items.length;
+    const dropped = before - M.approved.size, bad = M.items.filter((i) => i.blocked).length;
+    const fresh = isBlocks ? M.blkData.survey.conflicts.filter((c) => c.fresh && c.type !== 'unknown_transfer').length : M.conflicts.filter((c) => c.fresh && c.type !== 'gap').length;
+    const eNow = edit();
+    const off = isBlocks
+      ? new Set([...Object.keys(eNow.trips), ...Object.keys(eNow.blocks || {}), ...eNow.made.map((m) => m.id)]).size - M.items.length
+      : new Set([...Object.keys(sliceOf(eNow, g).trips), ...Object.keys(sliceOf(eNow, g).blocks), ...sliceOf(eNow, g).made.map((m) => m.id)]).size - M.items.length;
     M.done = null; judge();
-    statusText((text ? text + ' ' : '') + (M.items.length ? many(M.items.length, 'departure') + (M.items.length === 1 ? ' is' : ' are') + ' new or changed' + (bad ? ', ' + bad + ' of them cannot be applied yet' : '') + (fresh ? ', ' + many(fresh, 'new conflict') : '') + '.' : 'No departure changes.') + (off ? ' ' + many(off, 'edited departure does', 'edited departures do') + ' not run on the chosen dates.' : '') + (dropped ? ' ' + many(dropped, 'approval was', 'approvals were') + ' removed because the changes are different now.' : ''));
+    statusText((text ? text + ' ' : '') + (M.items.length ? many(M.items.length, 'departure') + (M.items.length === 1 ? ' is' : ' are') + ' new or changed' + (bad ? ', ' + bad + ' of them cannot be applied yet' : '') + (fresh ? ', ' + many(fresh, 'new conflict') : '') + '.' : 'No departure changes.') + (off > 0 ? ' ' + many(off, 'edited departure does', 'edited departures do') + ' not run on the chosen dates.' : '') + (dropped ? ' ' + many(dropped, 'approval was', 'approvals were') + ' removed because the changes are different now.' : ''));
     show(focus);
   }
   const approvedItems = () => M.items.filter((i) => !i.blocked && M.approved.get(i.id) === UpdateCore.stamp(i));
@@ -13452,16 +15108,16 @@ window.TimetableStudio = (function () {
   function judge() {
     const ids = new Set(approvedItems().map((i) => i.studio));
     M.final = ids.size ? survey(Core.only(edit(), ids)).filter((c) => c.fresh) : [];
-    M.risk = M.final.filter((c) => c.type !== 'gap');
+    M.risk = M.tab === 'blocks' ? [] : M.final.filter((c) => c.type !== 'gap');
     const key = JSON.stringify(M.risk.map((c) => [c.key, c.time, c.days]));
     if (M.ackKey !== key) { M.ackKey = key; M.ack = false; }
   }
 
   /* ---------- flow ---------- */
-  const clear = () => ({ groups: [], at: -1, edits: new Map(), approved: new Map(), items: [], done: null, picked: new Set(), day: null, sel: { id: '', row: 0 }, scale: null, window: { from: null, to: null } });
+  const clear = () => ({ groups: [], at: -1, hist: null, blkData: null, blkDraw: null, approved: new Map(), items: [], done: null, picked: new Set(), day: null, sel: { id: '', row: 0 }, scale: null, window: { from: null, to: null } });
   const plainScope = (range) => ({ kind: 'all', day: null, from: range ? iso(range[0]) : '', to: range ? iso(range[1]) : '', week: Array(7).fill(true) });
-  function start() {
-    M = { feed: null, busy: false, error: '', line: -1, ...clear(), scope: plainScope(), reach: 'stop', overlay: true, compare: 'proposed', opened: new Set(['conflicts']), ack: false,
+  function start(tab = 'timetable') {
+    M = { feed: null, busy: false, error: '', line: -1, tab, ...clear(), scope: plainScope(), reach: 'stop', overlay: true, compare: 'proposed', opened: new Set(['conflicts']), ack: false,
       check: { row: 0, target: null, tolerance: 120, closest: 120 }, form: { by: '5', first: '', last: '', every: '15', other: '20', profile: false, like: '', row: '', dwell: '1', force: false, bands: [{ from: '07:00', to: '09:00', pct: '100' }, { from: '15:00', to: '18:00', pct: '100' }], rest: '100', since: '', until: '' } };
     show('top');
   }
@@ -13518,14 +15174,32 @@ window.TimetableStudio = (function () {
     work(async (mine) => {
       const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates }), result = await client.ask({ action: 'write', plan, approved: items });
       if (M !== mine) return;
-      M.done = { ...result, items, name: M.feed.name.replace(/\.zip$/i, '') + '-timetable.zip', summary: Core.summary(Core.only(edit(), new Set(items.map((i) => i.studio))), group(), M.final, M.check, M.feed.stops) };
+      const isBlocks = M.tab === 'blocks';
+      const blkSum = M.blkData ? BlocksCore.summary(M.blkData.dayInfo, M.blkData.survey, M.blkData.bCfg, M.blkData.bCfg.deadheads, M.feed.stops) : null;
+      M.done = {
+        ...result,
+        items,
+        name: M.feed.name.replace(/\.zip$/i, '') + (isBlocks ? '-blocks.zip' : '-timetable.zip'),
+        summary: Core.summary(Core.only(edit(), new Set(items.map((i) => i.studio))), group(), M.final, M.check, M.feed.stops),
+        blocksSummary: isBlocks || Object.keys(edit().blocks || {}).length ? blkSum : null,
+      };
       saveAs(result.blob, M.done.name);
-      history().saved = edit();
+      if (isBlocks) history().saved = edit();
+      else {
+        // Only the current direction was written; preserve dirtiness of edits in other directions.
+        const s = history(), g = group(), cur = s.list[s.now], prev = s.saved;
+        s.saved = {
+          trips: { ...Object.fromEntries(Object.entries(prev.trips).filter(([id]) => !g.byId.has(id))), ...Object.fromEntries(Object.entries(cur.trips).filter(([id]) => g.byId.has(id))) },
+          blocks: { ...Object.fromEntries(Object.entries(prev.blocks || {}).filter(([id]) => !g.byId.has(id))), ...Object.fromEntries(Object.entries(cur.blocks || {}).filter(([id]) => g.byId.has(id))) },
+          made: [...prev.made.filter((m) => !g.byId.has(m.like)), ...cur.made.filter((m) => g.byId.has(m.like))],
+          count: cur.count,
+        };
+      }
       statusText('Saved ' + M.done.name + '. The original file was not changed.');
     }, 'The feed was not updated.');
   }
   function report() {
-    const d = M.done, days = UpdateCore.sorted(new Set(M.items.flatMap((i) => i.days))), log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: null, updated: d.name, result: { items: M.items, outside: [], scope: days }, items: d.items, done: d, routes: M.feed.routes, stops: M.feed.stops, studio: d.summary });
+    const d = M.done, days = UpdateCore.sorted(new Set(M.items.flatMap((i) => i.days))), log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: null, updated: d.name, result: { items: M.items, outside: [], scope: days }, items: d.items, done: d, routes: M.feed.routes, stops: M.feed.stops, studio: d.summary, ...(d.blocksSummary ? { blocks: d.blocksSummary } : {}) });
     saveAs(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
   }
 
@@ -13870,19 +15544,35 @@ window.TimetableStudio = (function () {
   }
 
   /* ---------- screen ---------- */
+  const ctx = () => ({ M, h, btn, edit, change, step, scope, update, statusText, dateText, dates, lineText, show, find, approval, jumpToTimetable });
+  function jumpToTimetable(run) {
+    const gi = M.groups.findIndex((g) => g.byId.has(run.made ? run.feedTripId : run.id));
+    if (gi >= 0) M.at = gi;
+    M.tab = 'timetable';
+    M.sel = { id: run.id, row: 0 };
+    update('Switched to Timetable.', 'cell ' + run.id + ' 0');
+  }
+  function switchTab(nextTab) {
+    if (M.tab === nextTab) return;
+    BlocksUI.stopDrag();
+    M.tab = nextTab;
+    update(nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : 'Timetable view.', 'tab ' + nextTab);
+  }
   function show(focus) {
     if (!M) return;
     if (drag) stopDrag();
-    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
+    BlocksUI.stopDrag();
+    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot', 'blocks-scroll'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
     if (dock) dock.hidden = true;
     const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
     app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
-      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, 'Timetable Studio'), btn('Close', leave)),
-      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : 'Timetable Studio'), btn('Close', leave)),
+      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
       h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
       M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
       M.feed && !M.busy && body()));
-    drawDiagram();
+    if (M.tab === 'blocks') BlocksUI.drawGantt(ctx());
+    else drawDiagram();
     for (const [id, x, y] of spots) { const n = document.getElementById(id); if (n) { n.scrollLeft = x; n.scrollTop = y; } }
     if (focus === 'top') { document.getElementById('studio-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
       const n = find(key);
@@ -13902,15 +15592,24 @@ window.TimetableStudio = (function () {
     const groupText = (g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1)) + ' · ' + many(g.trips.length, 'departure') + (g.patterns > 1 ? ' · ' + g.patterns + ' stop patterns' : '') + (g.headsigns.length ? ' · towards ' + g.headsigns.slice(0, 2).join(', ') : '');
     const top = [h('div', { class: 'pdf-box' }, h('p', null, feed.name + ' · ' + many(feed.routes.length, 'line') + ' · service from ' + dateText(feed.range[0]) + ' to ' + dateText(feed.range[1]))),
       h('div', { class: 'pdf-form' }, h('label', null, 'Line', h('select', { 'data-key': 'line', onchange: (e) => chooseLine(+e.target.value) }, h('option', { value: '-1', selected: M.line < 0 }, 'Not chosen'), order.map((i) => h('option', { value: String(i), selected: M.line === i }, lineText(feed.routes[i]))))),
-        M.groups.length > 0 && h('label', null, 'Direction', h('select', { 'data-key': 'direction', onchange: (e) => choose(+e.target.value) }, M.groups.map((g, i) => h('option', { value: String(i), selected: M.at === i }, groupText(g))))))];
+        M.tab !== 'blocks' && M.groups.length > 0 && h('label', null, 'Direction', h('select', { 'data-key': 'direction', onchange: (e) => choose(+e.target.value) }, M.groups.map((g, i) => h('option', { value: String(i), selected: M.at === i }, groupText(g))))))];
     if (M.at < 0) return top;
     const s = history(), { kind, from, to, week } = M.scope, option = (value, text, more) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'studio-scope', checked: kind === value, 'data-key': 'scope ' + value, onchange: () => when({ kind: value, day: M.day }) }), h('span', null, h('b', null, text), h('span', null, more)));
     const period = (key, text, empty) => h('label', null, text, h('input', { type: 'text', inputmode: 'numeric', value: M.window[key] === null ? '' : hm(M.window[key]), placeholder: empty, 'data-key': 'window ' + key, autocomplete: 'off', onchange: (e) => { const t = Core.read(e.target.value), none = !e.target.value.trim(); if (t === null && !none) { refuse(e.target, 'Write the time as HH:MM, for example 06:00, or 24:30 after midnight.'); return; } M.window = { ...M.window, [key]: none ? null : t }; M.scale = null; update('', 'window ' + key); } }));
-    return [...top,
-      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), period('from', 'Show from', 'start'), period('to', 'to', 'end')),
+    const tabs = h('div', { class: 'studio-tabs', role: 'tablist', 'aria-label': 'Studio view' },
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab !== 'blocks'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'));
+    const datesBlock = [
+      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), M.tab !== 'blocks' && period('from', 'Show from', 'start'), M.tab !== 'blocks' && period('to', 'to', 'end')),
       h('fieldset', { class: 'update-scope' }, h('legend', null, 'Where the changes apply'), option('all', 'Changes apply on all dates of each departure', 'With the added and removed dates of the feed'), option('day', 'Only on ' + dateText(M.day), 'For example for a holiday. Other dates stay as they are'), option('some', 'Only on some dates', 'On other dates the departures stay as they are'),
         kind === 'some' && h('div', null, h('div', { class: 'pdf-form' }, h('label', null, 'First date', h('input', { type: 'date', value: from, 'data-key': 'from', onchange: (e) => when({ from: e.target.value }) })), h('label', null, 'Last date', h('input', { type: 'date', value: to, 'data-key': 'to', onchange: (e) => when({ to: e.target.value }) }))), h('div', { class: 'pdf-days', role: 'group', 'aria-label': 'Days of the week' }, WEEK.map((d, i) => h('label', null, h('input', { type: 'checkbox', checked: week[i], 'data-key': 'day ' + d, onchange: (e) => when({ week: week.map((x, k) => (k === i ? e.target.checked : x)) }) }), d))))),
-      h('h3', null, 'Timetable'), h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), btn('Start again', () => change(Core.start(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(edit().trips).length && !edit().made.length })),
+    ];
+    const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab !== 'blocks' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
+    if (M.tab === 'blocks') {
+      return [...top, tabs, ...datesBlock, undoBar, ...BlocksUI.panel(ctx())];
+    }
+    return [...top, tabs, ...datesBlock,
+      h('h3', null, 'Timetable'), undoBar,
       h('div', { class: 'studio-steps' }, fold('add', 'Add departures', adder), fold('change', 'Move or copy selected departures (' + M.picked.size + ')', bulk), fold('rules', 'Journey time and dwell', rules), fold('check', 'Intervals', intervals)),
       h('fieldset', { class: 'studio-reach' }, h('legend', null, 'A changed time moves'), Object.entries(reaches).map(([k, t]) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-reach', checked: M.reach === k, 'data-key': 'reach ' + k, onchange: () => { M.reach = k; } }), t))),
       M.runs.length ? [matrix(), h('p', { class: 'update-hint', id: 'studio-matrix-help' }, many(M.runs.length, 'departure') + ' on ' + dateText(M.day) + '. Arrow keys move, Enter or a digit types a time, + and − move it by one minute, Space selects a departure.' + (M.hidden ? ' ' + M.hidden + ' more are not shown. Choose a shorter period.' : '')), one(), diagram()] : h('p', { class: 'update-empty' }, 'No departure runs on the chosen dates in this period.'),
@@ -13918,12 +15617,15 @@ window.TimetableStudio = (function () {
   }
   // Only the direction that is shown is saved. Changes in another one must not get lost unnoticed.
   function elsewhere() {
-    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && dirty(s); });
+    const left = M.groups.filter((g) => g !== group() && dirtyGroup(g));
     return left.length > 0 && h('div', { class: 'pdf-box must', id: 'studio-elsewhere' }, h('p', null, 'There are also unsaved changes in another direction: ' + left.map((g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1))).join('; ') + '. They are not part of this file. To have both in one file, save this direction, select “Edit the saved feed further”, and make the other changes there.'));
   }
 
   /* ---------- entry point ---------- */
-  document.getElementById('route-open').after(h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start(); } }, 'Open Timetable Studio'));
+  document.getElementById('route-open').after(
+    h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start('timetable'); } }, 'Open Timetable Studio'),
+    h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks')
+  );
   const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
   render = close(render);
   draw = close(draw);

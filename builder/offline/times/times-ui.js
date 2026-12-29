@@ -34,8 +34,20 @@ window.TimetableStudio = (function () {
   function refuse(input, text) { statusText(text); if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); } }
 
   /* ---------- state ---------- */
-  const group = () => M.groups[M.at], history = () => { const k = group().key; if (!M.edits.has(k)) M.edits.set(k, { list: [Core.start()], now: 0 }); return M.edits.get(k); };
-  const edit = () => { const s = history(); return s.list[s.now]; }, dirty = (s) => !Core.sameEdit(s.list[s.now], s.saved || s.list[0]), edited = () => Boolean(M && [...M.edits.values()].some(dirty));
+  const group = () => M.groups[M.at];
+  const history = () => {
+    if (!M.hist) M.hist = { list: [Core.start()], now: 0, saved: Core.start(), mark: null };
+    return M.hist;
+  };
+  const edit = () => { const s = history(); return s.list[s.now]; };
+  const sliceOf = (e, g) => ({
+    trips: Object.fromEntries(Object.entries(e.trips || {}).filter(([id]) => g.byId.has(id))),
+    blocks: Object.fromEntries(Object.entries(e.blocks || {}).filter(([id]) => g.byId.has(id))),
+    made: (e.made || []).filter((m) => g.byId.has(m.like)),
+    count: 0,
+  });
+  const dirtyGroup = (g) => { const s = history(); return !Core.sameEdit(sliceOf(s.list[s.now], g), sliceOf(s.saved, g)); };
+  const edited = () => Boolean(M && M.hist && !Core.sameEdit(M.hist.list[M.hist.now], M.hist.saved));
   // Steps with the same mark, such as several presses of an arrow key, are undone together.
   function change(next, text, focus, mark) {
     const s = history();
@@ -56,13 +68,30 @@ window.TimetableStudio = (function () {
   const world = () => ({ days: M.data.days, scope: scope(), stops: M.feed.stops, type: M.feed.routes[M.line].type });
   const now = (id) => Core.get(edit(), group(), id);
   const survey = (e) => Core.survey(e, group(), { days: M.data.days, scope: scope(), options: M.check, mates: M.data.mates });
+  const resetCurrentGroup = () => {
+    const e = edit(), g = group();
+    return {
+      ...e,
+      trips: Object.fromEntries(Object.entries(e.trips).filter(([id]) => !g.byId.has(id))),
+      made: e.made.filter((m) => !g.byId.has(m.like)),
+    };
+  };
   // Works out everything again. An approval survives only if the user would see exactly the same content.
   function update(text, focus) {
-    const w = world(), g = group(), all = UpdateCore.sorted(new Set([...new Set(g.trips.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])]))), before = M.approved.size;
+    const w = world(), g = group(), before = M.approved.size;
+    const isBlocks = M.tab === 'blocks';
+    const daySource = isBlocks ? M.data.trips : g.trips;
+    const all = UpdateCore.sorted(new Set([...new Set(daySource.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])])));
     // Only dates on which the changes apply can be shown, so nothing is edited on a date that stays as it is.
     M.dayList = w.scope ? all.filter((d) => w.scope.has(d)) : all;
     if (!M.dayList.includes(M.day) && M.dayList.length) M.day = M.dayList[0];
-    M.items = Core.items(edit(), g, w);
+    // Always compute vehicle block state so both views stay in sync and edited block_ids are strictly validated.
+    M.blkData = BlocksUI.compute(M, edit(), w.scope);
+    const blockErrors = (id, blk) => BlocksCore.validateTripBlock(id, blk, M.blkData.survey);
+    const wWithBlock = { ...w, blockErrors };
+    M.items = isBlocks
+      ? M.groups.flatMap((gr) => Core.items(edit(), gr, wWithBlock)).sort((a, b) => Core.begin(a.next) - Core.begin(b.next) || (a.id < b.id ? -1 : 1))
+      : Core.items(edit(), g, wWithBlock);
     for (const [id, stamp] of M.approved) { const it = M.items.find((x) => x.id === id); if (!it || it.blocked || UpdateCore.stamp(it) !== stamp) M.approved.delete(id); }
     const day = M.dayList.length ? Core.runs(edit(), g, M.day, w) : [], { from, to } = M.window;
     M.runs = day.filter((v) => { const [a, z] = UpdateCore.span(v); return (from === null || z >= from) && (to === null || a <= to); });
@@ -76,9 +105,14 @@ window.TimetableStudio = (function () {
     M.clash = new Set(M.conflicts.filter((c) => c.fresh && c.type !== 'gap' && c.days.includes(M.day)).flatMap((c) => c.ids.map((id) => id + '|' + c.row)));
     M.ways = Core.headways(day, M.check);
     M.gaps = new Map(M.ways.gaps.map((x) => [x.b.id, x]));
-    const dropped = before - M.approved.size, bad = M.items.filter((i) => i.blocked).length, fresh = M.conflicts.filter((c) => c.fresh && c.type !== 'gap').length, off = Object.keys(edit().trips).length + edit().made.length - M.items.length;
+    const dropped = before - M.approved.size, bad = M.items.filter((i) => i.blocked).length;
+    const fresh = isBlocks ? M.blkData.survey.conflicts.filter((c) => c.fresh && c.type !== 'unknown_transfer').length : M.conflicts.filter((c) => c.fresh && c.type !== 'gap').length;
+    const eNow = edit();
+    const off = isBlocks
+      ? new Set([...Object.keys(eNow.trips), ...Object.keys(eNow.blocks || {}), ...eNow.made.map((m) => m.id)]).size - M.items.length
+      : new Set([...Object.keys(sliceOf(eNow, g).trips), ...Object.keys(sliceOf(eNow, g).blocks), ...sliceOf(eNow, g).made.map((m) => m.id)]).size - M.items.length;
     M.done = null; judge();
-    statusText((text ? text + ' ' : '') + (M.items.length ? many(M.items.length, 'departure') + (M.items.length === 1 ? ' is' : ' are') + ' new or changed' + (bad ? ', ' + bad + ' of them cannot be applied yet' : '') + (fresh ? ', ' + many(fresh, 'new conflict') : '') + '.' : 'No departure changes.') + (off ? ' ' + many(off, 'edited departure does', 'edited departures do') + ' not run on the chosen dates.' : '') + (dropped ? ' ' + many(dropped, 'approval was', 'approvals were') + ' removed because the changes are different now.' : ''));
+    statusText((text ? text + ' ' : '') + (M.items.length ? many(M.items.length, 'departure') + (M.items.length === 1 ? ' is' : ' are') + ' new or changed' + (bad ? ', ' + bad + ' of them cannot be applied yet' : '') + (fresh ? ', ' + many(fresh, 'new conflict') : '') + '.' : 'No departure changes.') + (off > 0 ? ' ' + many(off, 'edited departure does', 'edited departures do') + ' not run on the chosen dates.' : '') + (dropped ? ' ' + many(dropped, 'approval was', 'approvals were') + ' removed because the changes are different now.' : ''));
     show(focus);
   }
   const approvedItems = () => M.items.filter((i) => !i.blocked && M.approved.get(i.id) === UpdateCore.stamp(i));
@@ -86,16 +120,16 @@ window.TimetableStudio = (function () {
   function judge() {
     const ids = new Set(approvedItems().map((i) => i.studio));
     M.final = ids.size ? survey(Core.only(edit(), ids)).filter((c) => c.fresh) : [];
-    M.risk = M.final.filter((c) => c.type !== 'gap');
+    M.risk = M.tab === 'blocks' ? [] : M.final.filter((c) => c.type !== 'gap');
     const key = JSON.stringify(M.risk.map((c) => [c.key, c.time, c.days]));
     if (M.ackKey !== key) { M.ackKey = key; M.ack = false; }
   }
 
   /* ---------- flow ---------- */
-  const clear = () => ({ groups: [], at: -1, edits: new Map(), approved: new Map(), items: [], done: null, picked: new Set(), day: null, sel: { id: '', row: 0 }, scale: null, window: { from: null, to: null } });
+  const clear = () => ({ groups: [], at: -1, hist: null, blkData: null, blkDraw: null, approved: new Map(), items: [], done: null, picked: new Set(), day: null, sel: { id: '', row: 0 }, scale: null, window: { from: null, to: null } });
   const plainScope = (range) => ({ kind: 'all', day: null, from: range ? iso(range[0]) : '', to: range ? iso(range[1]) : '', week: Array(7).fill(true) });
-  function start() {
-    M = { feed: null, busy: false, error: '', line: -1, ...clear(), scope: plainScope(), reach: 'stop', overlay: true, compare: 'proposed', opened: new Set(['conflicts']), ack: false,
+  function start(tab = 'timetable') {
+    M = { feed: null, busy: false, error: '', line: -1, tab, ...clear(), scope: plainScope(), reach: 'stop', overlay: true, compare: 'proposed', opened: new Set(['conflicts']), ack: false,
       check: { row: 0, target: null, tolerance: 120, closest: 120 }, form: { by: '5', first: '', last: '', every: '15', other: '20', profile: false, like: '', row: '', dwell: '1', force: false, bands: [{ from: '07:00', to: '09:00', pct: '100' }, { from: '15:00', to: '18:00', pct: '100' }], rest: '100', since: '', until: '' } };
     show('top');
   }
@@ -152,14 +186,32 @@ window.TimetableStudio = (function () {
     work(async (mine) => {
       const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates }), result = await client.ask({ action: 'write', plan, approved: items });
       if (M !== mine) return;
-      M.done = { ...result, items, name: M.feed.name.replace(/\.zip$/i, '') + '-timetable.zip', summary: Core.summary(Core.only(edit(), new Set(items.map((i) => i.studio))), group(), M.final, M.check, M.feed.stops) };
+      const isBlocks = M.tab === 'blocks';
+      const blkSum = M.blkData ? BlocksCore.summary(M.blkData.dayInfo, M.blkData.survey, M.blkData.bCfg, M.blkData.bCfg.deadheads, M.feed.stops) : null;
+      M.done = {
+        ...result,
+        items,
+        name: M.feed.name.replace(/\.zip$/i, '') + (isBlocks ? '-blocks.zip' : '-timetable.zip'),
+        summary: Core.summary(Core.only(edit(), new Set(items.map((i) => i.studio))), group(), M.final, M.check, M.feed.stops),
+        blocksSummary: isBlocks || Object.keys(edit().blocks || {}).length ? blkSum : null,
+      };
       saveAs(result.blob, M.done.name);
-      history().saved = edit();
+      if (isBlocks) history().saved = edit();
+      else {
+        // Only the current direction was written; preserve dirtiness of edits in other directions.
+        const s = history(), g = group(), cur = s.list[s.now], prev = s.saved;
+        s.saved = {
+          trips: { ...Object.fromEntries(Object.entries(prev.trips).filter(([id]) => !g.byId.has(id))), ...Object.fromEntries(Object.entries(cur.trips).filter(([id]) => g.byId.has(id))) },
+          blocks: { ...Object.fromEntries(Object.entries(prev.blocks || {}).filter(([id]) => !g.byId.has(id))), ...Object.fromEntries(Object.entries(cur.blocks || {}).filter(([id]) => g.byId.has(id))) },
+          made: [...prev.made.filter((m) => !g.byId.has(m.like)), ...cur.made.filter((m) => g.byId.has(m.like))],
+          count: cur.count,
+        };
+      }
       statusText('Saved ' + M.done.name + '. The original file was not changed.');
     }, 'The feed was not updated.');
   }
   function report() {
-    const d = M.done, days = UpdateCore.sorted(new Set(M.items.flatMap((i) => i.days))), log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: null, updated: d.name, result: { items: M.items, outside: [], scope: days }, items: d.items, done: d, routes: M.feed.routes, stops: M.feed.stops, studio: d.summary });
+    const d = M.done, days = UpdateCore.sorted(new Set(M.items.flatMap((i) => i.days))), log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: null, updated: d.name, result: { items: M.items, outside: [], scope: days }, items: d.items, done: d, routes: M.feed.routes, stops: M.feed.stops, studio: d.summary, ...(d.blocksSummary ? { blocks: d.blocksSummary } : {}) });
     saveAs(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
   }
 
@@ -504,19 +556,35 @@ window.TimetableStudio = (function () {
   }
 
   /* ---------- screen ---------- */
+  const ctx = () => ({ M, h, btn, edit, change, step, scope, update, statusText, dateText, dates, lineText, show, find, approval, jumpToTimetable });
+  function jumpToTimetable(run) {
+    const gi = M.groups.findIndex((g) => g.byId.has(run.made ? run.feedTripId : run.id));
+    if (gi >= 0) M.at = gi;
+    M.tab = 'timetable';
+    M.sel = { id: run.id, row: 0 };
+    update('Switched to Timetable.', 'cell ' + run.id + ' 0');
+  }
+  function switchTab(nextTab) {
+    if (M.tab === nextTab) return;
+    BlocksUI.stopDrag();
+    M.tab = nextTab;
+    update(nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : 'Timetable view.', 'tab ' + nextTab);
+  }
   function show(focus) {
     if (!M) return;
     if (drag) stopDrag();
-    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
+    BlocksUI.stopDrag();
+    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot', 'blocks-scroll'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
     if (dock) dock.hidden = true;
     const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
     app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
-      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, 'Timetable Studio'), btn('Close', leave)),
-      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : 'Timetable Studio'), btn('Close', leave)),
+      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
       h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
       M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
       M.feed && !M.busy && body()));
-    drawDiagram();
+    if (M.tab === 'blocks') BlocksUI.drawGantt(ctx());
+    else drawDiagram();
     for (const [id, x, y] of spots) { const n = document.getElementById(id); if (n) { n.scrollLeft = x; n.scrollTop = y; } }
     if (focus === 'top') { document.getElementById('studio-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
       const n = find(key);
@@ -536,15 +604,24 @@ window.TimetableStudio = (function () {
     const groupText = (g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1)) + ' · ' + many(g.trips.length, 'departure') + (g.patterns > 1 ? ' · ' + g.patterns + ' stop patterns' : '') + (g.headsigns.length ? ' · towards ' + g.headsigns.slice(0, 2).join(', ') : '');
     const top = [h('div', { class: 'pdf-box' }, h('p', null, feed.name + ' · ' + many(feed.routes.length, 'line') + ' · service from ' + dateText(feed.range[0]) + ' to ' + dateText(feed.range[1]))),
       h('div', { class: 'pdf-form' }, h('label', null, 'Line', h('select', { 'data-key': 'line', onchange: (e) => chooseLine(+e.target.value) }, h('option', { value: '-1', selected: M.line < 0 }, 'Not chosen'), order.map((i) => h('option', { value: String(i), selected: M.line === i }, lineText(feed.routes[i]))))),
-        M.groups.length > 0 && h('label', null, 'Direction', h('select', { 'data-key': 'direction', onchange: (e) => choose(+e.target.value) }, M.groups.map((g, i) => h('option', { value: String(i), selected: M.at === i }, groupText(g))))))];
+        M.tab !== 'blocks' && M.groups.length > 0 && h('label', null, 'Direction', h('select', { 'data-key': 'direction', onchange: (e) => choose(+e.target.value) }, M.groups.map((g, i) => h('option', { value: String(i), selected: M.at === i }, groupText(g))))))];
     if (M.at < 0) return top;
     const s = history(), { kind, from, to, week } = M.scope, option = (value, text, more) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'studio-scope', checked: kind === value, 'data-key': 'scope ' + value, onchange: () => when({ kind: value, day: M.day }) }), h('span', null, h('b', null, text), h('span', null, more)));
     const period = (key, text, empty) => h('label', null, text, h('input', { type: 'text', inputmode: 'numeric', value: M.window[key] === null ? '' : hm(M.window[key]), placeholder: empty, 'data-key': 'window ' + key, autocomplete: 'off', onchange: (e) => { const t = Core.read(e.target.value), none = !e.target.value.trim(); if (t === null && !none) { refuse(e.target, 'Write the time as HH:MM, for example 06:00, or 24:30 after midnight.'); return; } M.window = { ...M.window, [key]: none ? null : t }; M.scale = null; update('', 'window ' + key); } }));
-    return [...top,
-      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), period('from', 'Show from', 'start'), period('to', 'to', 'end')),
+    const tabs = h('div', { class: 'studio-tabs', role: 'tablist', 'aria-label': 'Studio view' },
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab !== 'blocks'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'));
+    const datesBlock = [
+      h('h3', null, 'Dates'), h('div', { class: 'studio-row' }, h('label', null, 'Date that is shown', h('select', { 'data-key': 'date', onchange: (e) => { M.day = +e.target.value; M.scale = null; update(); } }, M.dayList.map((d) => h('option', { value: String(d), selected: d === M.day }, dateText(d))))), M.tab !== 'blocks' && period('from', 'Show from', 'start'), M.tab !== 'blocks' && period('to', 'to', 'end')),
       h('fieldset', { class: 'update-scope' }, h('legend', null, 'Where the changes apply'), option('all', 'Changes apply on all dates of each departure', 'With the added and removed dates of the feed'), option('day', 'Only on ' + dateText(M.day), 'For example for a holiday. Other dates stay as they are'), option('some', 'Only on some dates', 'On other dates the departures stay as they are'),
         kind === 'some' && h('div', null, h('div', { class: 'pdf-form' }, h('label', null, 'First date', h('input', { type: 'date', value: from, 'data-key': 'from', onchange: (e) => when({ from: e.target.value }) })), h('label', null, 'Last date', h('input', { type: 'date', value: to, 'data-key': 'to', onchange: (e) => when({ to: e.target.value }) }))), h('div', { class: 'pdf-days', role: 'group', 'aria-label': 'Days of the week' }, WEEK.map((d, i) => h('label', null, h('input', { type: 'checkbox', checked: week[i], 'data-key': 'day ' + d, onchange: (e) => when({ week: week.map((x, k) => (k === i ? e.target.checked : x)) }) }), d))))),
-      h('h3', null, 'Timetable'), h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), btn('Start again', () => change(Core.start(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(edit().trips).length && !edit().made.length })),
+    ];
+    const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab !== 'blocks' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
+    if (M.tab === 'blocks') {
+      return [...top, tabs, ...datesBlock, undoBar, ...BlocksUI.panel(ctx())];
+    }
+    return [...top, tabs, ...datesBlock,
+      h('h3', null, 'Timetable'), undoBar,
       h('div', { class: 'studio-steps' }, fold('add', 'Add departures', adder), fold('change', 'Move or copy selected departures (' + M.picked.size + ')', bulk), fold('rules', 'Journey time and dwell', rules), fold('check', 'Intervals', intervals)),
       h('fieldset', { class: 'studio-reach' }, h('legend', null, 'A changed time moves'), Object.entries(reaches).map(([k, t]) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'studio-reach', checked: M.reach === k, 'data-key': 'reach ' + k, onchange: () => { M.reach = k; } }), t))),
       M.runs.length ? [matrix(), h('p', { class: 'update-hint', id: 'studio-matrix-help' }, many(M.runs.length, 'departure') + ' on ' + dateText(M.day) + '. Arrow keys move, Enter or a digit types a time, + and − move it by one minute, Space selects a departure.' + (M.hidden ? ' ' + M.hidden + ' more are not shown. Choose a shorter period.' : '')), one(), diagram()] : h('p', { class: 'update-empty' }, 'No departure runs on the chosen dates in this period.'),
@@ -552,12 +629,15 @@ window.TimetableStudio = (function () {
   }
   // Only the direction that is shown is saved. Changes in another one must not get lost unnoticed.
   function elsewhere() {
-    const left = M.groups.filter((g) => { const s = M.edits.get(g.key); return g !== group() && s && dirty(s); });
+    const left = M.groups.filter((g) => g !== group() && dirtyGroup(g));
     return left.length > 0 && h('div', { class: 'pdf-box must', id: 'studio-elsewhere' }, h('p', null, 'There are also unsaved changes in another direction: ' + left.map((g) => name(g.stops[0]) + ' → ' + name(g.stops.at(-1))).join('; ') + '. They are not part of this file. To have both in one file, save this direction, select “Edit the saved feed further”, and make the other changes there.'));
   }
 
   /* ---------- entry point ---------- */
-  document.getElementById('route-open').after(h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start(); } }, 'Open Timetable Studio'));
+  document.getElementById('route-open').after(
+    h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start('timetable'); } }, 'Open Timetable Studio'),
+    h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks')
+  );
   const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
   render = close(render);
   draw = close(draw);

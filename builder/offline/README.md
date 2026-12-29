@@ -183,7 +183,17 @@ Conflicts that the feed already has are listed apart. If the approved departures
 
 Save one direction at a time. **Edit the saved feed further** continues with the result, for example with the other direction.
 
-Not included: taking departures out that the feed already has (use an [update](#update-an-existing-feed)), new or removed stops (use the [route editor](#edit-a-route)), vehicle and driver planning. The table shows up to 150 departures at once; choose a shorter period for more.
+Not included: taking departures out that the feed already has (use an [update](#update-an-existing-feed)), new or removed stops (use the [route editor](#edit-a-route)), driver planning and block optimization. The table shows up to 150 departures at once; choose a shorter period for more.
+
+## Vehicle Blocks and Fleet Timeline
+
+Select **Open Vehicle Blocks**, or switch to the **Vehicle Blocks & Timeline** tab inside Timetable Studio. Both views share the same loaded feed, edit state, Undo/Redo history (Ctrl+Z, Ctrl+Y) and date scope.
+
+- **Preserves `block_id`.** Unmodified trips keep their exact GTFS `block_id`. Unrelated lines, trips and calendars stay untouched.
+- **Deterministic feasible blocks.** Generates blocks for unassigned trips or rebuilds the selected line across all selected dates, respecting service exceptions, overnight continuations past `24:00`, minimum layovers and configured deadhead times. Cross-line trips that share a block are included as read-only bars when the feed fits within the mate limit.
+- **Unknown transfers.** Same-stop transitions have zero deadhead. Different-stop transitions are flagged as unknown until you configure deadhead time (explicit `0` is distinct from unknown) and are never silently assumed to be zero.
+- **Interactive Fleet Timeline (Gantt).** Shows route, direction, layovers, deadheads, overnight continuations from the day before and conflicts per vehicle. Drag a trip bar across vehicles (Escape cancels) or use keyboard navigation (`Arrow` keys, `Shift+ArrowUp`/`ArrowDown` to reassign) and the **Assign to vehicle** dropdown below the chart.
+- **Safe export.** Overlaps, insufficient layover/deadhead, unknown transfers introduced by an edit, frequency trips and partial-date splits of referenced trips cannot be exported. Date-specific block changes create a separate service so other dates never change.
 
 ## Map editor and route shapes
 
