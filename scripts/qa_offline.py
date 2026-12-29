@@ -1774,9 +1774,12 @@ def vehicle_blocks(page: Page, out: Path) -> dict[str, bytes]:
     check(new_blk not in ("", "A1"), f"Expected new block ID, got {new_blk}")
     expect(page.locator("#studio-blocked")).to_have_count(0)
 
+    # Capture screenshot before rapid viewport resizes (avoiding resize re-render race during screenshot stability check).
+    expect(review).to_be_visible()
+    review.screenshot(path=out / "blocks.png")
+
     # Responsive & touch-target check across 320 to 1280px.
     step_layout(page, "Vehicle Blocks", "#studio-review")
-    review.screenshot(path=out / "blocks.png")
 
     # Approve and save date-scoped block ZIP + report.
     key("approve all").click()
