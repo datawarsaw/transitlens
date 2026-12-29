@@ -251,3 +251,45 @@ splitting a trip across dates disable the preview. Use manual assignments in the
 Review the trip order before **Apply fleet plan**. Applying replaces line assignments
 with fresh OPT IDs and can detach shared vehicles from other routes. Check cross-line
 work separately. Use Undo to revert or approve the complete proposal before exporting.
+
+## Scenario Planning (A/B)
+
+Select **Open Scenario Planning**, or switch to the **Scenarios (A/B)** tab inside
+Timetable Studio / Vehicle Blocks. Everything runs locally in the browser with no
+network calls or browser storage.
+
+- **Immutable Baseline.** Opening Scenarios freezes a read-only **Baseline** snapshot
+  from the loaded GTFS feed. Attempting to edit Timetable or Vehicle Blocks while the
+  Baseline is active is blocked with a prompt to clone a variant first.
+- **Independent A/B Variants.** Clone Baseline (or any variant) into named, independent
+  variants. Each scenario keeps its own edit snapshot and its own Undo/Redo stack, so
+  switching scenarios safely preserves Undo boundaries.
+- **Side-by-Side & Map Comparison.** Compare any two scenarios for the selected line
+  and service date (including overnight trips past `24:00` and calendar exceptions):
+  scheduled trips, directional headways, vehicles, service distance, deadhead distance,
+  vehicle hours, operating cost, and an offline SVG schematic showing stops with shifted times.
+- **Configurable Operating Cost.** Configure currency (`EUR`, `PLN`, `USD`, `GBP`,
+  `SEK`, `NOK`, `CHF`), cost per service km, cost per deadhead km, cost per vehicle
+  hour, fixed cost per vehicle day, and deadhead speed. The formula is shown in the UI,
+  XLSX export, and printable PDF report.
+- **Honesty & Safety.** Incomplete distances, unknown transfers, infeasible vehicle plans
+  and stale assignments are never presented as exact totals or exact deltas. Missing or
+  invalid components produce `—` (`N/A` in XLSX) with the reason shown. Straight-line
+  stop-to-stop distances and deadhead-time × speed conversions are explicitly labeled `estimate`.
+- **Versioned Save / Reopen.** Save and reopen local `.json` project files (`transitlens-builder-project`
+  v1) with strict schema, version, cost-rate, baseline-presence and prototype-pollution validation.
+  Feed fingerprint mismatches display a warning.
+- **Exports.** Export a formula-safe multi-sheet `.xlsx` workbook (`Summary`, `Directions`,
+  `Assumptions`, `Scenarios`) that neutralizes leading `=`, `+`, `-`, `@`, `\t`, `\r` text
+  cells, and open an in-page **Print / Save PDF report** view (or download standalone HTML).
+
+### Limitations
+
+- Comparison covers one selected line and service date at a time (including overnight trips
+  starting on that date); depot pull-in/out trips, driver duties and cross-line cost allocation
+  are excluded.
+- Without loaded shape geometry, service distance falls back to straight-line stop-to-stop
+  Haversine estimates labeled `estimate` (never exact road km).
+- Original GTFS files and other dates are preserved; exporting GTFS still uses the existing
+  approval and verification flow in Timetable Studio / Vehicle Blocks.
+
