@@ -99,10 +99,21 @@
 .dty-opt-chip.ok{border-color:#8ca89f;background:#e6f4ee;color:#155640}
 .dty-opt-chip.bad{border-color:#d88b76;background:#fff2ee;color:#902c0f}
 .dty-opt-formula{font-family:Consolas,"Courier New",monospace;font-size:12px;background:#fff;border:1px solid #d5dcd2;border-radius:6px;padding:6px 10px;margin:6px 0;color:#192f32;overflow-wrap:anywhere}
-#studio-review #dty-opt-table{width:100%;display:table;table-layout:auto}
+#studio-review #dty-opt-table{width:100%;display:table;table-layout:auto;min-width:460px}
+#studio-review #dty-opt-table :is(th,td){white-space:nowrap}
+#studio-review #dty-opt-table :is(th,td):first-child{white-space:normal;min-width:145px}
+.dty-opt label.pdf-check{display:flex;flex-direction:row;align-items:flex-start;gap:7px;font-weight:400;line-height:1.35;cursor:pointer}
+.dty-opt label.pdf-check input[type="checkbox"]{flex:none;width:auto;min-height:0;margin:2px 0 0}
+.dty-opt .dty-opt-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 14px;margin:8px 0}
 #studio-review .dty-table td.dty-opt-delta-good{color:#155640;font-weight:700}
 #studio-review .dty-table td.dty-opt-delta-bad{color:#a8371f;font-weight:700}
 #studio-review .dty-table td.dty-opt-delta-flat{color:#496162}
 .dty-opt-sep{font-size:12px;color:#3f5557;margin:6px 0 0}
+.dty-opt-note{border:1px solid #d4a359;border-left:4px solid #b45309;border-radius:8px;background:#fdf8ec;padding:6px 10px;margin:6px 0;font-size:12px;color:#5a3d00}
+.dty-opt-kind{display:inline-block;border-radius:6px;padding:4px 9px;margin:2px 0 6px;font-size:12px;font-weight:700;border:1px solid #cbd5ce;background:#fff;color:#2b3e40}
+.dty-opt-kind.cost_saving{border-color:#8ca89f;background:#e6f4ee;color:#155640}
+.dty-opt-kind.invalid_baseline_correction{border-color:#d4a359;background:#fdf8ec;color:#7a4400}
+.dty-opt-kind.kept_baseline{border-color:#cbd5ce;background:#f5f7f5;color:#3f5557}
+.dty-opt-kind.objective_tradeoff{border-color:#9db7d3;background:#eef5fc;color:#173857}
 .dty-opt-invalid{border:1px solid #d88b76;border-left:4px solid #a8371f;border-radius:8px;background:#fff2ee;padding:8px 12px;margin:8px 0;font-size:12.5px;color:#7e2712}
 @media(max-width:820px){#studio-review .dty-stats{grid-template-columns:1fr 1fr}#studio-review .dty-table{font-size:12px}.dty-breakdown li{font-size:11.5px;padding:3px 8px}.dty-opt{padding:10px 10px}.dty-opt-formula{font-size:11px}}
