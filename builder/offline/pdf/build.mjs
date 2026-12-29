@@ -64,7 +64,7 @@ const blkParts = ['blocks-core.js', 'blocks-view.js', 'blocks-ui.js'].map((name)
 for (const code of blkParts) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
 const blocks = [BLOCKS_START, `<style>\n${read('../blocks/blocks-ui.css').trim()}\n</style>`, ...blkParts.map((code) => `<script>\n${code}\n</script>`), BLOCKS_END].join('\n');
 const DUTIES_START = '<!-- driver-duties:start (built by builder/offline/pdf/build.mjs) -->', DUTIES_END = '<!-- driver-duties:end -->';
-const dtyParts = ['duties-core.js', 'duties-view.js', 'duties-ui.js'].map((name) => read(`../duties/${name}`).trim());
+const dtyParts = ['duties-core.js', 'crew-optimizer.js', 'duties-view.js', 'duties-ui.js'].map((name) => read(`../duties/${name}`).trim());
 for (const code of dtyParts) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
 const duties = [DUTIES_START, `<style>\n${read('../duties/duties-ui.css').trim()}\n</style>`, ...dtyParts.map((code) => `<script>\n${code}\n</script>`), DUTIES_END].join('\n');
 const TRF_START = '<!-- transfers:start (built by builder/offline/pdf/build.mjs) -->', TRF_END = '<!-- transfers:end -->';
