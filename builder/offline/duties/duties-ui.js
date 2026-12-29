@@ -5,6 +5,7 @@ window.DutiesUI = (function () {
   'use strict';
 
   const DC = window.DutiesCore, DV = window.DutiesView;
+  const getCO = () => window.CrewOptimizer || null;
   let drag = null;
 
   const minsText = (sec) => {
@@ -115,6 +116,23 @@ window.DutiesUI = (function () {
         openUnassigned: true,
         openConflicts: true,
         openBreakdown: true,
+        openOptimizer: true,
+        optProposal: null,
+        optSig: '',
+        optLastApplied: null,
+        optAppliedHistIdx: -1,
+        optCurrency: 'EUR',
+        optRate: '45',
+        optRateEdited: false,
+        optOtMin: '480',
+        optOtMinEdited: false,
+        optOtMult: '1.5',
+        optFixedDuty: '0',
+        optHandoverCost: '0',
+        optObjective: 'cost_first',
+        optAllowVc: false,
+        optAllowOt: false,
+        optPreserveManual: true,
       };
     }
     const u = M.dty;
@@ -124,6 +142,10 @@ window.DutiesUI = (function () {
       u.lastLine = M.line;
       u.blockProposal = null;
       u.planningBlocks = null;
+      u.optProposal = null;
+      u.optSig = '';
+      u.optLastApplied = null;
+      u.optAppliedHistIdx = -1;
       const baseDayInfo = M.blkData && M.blkData.dayInfo
         ? M.blkData.dayInfo
         : { day: M.day, vehicles: [], unassigned: [] };
@@ -597,7 +619,302 @@ window.DutiesUI = (function () {
       show();
     };
 
+  function laborCfgFromUi(M) {
+    const CO = getCO();
+    const u = ensureState(M);
+    const cfg = cfgFromUi(M);
+    if (!CO) return null;
+    const rateNum = Number(String(u.optRate || '').replace(',', '.'));
+    const hasCustomRate = u.optRateEdited && String(u.optRate || '').trim() !== '' && Number.isFinite(rateNum) && rateNum >= 0;
+    const isDefault45 = (u.optCurrency || 'EUR') === 'EUR' && (!hasCustomRate || Math.abs(rateNum - 45) < 1e-9);
+    const otMinVal = u.optOtMinEdited ? Number(String(u.optOtMin || '').replace(',', '.')) : Math.round(cfg.maxWorkingTimeSec / 60);
+    const otMultVal = Number(String(u.optOtMult || '1.5').replace(',', '.'));
+    const fixVal = Number(String(u.optFixedDuty || '0').replace(',', '.'));
+    const hoVal = Number(String(u.optHandoverCost || '0').replace(',', '.'));
+    return CO.normalizeLaborConfig({
+      currency: u.optCurrency || 'EUR',
+      hourlyRate: hasCustomRate ? rateNum : 45,
+      isTestScenario: isDefault45,
+      rateLabel: isDefault45
+        ? '€45/paid hour test scenario (planning assumption, not actual wages)'
+        : 'Custom planning rate (' + (u.optCurrency || 'EUR') + ' ' + (hasCustomRate ? rateNum : 45) + '/paid hour)',
+      overtimeThresholdMin: Number.isFinite(otMinVal) ? otMinVal : Math.round(cfg.maxWorkingTimeSec / 60),
+      overtimeMultiplier: Number.isFinite(otMultVal) ? otMultVal : 1.5,
+      fixedDutyCost: Number.isFinite(fixVal) ? fixVal : 0,
+      handoverCost: Number.isFinite(hoVal) ? hoVal : 0,
+      allowVehicleChanges: Boolean(u.optAllowVc),
+      allowOvertime: Boolean(u.optAllowOt),
+      preserveManualBreaks: u.optPreserveManual !== false,
+      objective: u.optObjective || 'cost_first',
+    }, cfg);
+  }
+
+  function optSignature(M, cfg, lc) {
+    const u = ensureState(M);
+    const pbKeys = u.planningBlocks ? Object.keys(u.planningBlocks).sort().map((k) => k + '=' + u.planningBlocks[k]).join(',') : '';
+    const dhKeys = Object.keys(cfg.deadheads || {}).sort().map((k) => k + ':' + cfg.deadheads[k]).join(',');
+    const dtKeys = Object.keys(cfg.driverTravel || {}).sort().map((k) => k + ':' + cfg.driverTravel[k]).join(',');
     return [
+      M.day,
+      M.line,
+      u.hist.now,
+      cfg.maxContinuousSec,
+      cfg.maxWorkingTimeSec,
+      cfg.maxDutySpanSec,
+      cfg.breakDurationSec,
+      cfg.breakAfterSec,
+      cfg.minRestSec,
+      cfg.minHandoverSec,
+      cfg.breaksPaid ? 1 : 0,
+      cfg.includeUnblocked ? 1 : 0,
+      pbKeys,
+      dhKeys,
+      dtKeys,
+      lc ? [lc.currency, lc.hourlyRate, lc.overtimeThresholdMin, lc.overtimeMultiplier, lc.fixedDutyCost, lc.handoverCost, lc.allowVehicleChanges ? 1 : 0, lc.allowOvertime ? 1 : 0, lc.preserveManualBreaks ? 1 : 0, lc.objective].join('|') : '',
+    ].join('||');
+  }
+
+  function formatDelta(d, unit, betterWhen) {
+    if (d === null || d === undefined || !Number.isFinite(d)) return '—';
+    const sign = d > 0 ? '+' : '';
+    const text = sign + (Number.isInteger(d) ? String(d) : d.toFixed(2)) + (unit && unit !== '%' ? ' ' + unit : unit === '%' ? ' pp' : '');
+    if (Math.abs(d) < 1e-9) return { text: '0', cls: 'dty-opt-delta-flat' };
+    const good = betterWhen === 'lower' ? d < 0 : betterWhen === 'higher' ? d > 0 : false;
+    const bad = betterWhen === 'lower' ? d > 0 : betterWhen === 'higher' ? d < 0 : false;
+    return { text, cls: good ? 'dty-opt-delta-good' : bad ? 'dty-opt-delta-bad' : 'dty-opt-delta-flat' };
+  }
+
+  function formatPct(p) {
+    if (p === null || p === undefined || !Number.isFinite(p)) return '—';
+    return (p > 0 ? '+' : '') + p.toFixed(1) + '%';
+  }
+
+  function formatVal(v, unit) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+    if (unit === 'EUR' || unit === 'PLN' || unit === 'USD' || unit === 'GBP' || unit === 'SEK' || unit === 'NOK' || unit === 'CHF') {
+      return unit + ' ' + v.toFixed(2);
+    }
+    if (unit === 'h') return v.toFixed(2) + ' h';
+    if (unit === 'min') return (Number.isInteger(v) ? String(v) : v.toFixed(1)) + ' min';
+    if (unit === '%') return v + '%';
+    return String(v);
+  }
+
+  function crewOptimizerSection(ctx, evalData, cfg, dayInfo, state) {
+    const { M, h, btn, statusText, show } = ctx;
+    const CO = getCO();
+    if (!CO) return null;
+    const u = ensureState(M);
+    const lc = laborCfgFromUi(M);
+    const curSig = optSignature(M, cfg, lc);
+    if (u.optProposal && u.optSig && u.optSig !== curSig) {
+      u.optProposal = null;
+      u.optSig = '';
+    }
+    const baseCost = CO.computeLaborCost(evalData, lc, { ...cfg, allowVehicleChanges: lc.allowVehicleChanges });
+    const baseAudit = CO.auditPlan(evalData);
+    const baseArith = CO.verifyArithmetic(evalData, baseCost, { ...cfg, allowVehicleChanges: lc.allowVehicleChanges }, lc);
+    const prop = u.optProposal;
+    const canUndoApplied = u.optAppliedHistIdx === u.hist.now && u.hist.now > 0;
+
+    const doRunOpt = () => {
+      const latestCfg = cfgFromUi(M);
+      const latestLc = laborCfgFromUi(M);
+      const res = CO.optimizeDuties({
+        dayInfo,
+        baselineState: currentDutyState(M),
+        dutyConfig: latestCfg,
+        laborConfig: latestLc,
+        options: {
+          allowVehicleChanges: latestLc.allowVehicleChanges,
+          allowOvertime: latestLc.allowOvertime,
+          preserveManualBreaks: latestLc.preserveManualBreaks,
+        },
+      });
+      u.optProposal = res;
+      u.optSig = optSignature(M, latestCfg, latestLc);
+      u.openOptimizer = true;
+      u.msg = res.improved
+        ? 'Crew Optimizer found a feasible proposal (' + res.strategy + ', ' + res.baselineEval.stats.driverCount + ' → ' + res.proposalEval.stats.driverCount + ' duties, ' + latestLc.currency + ' ' + res.comparison.costBefore.totalCost.toFixed(2) + ' → ' + res.comparison.costAfter.totalCost.toFixed(2) + '). Review before applying — nothing changed yet.'
+        : 'Crew Optimizer kept the existing plan: no feasible improvement found under active rules and transfers.';
+      u.msgErr = false;
+      statusText(u.msg);
+      show(res.feasibleToApply ? 'dty opt-apply' : 'dty opt-run');
+    };
+
+    const doApplyOpt = () => {
+      if (!u.optProposal || !u.optProposal.feasibleToApply) return;
+      const p = u.optProposal;
+      const msg = 'Applied Crew Optimizer proposal (' + p.strategy + '): '
+        + p.baselineEval.stats.driverCount + ' → ' + p.proposalEval.stats.driverCount + ' duties, '
+        + p.comparison.laborConfig.currency + ' ' + p.comparison.costBefore.totalCost.toFixed(2) + ' → ' + p.comparison.costAfter.totalCost.toFixed(2)
+        + '. Vehicle blocks and GTFS unchanged. Use Undo to revert.';
+      u.optLastApplied = {
+        strategy: p.strategy,
+        comparison: p.comparison,
+        notes: p.notes,
+        durationMs: p.durationMs,
+      };
+      u.optProposal = null;
+      u.optSig = '';
+      u.selKind = '';
+      u.selId = '';
+      u.editBreakId = '';
+      pushDutyState(M, p.proposalState, msg);
+      u.optAppliedHistIdx = u.hist.now;
+      statusText(msg);
+      show('dty opt-undo');
+    };
+
+    const doDiscardOpt = () => {
+      u.optProposal = null;
+      u.optSig = '';
+      u.msg = 'Discarded Crew Optimizer proposal. Existing plan kept unchanged.';
+      u.msgErr = false;
+      statusText(u.msg);
+      show('dty opt-run');
+    };
+
+    const doUndoOpt = () => {
+      if (!canUndoApplied) return;
+      u.optLastApplied = null;
+      u.optAppliedHistIdx = -1;
+      stepHistory(M, -1, show, 'dty opt-run');
+    };
+
+    const optInput = (key, labelText, val, onChange, props = {}) =>
+      h('label', {}, labelText,
+        h('input', {
+          type: 'text',
+          inputmode: 'decimal',
+          value: String(val),
+          'data-key': key,
+          oninput: (e) => { onChange(e.target.value); },
+          onchange: () => { u.optProposal = null; u.optSig = ''; show(key); },
+          ...props,
+        })
+      );
+
+    const activeComp = prop ? prop.comparison : (u.optLastApplied && canUndoApplied ? u.optLastApplied.comparison : null);
+
+    return h('section', { class: 'dty-opt', id: 'dty-optimizer', 'aria-labelledby': 'dty-opt-title' },
+      h('h4', { id: 'dty-opt-title' }, 'Crew Optimizer (deterministic · preview before applying)'),
+      h('div', { class: 'dty-opt-meta' },
+        h('span', { class: 'dty-opt-chip' + (lc.isTestScenario ? ' test' : '') }, lc.rateLabel),
+        h('span', { class: 'dty-opt-chip' }, 'Formula: separate from vehicle costs'),
+        h('span', { class: 'dty-opt-chip ' + (baseArith.ok ? 'ok' : 'bad'), id: 'dty-opt-arith-badge' },
+          baseArith.ok ? 'Arithmetic check: OK' : 'Arithmetic check: FAIL (' + baseArith.errors.length + ')'),
+        h('span', { class: 'dty-opt-chip ' + (baseAudit.valid ? 'ok' : 'bad'), id: 'dty-opt-baseline-badge' },
+          baseAudit.valid ? 'Baseline: valid under assumptions' : 'Baseline: flagged')
+      ),
+      !baseAudit.valid && h('div', { class: 'dty-opt-invalid', id: 'dty-opt-baseline-flags', role: 'note' },
+        h('b', {}, 'Baseline flagged: '),
+        baseAudit.reasons.join(' '),
+        baseAudit.warnings.length > 0 ? ' ' + baseAudit.warnings.join(' ') : ''
+      ),
+      baseAudit.valid && baseAudit.hasUnknownRest && h('p', { class: 'update-hint', style: 'margin:4px 0' },
+        'Note: ' + baseAudit.warnings.join(' ')
+      ),
+      h('div', { class: 'dty-opt-formula', id: 'dty-opt-formula' }, baseCost.formulaText),
+      h('p', { class: 'dty-opt-sep' }, baseCost.separationNote),
+      h('details', { style: 'margin:8px 0' },
+        h('summary', { 'data-key': 'dty opt-assumptions-summary' }, 'Editable labor cost & optimizer assumptions'),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Currency',
+            h('select', { 'data-key': 'dty opt-currency', onchange: (e) => { u.optCurrency = e.target.value; u.optProposal = null; u.optSig = ''; show('dty opt-currency'); } },
+              CO.ALLOWED_CURRENCIES.map((cur) => h('option', { value: cur, selected: u.optCurrency === cur }, cur))
+            )
+          ),
+          optInput('dty opt-rate', 'Rate / paid hour', u.optRate, (v) => { u.optRate = v; u.optRateEdited = true; }),
+          optInput('dty opt-ot-min', 'Overtime after (min/duty)', u.optOtMinEdited ? u.optOtMin : String(Math.round(cfg.maxWorkingTimeSec / 60)), (v) => { u.optOtMin = v; u.optOtMinEdited = true; }),
+          optInput('dty opt-ot-mult', 'Overtime multiplier (total ×)', u.optOtMult, (v) => { u.optOtMult = v; }),
+          optInput('dty opt-fixed-duty', 'Fixed cost / duty', u.optFixedDuty, (v) => { u.optFixedDuty = v; }),
+          optInput('dty opt-ho-cost', 'Cost / handover', u.optHandoverCost, (v) => { u.optHandoverCost = v; }),
+          h('label', {}, 'Priority objective',
+            h('select', { 'data-key': 'dty opt-objective', onchange: (e) => { u.optObjective = e.target.value; u.optProposal = null; u.optSig = ''; show('dty opt-objective'); } },
+              Object.values(CO.OBJECTIVES).map((o) => h('option', { value: o.id, selected: u.optObjective === o.id }, o.label))
+            )
+          )
+        ),
+        h('div', { class: 'studio-row' },
+          h('label', { class: 'pdf-check' },
+            h('input', { type: 'checkbox', checked: u.optAllowVc, 'data-key': 'dty opt-allow-vc', onchange: (e) => { u.optAllowVc = e.target.checked; u.optProposal = null; u.optSig = ''; show('dty opt-allow-vc'); } }),
+            'Allow cross-block vehicle changes (known driver travel / transfers only)'
+          ),
+          h('label', { class: 'pdf-check' },
+            h('input', { type: 'checkbox', checked: u.optAllowOt, 'data-key': 'dty opt-allow-ot', onchange: (e) => { u.optAllowOt = e.target.checked; u.optProposal = null; u.optSig = ''; show('dty opt-allow-ot'); } }),
+            'Allow overtime above max working time (priced at overtime multiplier)'
+          ),
+          h('label', { class: 'pdf-check' },
+            h('input', { type: 'checkbox', checked: u.optPreserveManual, 'data-key': 'dty opt-preserve-manual', onchange: (e) => { u.optPreserveManual = e.target.checked; u.optProposal = null; u.optSig = ''; show('dty opt-preserve-manual'); } }),
+            'Preserve manual breaks'
+          )
+        )
+      ),
+      h('div', { class: 'pdf-actions' },
+        btn('Run Crew Optimizer (preview)', doRunOpt, { 'data-key': 'dty opt-run', class: 'primary', disabled: !evalData.stats.eligibleTrips }),
+        prop && btn('Apply proposal', doApplyOpt, { 'data-key': 'dty opt-apply', class: 'primary', disabled: !prop.feasibleToApply }),
+        prop && btn('Discard proposal', doDiscardOpt, { 'data-key': 'dty opt-discard' }),
+        canUndoApplied && btn('Undo applied optimization', doUndoOpt, { 'data-key': 'dty opt-undo' })
+      ),
+      !prop && !canUndoApplied && h('p', { class: 'update-hint', style: 'margin:6px 0 0' },
+        'Baseline modeled labor cost: ', h('b', { id: 'dty-opt-base-cost' }, lc.currency + ' ' + baseCost.totalCost.toFixed(2)),
+        ' (base paid ' + lc.currency + ' ' + baseCost.basePaidCost.toFixed(2)
+        + ', overtime premium ' + lc.currency + ' ' + baseCost.overtimePremium.toFixed(2)
+        + (baseCost.fixedDutyCost > 0 ? ', fixed ' + lc.currency + ' ' + baseCost.fixedDutyCost.toFixed(2) : '')
+        + (baseCost.handoverCost > 0 ? ', handovers ' + lc.currency + ' ' + baseCost.handoverCost.toFixed(2) : '')
+        + '). Click Run Crew Optimizer to preview a proposal; nothing is applied automatically.'
+      ),
+      activeComp && h('div', { id: 'dty-opt-comparison', style: 'margin-top:8px' },
+        h('p', { style: 'margin:4px 0', id: 'dty-opt-status' },
+          prop
+            ? h('b', {}, prop.improved
+              ? 'Proposal ready (' + prop.strategy + ', ' + prop.durationMs + ' ms) — review before applying.'
+              : 'No feasible improvement found (' + prop.durationMs + ' ms) — existing plan kept.')
+            : h('b', {}, 'Applied optimization (' + u.optLastApplied.strategy + ', ' + u.optLastApplied.durationMs + ' ms) — Gantt refreshed. Undo available.')
+        ),
+        h('div', { class: 'pdf-scroll' },
+          h('table', { class: 'dty-table', id: 'dty-opt-table' },
+            h('thead', {}, h('tr', {},
+              h('th', { scope: 'col' }, 'Metric'),
+              h('th', { scope: 'col' }, 'Baseline'),
+              h('th', { scope: 'col' }, prop ? (prop.improved ? 'Proposal' : 'Kept plan') : 'Applied'),
+              h('th', { scope: 'col' }, 'Change'),
+              h('th', { scope: 'col' }, 'Change %')
+            )),
+            h('tbody', {}, activeComp.rows.map((r) => {
+              const dFmt = formatDelta(r.delta, r.unit === lc.currency ? lc.currency : r.unit === 'trips' || r.unit === 'duties' || r.unit === 'breaks' || r.unit === 'handovers' || r.unit === 'swaps' || r.unit === 'conflicts' || r.unit === 'unknown' || r.unit === 'warnings' ? '' : r.unit, r.betterWhen);
+              return h('tr', { 'data-metric': r.key },
+                h('td', {}, r.label),
+                h('td', {}, formatVal(r.before, r.unit)),
+                h('td', {}, formatVal(r.after, r.unit)),
+                h('td', { class: typeof dFmt === 'object' ? dFmt.cls : '' }, typeof dFmt === 'object' ? dFmt.text : dFmt),
+                h('td', { class: typeof dFmt === 'object' ? dFmt.cls : '' }, formatPct(r.deltaPct))
+              );
+            }))
+          )
+        ),
+        h('p', { class: 'update-hint', style: 'margin:4px 0', id: 'dty-opt-cost-breakdown' },
+          'Cost breakdown — Baseline: base ' + lc.currency + ' ' + activeComp.costBefore.basePaidCost.toFixed(2)
+          + ' + OT prem ' + lc.currency + ' ' + activeComp.costBefore.overtimePremium.toFixed(2)
+          + ' + fixed ' + lc.currency + ' ' + activeComp.costBefore.fixedDutyCost.toFixed(2)
+          + ' + handovers ' + lc.currency + ' ' + activeComp.costBefore.handoverCost.toFixed(2)
+          + ' = ' + lc.currency + ' ' + activeComp.costBefore.totalCost.toFixed(2)
+          + ' | ' + (prop && prop.improved ? 'Proposal' : prop ? 'Kept' : 'Applied') + ': base ' + lc.currency + ' ' + activeComp.costAfter.basePaidCost.toFixed(2)
+          + ' + OT prem ' + lc.currency + ' ' + activeComp.costAfter.overtimePremium.toFixed(2)
+          + ' + fixed ' + lc.currency + ' ' + activeComp.costAfter.fixedDutyCost.toFixed(2)
+          + ' + handovers ' + lc.currency + ' ' + activeComp.costAfter.handoverCost.toFixed(2)
+          + ' = ' + lc.currency + ' ' + activeComp.costAfter.totalCost.toFixed(2)
+          + ' | Independent arithmetic: ' + (activeComp.arithmeticOk ? 'PASS' : 'FAIL') + '.'
+        ),
+        (prop ? prop.notes : u.optLastApplied.notes).length > 0 && h('ul', { style: 'margin:4px 0 0;padding-left:18px;font-size:12px' },
+          (prop ? prop.notes : u.optLastApplied.notes).map((n) => h('li', {}, n))
+        )
+      )
+    );
+  }
+
+  return [
       h('h3', {}, 'Driver Duties & Crew Gantt'),
       h('div', { class: 'dty-banner', role: 'note' },
         h('b', {}, 'Planning assumptions only — not a legal compliance check: '),
@@ -696,6 +1013,7 @@ window.DutiesUI = (function () {
         btn('Redo duty edit', () => stepHistory(M, 1, show, 'dty redo'), { 'data-key': 'dty redo', disabled: u.hist.now >= u.hist.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }),
         btn('Rebuild duties from blocks', doGenerate, { 'data-key': 'dty generate', class: 'primary' })
       ),
+      crewOptimizerSection(ctx, evalData, cfg, dayInfo, state),
       h('details', { class: 'dty-controls' },
         h('summary', { 'data-key': 'dty cfg-summary' }, 'Planning assumption rules (editable, not legal compliance)'),
         h('div', { class: 'studio-row' },
