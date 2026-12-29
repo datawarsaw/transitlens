@@ -63,6 +63,10 @@ const BLOCKS_START = '<!-- vehicle-blocks:start (built by builder/offline/pdf/bu
 const blkParts = ['blocks-core.js', 'blocks-view.js', 'blocks-ui.js'].map((name) => read(`../blocks/${name}`).trim());
 for (const code of blkParts) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
 const blocks = [BLOCKS_START, `<style>\n${read('../blocks/blocks-ui.css').trim()}\n</style>`, ...blkParts.map((code) => `<script>\n${code}\n</script>`), BLOCKS_END].join('\n');
+const SCN_START = '<!-- scenarios:start -->', SCN_END = '<!-- scenarios:end -->';
+const scnParts = ['scenarios-core.js', 'scenarios-view.js', 'scenarios-ui.js'].map((name) => read(`../scenarios/${name}`).trim());
+for (const code of scnParts) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
+const scenarios = [SCN_START, `<style>\n${read('../scenarios/scenarios-ui.css').trim()}\n</style>`, ...scnParts.map((code) => `<script>\n${code}\n</script>`), SCN_END].join('\n');
 function place(text, start, end, content, before) {
   const at = text.indexOf(start), to = text.indexOf(end);
   const anchor = before && text.indexOf(before);
@@ -74,7 +78,7 @@ function place(text, start, end, content, before) {
   if (!out.includes(content)) throw Error('Could not place a part in index.html.');
   return out;
 }
-const next = [[START, END, block], [MATCH_START, MATCH_END, match], [UPDATE_START, UPDATE_END, update], [ROUTE_START, ROUTE_END, route], [TIMES_START, TIMES_END, times], [BLOCKS_START, BLOCKS_END, blocks, TIMES_START]].reduce((text, part) => place(text, ...part), page);
+const next = [[START, END, block], [MATCH_START, MATCH_END, match], [UPDATE_START, UPDATE_END, update], [ROUTE_START, ROUTE_END, route], [TIMES_START, TIMES_END, times], [BLOCKS_START, BLOCKS_END, blocks, TIMES_START], [SCN_START, SCN_END, scenarios]].reduce((text, part) => place(text, ...part), page);
 if (process.argv.includes('--check')) {
   if (next !== page) { console.error('index.html does not match its sources. Run: node build.mjs'); process.exit(1); }
   console.log('index.html matches its sources.');
