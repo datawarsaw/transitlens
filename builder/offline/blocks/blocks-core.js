@@ -599,6 +599,67 @@
     };
   }
 
+  // Minimum path cover of the time-ordered trip DAG. Each run has one
+  // successor slot and one predecessor slot. Hungarian assignment to real
+  // or dummy successors minimizes fleet first, then empty driving seconds.
+  function optimizeFleet(input, cfg = {}) {
+    const runs = [...input].sort((a, b) => a.start - b.start || a.end - b.end || compareId(a.id, b.id));
+    const n = runs.length;
+    if (!n || n > 400) throw new Error('Choose a line with 1–400 departures on the selected date.');
+    if (runs.some(r => !Number.isSafeInteger(r.start) || !Number.isSafeInteger(r.end) || r.end < r.start))
+      throw new Error('Resolve invalid trip times before optimizing.');
+    // Bound the total fractional cost below one second. Among equal
+    // deadhead totals, shorter gaps maximize productive utilization.
+    const scale = n * (runs[n - 1].start - runs[0].start + 1);
+    const cost = runs.map((r, i) => runs.map((s, j) => {
+      if (j <= i || r.end > s.start) return Infinity;
+      const link = transition(r, s, cfg.deadheads, cfg.minLayover ?? 300);
+      return link.type === 'ok' ? link.deadhead + link.gap / scale : Infinity;
+    }));
+    // All real links together cost less than one additional vehicle.
+    const penalty = scale;
+    const m = 2 * n, u = new Float64Array(n + 1), v = new Float64Array(m + 1);
+    const owner = new Int32Array(m + 1), via = new Int32Array(m + 1);
+    for (let row = 1; row <= n; row++) {
+      owner[0] = row;
+      const seen = new Uint8Array(m + 1), slack = new Float64Array(m + 1).fill(Infinity);
+      let col = 0;
+      do {
+        seen[col] = 1;
+        const i = owner[col];
+        let delta = Infinity, next = 0;
+        for (let j = 1; j <= m; j++) {
+          if (seen[j]) continue;
+          const d = (j <= n ? cost[i - 1][j - 1] : penalty) - u[i] - v[j];
+          if (d < slack[j]) { slack[j] = d; via[j] = col; }
+          if (slack[j] < delta) { delta = slack[j]; next = j; }
+        }
+        for (let j = 0; j <= m; j++) {
+          if (seen[j]) { u[owner[j]] += delta; v[j] -= delta; }
+          else slack[j] -= delta;
+        }
+        col = next;
+      } while (owner[col]);
+      while (col) { owner[col] = owner[via[col]]; col = via[col]; }
+    }
+    const successor = new Map(), chains = [];
+    let empty = 0, drive = 0, span = 0;
+    for (let j = 1; j <= n; j++) if (owner[j]) {
+      successor.set(owner[j] - 1, j - 1);
+      empty += Math.floor(cost[owner[j] - 1][j - 1]);
+    }
+    for (let i = 0; i < n; i++) if (!owner[i + 1]) {
+      const chain = [];
+      for (let k = i; k !== undefined; k = successor.get(k)) {
+        chain.push(runs[k]);
+        drive += runs[k].end - runs[k].start;
+      }
+      chains.push(chain);
+      span += chain[chain.length - 1].end - chain[0].start;
+    }
+    return { chains, empty, utilization: span ? Math.round(100 * drive / span) : null };
+  }
+
   function clearBlocks(edit, trips, days, scope) {
     const nextBlocks = { ...(edit.blocks || {}) };
     const nextMade = (edit.made || []).map((m) => ({ ...m }));
@@ -677,6 +738,7 @@
     survey,
     validateTripBlock,
     generate,
+    optimizeFleet,
     clearBlocks,
     setTripBlock,
     summary,

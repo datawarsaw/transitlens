@@ -233,3 +233,21 @@ uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offl
 ```
 
 This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. In a third feed it adds a new stop, and compares the ZIP with the change report. In a fourth feed it changes a route along synthetic roads. In a fifth feed it types, drags and generates times in the Timetable Studio and compares the table, the diagram, the report and the ZIP. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
+
+### Fleet Optimizer
+
+In Vehicle Blocks choose a line and date, then select **Only on** for that date.
+Set minimum layover and any known deadheads before choosing **Compare fleet plans**.
+The comparison covers one line and one service day (including trips ending after midnight).
+It excludes depot trips, other lines and driver duties. Unspecified transfers between different
+stops are unavailable. A missing baseline metric means the current plan is incomplete or infeasible.
+
+The optimizer uses minimum-cost matching on time-ordered trips to minimize vehicle count,
+then empty driving seconds, then idle time. Utilization is total passenger trip duration
+divided by the sum of spans between each vehicle's first departure and last arrival.
+The preview supports up to 400 departures. Frequency trips and references that prevent
+splitting a trip across dates disable the preview. Use manual assignments in these cases.
+
+Review the trip order before **Apply fleet plan**. Applying replaces line assignments
+with fresh OPT IDs and can detach shared vehicles from other routes. Check cross-line
+work separately. Use Undo to revert or approve the complete proposal before exporting.

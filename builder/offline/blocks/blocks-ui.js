@@ -106,6 +106,79 @@ window.BlocksUI = (function () {
       change(next, 'Trip ' + tripId + ' assigned to ' + (targetBlock || 'Unassigned') + '.', focusKey || ('blk ' + tripId));
     };
 
+    function optimizer() {
+      const single = scope()?.size === 1 && scope().has(M.day);
+      const locked = editableRuns.filter(r => r.frequency || (!r.made && r.refs.length && M.data.days.get(r.service)?.size > 1));
+      const warning = !single ? 'Select “Only on” under Where the changes apply to preview one service date.'
+        : locked.length ? locked.length + ' protected or frequency trips cannot be rebuilt on this date.'
+        : !editableRuns.length || editableRuns.length > 400 ? 'Choose a day with 1–400 departures.' : '';
+      const preview = M.blkData.plan;
+      const run = () => {
+        let plan;
+        try { plan = BC.optimizeFleet(editableRuns, bCfg); }
+        catch (error) { statusText(error.message); return; }
+        let next = edit();
+        const trips = new Map(M.data.trips.map(t => [t.id, t]));
+        const rows = plan.chains.map(chain => {
+          const id = BC.nextBlockId(usedIds, 'OPT');
+          for (const r of chain) next = BC.setTripBlock(next, r.made ? r : trips.get(r.id), id, r.made);
+          return { id, chain };
+        });
+        const check = compute(M, next, scope());
+        if (check.survey.conflicts.some(c => c.fresh) || check.dayInfo.stats.unassignedTrips) {
+          statusText('Resolve outstanding vehicle conflicts before applying a plan.');
+          return;
+        }
+        // Every edit, scope or transfer change replaces blkData, discarding the preview.
+        M.blkData.plan = { ...plan, rows, next };
+        show('opt apply');
+      };
+      const title = h('h4', {}, 'Fleet Optimizer');
+      const hint = h('p', { class: 'update-hint' }, warning || 'Minimize vehicles, then empty driving time, then idle time. Only known transfers are eligible. This rebuilds one line independently of other lines and depot movements.');
+      if (!preview) return h('section', { class: 'blk-controls' }, title, hint,
+        btn('Compare fleet plans', run, { 'data-key': 'opt preview', disabled: !!warning }));
+      const current = new Map();
+      for (const r of editableRuns) if (r.block) {
+        if (!current.has(r.block)) current.set(r.block, []);
+        current.get(r.block).push(r);
+      }
+      let drive = 0, span = 0, empty = 0, bad = 0, unknown = 0;
+      for (const chain of current.values()) {
+        span += chain[chain.length - 1].end - chain[0].start;
+        chain.forEach((r, i) => {
+          drive += r.end - r.start;
+          if (!i) return;
+          const link = BC.transition(chain[i - 1], r, bCfg.deadheads, bCfg.minLayover);
+          if (!link.known) unknown++;
+          else if (link.type !== 'ok') bad++;
+          empty += link.deadhead || 0;
+        });
+      }
+      const row = (label, a, b) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, String(a)), h('td', {}, String(b)));
+      const percent = n => n === null ? '—' : n + '%';
+      const apply = () => {
+        if (M.blkData.plan !== preview) return;
+        change(preview.next, 'Fleet plan applied. Review and approve the changes before export.', 'opt preview');
+      };
+      const cancel = () => { delete M.blkData.plan; show('opt preview'); };
+      return h('section', { id: 'opt-results', class: 'blk-controls' }, title, hint,
+        h('p', { role: 'status' }, dateText(M.day) + ' · ' + editableRuns.length + ' trips. All assignments on this line will receive new IDs. Shared vehicles may be detached from other lines.'),
+        h('table', { class: 'blk-dh-table' },
+          h('thead', {}, h('tr', {}, ['Line only', 'Current', 'Proposed'].map(t => h('th', { scope: 'col' }, t)))),
+          h('tbody', {},
+            row('Vehicles', current.size, preview.rows.length),
+            row('Unassigned', st.unassignedTrips, 0),
+            row('Invalid links', bad, 0),
+            row('Unknown transfers', unknown, 0),
+            row('Empty driving (min)', unknown || bad || st.unassignedTrips ? '—' : minsText(empty), minsText(preview.empty)),
+            row('Utilization', span && !bad && !unknown && !st.unassignedTrips ? percent(Math.round(100 * drive / span)) : '—', percent(preview.utilization)))),
+        h('p', { class: 'update-hint' }, 'Utilization is scheduled trip time divided by time from first departure to last arrival per vehicle. Incomplete or invalid plans cannot establish savings.'),
+        h('details', {}, h('summary', {}, 'Proposed trip order'), preview.rows.map(({ id, chain }) =>
+          h('p', { class: 'opt-order' }, h('b', {}, id + ' · '), chain.map(r => r.id).join(' → ')))),
+        h('div', { class: 'pdf-actions' }, btn('Apply fleet plan', apply, { class: 'primary', 'data-key': 'opt apply' }),
+          btn('Discard preview', cancel, { 'data-key': 'opt cancel' })));
+    }
+
     const runGenerate = () => {
       const res = BC.generate(M.data.trips, M.data.mates, edit(), M.data.days, scope(), M.feed.stops, M.feed.routes, {
         ...bCfg,
@@ -305,6 +378,7 @@ window.BlocksUI = (function () {
         ),
         h('p', { class: 'update-hint' }, 'Deterministic earliest-available-vehicle chaining across all selected dates (no optimization). Never chains different stops without a configured deadhead.')
       ),
+      optimizer(),
       h('details', { class: 'blk-deadheads', open: cfg.openDh, ontoggle: (e) => { cfg.openDh = e.target.open; } },
         h('summary', { 'data-key': 'blk dh-summary' }, 'Deadhead times (' + Object.keys(cfg.deadheads).length + ' configured, ' + survey.unknownPairs.length + ' unknown)'),
         h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: cfg.dhBoth, 'data-key': 'blk dh-both', onchange: (e) => { cfg.dhBoth = e.target.checked; } }), 'Apply new deadheads in both directions (A → B and B → A)'),
