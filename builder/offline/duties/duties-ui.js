@@ -26,17 +26,31 @@ window.DutiesUI = (function () {
   };
   const many = (n, one, more = one + 's') => n + ' ' + (n === 1 ? one : more);
 
+  function mergedTransfers(M) {
+    const u = M.dty || {};
+    const manualDeadheads = (M.blk && M.blk.deadheads) ? M.blk.deadheads : {};
+    const deadheadMatrix = (M.scn && M.scn.deadheadMatrix) ? M.scn.deadheadMatrix : null;
+    const driverTravel = u.driverTravel || {};
+    return DC.mergeTransfers({ manualDeadheads, deadheadMatrix, driverTravel });
+  }
+
   function cfgFromUi(M) {
     const u = M.dty;
-    const deadheads = (M.blk && M.blk.deadheads) ? M.blk.deadheads : {};
+    const tr = mergedTransfers(M);
     return DC.normalizeConfig({
+      preset: u.preset || 'standard',
       maxContinuousSec: u.maxContinuousMin * 60,
+      maxWorkingTimeSec: u.maxWorkingTimeMin * 60,
       maxDutySpanSec: u.maxDutySpanMin * 60,
       breakDurationSec: u.breakDurationMin * 60,
       breakAfterSec: u.breakAfterMin * 60,
+      minRestSec: u.minRestMin * 60,
       minHandoverSec: u.minHandoverMin * 60,
+      breaksPaid: Boolean(u.breaksPaid),
       prefix: u.prefix,
-      deadheads,
+      deadheads: tr.deadheads,
+      deadheadSources: tr.deadheadSources,
+      driverTravel: tr.driverTravel,
       allowVehicleChanges: u.allowVehicleChanges,
       includeUnblocked: u.includeUnblocked,
     });
@@ -45,14 +59,24 @@ window.DutiesUI = (function () {
   function ensureState(M) {
     if (!M.dty) {
       M.dty = {
+        preset: 'standard',
         maxContinuousMin: 270,
+        maxWorkingTimeMin: 480,
         maxDutySpanMin: 600,
         breakDurationMin: 30,
         breakAfterMin: 180,
+        minRestMin: 660,
         minHandoverMin: 5,
+        breaksPaid: false,
         prefix: 'D',
+        driverTravel: {},
         allowVehicleChanges: false,
         includeUnblocked: false,
+        blockProposal: null,
+        planningBlocks: null,
+        dtFrom: '',
+        dtTo: '',
+        dtMin: '10',
         scale: null,
         selKind: '',
         selId: '',
@@ -76,6 +100,7 @@ window.DutiesUI = (function () {
         openChanges: false,
         openUnassigned: true,
         openConflicts: true,
+        openBreakdown: true,
       };
     }
     const u = M.dty;
@@ -83,8 +108,13 @@ window.DutiesUI = (function () {
     if (u.lastDay !== M.day || u.lastLine !== M.line || !u.hist) {
       u.lastDay = M.day;
       u.lastLine = M.line;
+      u.blockProposal = null;
+      u.planningBlocks = null;
+      const baseDayInfo = M.blkData && M.blkData.dayInfo
+        ? M.blkData.dayInfo
+        : { day: M.day, vehicles: [], unassigned: [] };
       const generated = M.blkData && M.blkData.dayInfo
-        ? DC.generateDuties(M.blkData.dayInfo, cfgFromUi(M))
+        ? DC.generateDuties(baseDayInfo, cfgFromUi(M))
         : DC.emptyState(M.day);
       u.hist = { list: [generated], now: 0 };
       u.selKind = '';
@@ -94,6 +124,15 @@ window.DutiesUI = (function () {
       u.editBreakId = '';
     }
     return u;
+  }
+
+  function effectiveDayInfo(M) {
+    const u = ensureState(M);
+    const raw = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    if (u.planningBlocks && Object.keys(u.planningBlocks).length && DC.overlayPlanningBlocks) {
+      return DC.overlayPlanningBlocks(raw, u.planningBlocks);
+    }
+    return raw;
   }
 
   function currentDutyState(M) {
@@ -138,7 +177,7 @@ window.DutiesUI = (function () {
   function compute(M) {
     const u = ensureState(M);
     const cfg = cfgFromUi(M);
-    const dayInfo = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    const dayInfo = effectiveDayInfo(M);
     const st = currentDutyState(M);
     const evalData = DC.evaluate(st, dayInfo, cfg);
     M.dutyEval = evalData;
@@ -157,7 +196,8 @@ window.DutiesUI = (function () {
     const { M, h, btn, statusText, dateText, show, jumpToTimetable } = ctx;
     const u = ensureState(M);
     const cfg = cfgFromUi(M);
-    const dayInfo = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    const rawDayInfo = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    const dayInfo = effectiveDayInfo(M);
     const evalData = compute(M);
     const st = evalData.stats;
     const state = currentDutyState(M);
@@ -175,10 +215,139 @@ window.DutiesUI = (function () {
 
     const doGenerate = () => {
       const next = DC.generateDuties(dayInfo, cfgFromUi(M));
-      pushDutyState(M, next, 'Generated deterministic duties for ' + dateText(M.day) + '. GTFS and vehicle blocks are unchanged.');
+      const post = DC.evaluate(next, dayInfo, cfgFromUi(M));
+      const note = post.stats.conflictCount || post.stats.assumptionNoticeCount
+        ? ' (' + post.stats.conflictCount + ' conflict(s), ' + post.stats.assumptionNoticeCount + ' rule notice(s)).'
+        : ' (no conflicts or rule notices).';
+      pushDutyState(M, next, 'Generated deterministic duties for ' + dateText(M.day) + note + ' GTFS and vehicle blocks are unchanged.');
       u.selKind = ''; u.selId = ''; u.editBreakId = '';
       statusText(u.msg);
       show('dty generate');
+    };
+
+    const doProposeBlocks = (allDates = false) => {
+      if (!ctx.edit || !ctx.scope) return;
+      const tr = mergedTransfers(M);
+      const prop = DC.proposeMissingBlocks({
+        day: M.day,
+        trips: M.data.trips,
+        mates: M.data.mates,
+        edit: ctx.edit(),
+        days: M.data.days,
+        scope: ctx.scope(),
+        stops: M.feed.stops,
+        routes: M.feed.routes,
+        allDates,
+        cfg: {
+          minLayover: (M.blk && M.blk.minLayover) || 300,
+          deadheads: tr.deadheads,
+          allBlocks: M.data.allBlocks || [],
+          prefix: (M.blk && M.blk.prefix) || 'B',
+        },
+      });
+      if (!prop.ok) {
+        u.msg = prop.error; u.msgErr = true;
+        statusText(u.msg);
+        show('dty propose-blocks');
+        return;
+      }
+      u.blockProposal = prop;
+      u.msg = prop.noOpReason === 'protected_references'
+        ? 'Single-date proposal was a no-op: all ' + prop.skippedProtected.length + ' unblocked trip(s) have protected GTFS references. Choose All-dates or Planning-only below.'
+        : 'Prepared ' + (allDates ? 'all-date safe ' : '') + 'missing-blocks proposal: ' + prop.before.unassignedTrips + ' → ' + prop.after.unassignedTrips + ' unblocked trips. Review before applying.';
+      u.msgErr = false;
+      statusText(u.msg);
+      show(prop.feasible ? 'dty apply-blocks' : 'dty propose-all-dates');
+    };
+
+    const doProposePlanningBlocks = () => {
+      const tr = mergedTransfers(M);
+      const prop = DC.proposePlanningOnlyBlocks({
+        day: M.day,
+        dayInfo: rawDayInfo,
+        cfg: {
+          minLayover: (M.blk && M.blk.minLayover) || 300,
+          deadheads: tr.deadheads,
+          prefix: 'PB',
+        },
+      });
+      if (!prop.ok) {
+        u.msg = prop.error; u.msgErr = true;
+        statusText(u.msg);
+        show('dty propose-planning');
+        return;
+      }
+      u.blockProposal = prop;
+      u.msg = 'Prepared date-local planning-only block proposal: ' + prop.before.unassignedTrips + ' → ' + prop.after.unassignedTrips + ' unblocked trips in ' + prop.after.vehicleCount + ' planning block(s). GTFS unchanged.';
+      u.msgErr = false;
+      statusText(u.msg);
+      show('dty apply-blocks');
+    };
+
+    const doApplyBlocks = (alsoRebuild = false) => {
+      const prop = u.blockProposal;
+      if (!prop) return;
+      u.blockProposal = null;
+      if (prop.planningOnly) {
+        u.planningBlocks = { ...prop.planningBlocks };
+        const eff = effectiveDayInfo(M);
+        const msgBase = 'Applied planning-only blocks for ' + dateText(M.day) + ' (' + prop.assignedCount + ' trip(s), ' + prop.createdBlocks.length + ' planning block(s)). GTFS and other dates untouched.';
+        if (alsoRebuild) {
+          const next = DC.generateDuties(eff, cfgFromUi(M));
+          pushDutyState(M, next, msgBase + ' Duties rebuilt.');
+          u.selKind = ''; u.selId = ''; u.editBreakId = '';
+        } else {
+          u.msg = msgBase; u.msgErr = false;
+        }
+        statusText(u.msg);
+        show('dty clear-planning');
+        return;
+      }
+      if (!ctx.change) return;
+      u.planningBlocks = null;
+      ctx.change(prop.edit, 'Applied proposed missing blocks (' + prop.assignedCount + ' trip(s)' + (prop.scopeMode === 'all_dates' ? ', all dates — refs preserved' : '') + '). Original block IDs and calendars preserved. Undo available.', 'dty generate');
+      if (alsoRebuild && M.blkData && M.blkData.dayInfo) {
+        const next = DC.generateDuties(effectiveDayInfo(M), cfgFromUi(M));
+        pushDutyState(M, next, 'Applied proposed missing blocks and rebuilt duties for ' + dateText(M.day) + '.');
+        u.selKind = ''; u.selId = ''; u.editBreakId = '';
+        statusText(u.msg);
+        show('dty generate');
+      }
+    };
+
+    const doClearPlanningBlocks = () => {
+      u.planningBlocks = null;
+      const next = DC.generateDuties(rawDayInfo, cfgFromUi(M));
+      pushDutyState(M, next, 'Cleared planning-only blocks for ' + dateText(M.day) + ' and reverted duties to GTFS blocks.');
+      u.selKind = ''; u.selId = ''; u.editBreakId = '';
+      statusText(u.msg);
+      show('dty propose-planning');
+    };
+
+    const doDiscardProposal = () => {
+      u.blockProposal = null;
+      u.msg = 'Discarded missing-blocks proposal. No changes made.';
+      u.msgErr = false;
+      statusText(u.msg);
+      show('dty propose-blocks');
+    };
+
+    const applyPreset = (presetId) => {
+      const p = DC.PLANNING_PRESETS[presetId];
+      if (!p) { u.preset = 'custom'; show('dty preset'); return; }
+      u.preset = presetId;
+      u.maxContinuousMin = Math.round(p.maxContinuousSec / 60);
+      u.maxWorkingTimeMin = Math.round(p.maxWorkingTimeSec / 60);
+      u.maxDutySpanMin = Math.round(p.maxDutySpanSec / 60);
+      u.breakDurationMin = Math.round(p.breakDurationSec / 60);
+      u.breakAfterMin = Math.round(p.breakAfterSec / 60);
+      u.minRestMin = Math.round(p.minRestSec / 60);
+      u.minHandoverMin = Math.round(p.minHandoverSec / 60);
+      u.breaksPaid = Boolean(p.breaksPaid);
+      u.msg = 'Applied preset "' + p.label + '". Rebuild duties to re-split shifts under the new assumptions.';
+      u.msgErr = false;
+      statusText(u.msg);
+      show('dty preset');
     };
 
     const doAddDriver = () => {
@@ -190,6 +359,15 @@ window.DutiesUI = (function () {
       show('dty add-driver');
     };
 
+    const postEditSummary = (nextState, driverId) => {
+      const ev = DC.evaluate(nextState, dayInfo, cfgFromUi(M));
+      const drv = ev.duties.find((d) => d.id === driverId);
+      if (!drv) return '';
+      const flagged = (drv.ruleChecks || []).filter((c) => c.status === 'exceeded');
+      if (!flagged.length) return '';
+      return ' Warning on ' + driverId + ': ' + flagged.map((c) => c.label + ' ' + Math.round(c.actualSec / 60) + '/' + Math.round(c.limitSec / 60) + 'm').join(', ') + '.';
+    };
+
     const doAssignTrip = (tripId, targetDriverId, focusKey) => {
       const res = DC.assignTrip(state, tripId, targetDriverId, dayInfo, cfg);
       if (!res.ok) {
@@ -199,7 +377,8 @@ window.DutiesUI = (function () {
         return;
       }
       u.selKind = 'trip'; u.selId = tripId;
-      pushDutyState(M, res.state, targetDriverId ? 'Trip ' + tripId + ' assigned to ' + targetDriverId + '.' : 'Trip ' + tripId + ' moved to Unassigned.');
+      const warn = targetDriverId ? postEditSummary(res.state, targetDriverId) : '';
+      pushDutyState(M, res.state, (targetDriverId ? 'Trip ' + tripId + ' assigned to ' + targetDriverId + '.' : 'Trip ' + tripId + ' moved to Unassigned.') + warn);
       statusText(u.msg);
       show(focusKey || ('dty trip ' + tripId));
     };
@@ -213,7 +392,7 @@ window.DutiesUI = (function () {
       const res = DC.addBreak(state, driverId, stSec, durSec, u.addBreakStop, u.addBreakLabel, dayInfo);
       if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(res.error); show('dty brk-add'); return; }
       u.selKind = 'break'; u.selId = res.breakId;
-      pushDutyState(M, res.state, 'Added break ' + res.breakId + ' on ' + driverId + ' (' + DC.hm(stSec) + '–' + DC.hm(stSec + durSec) + ').');
+      pushDutyState(M, res.state, 'Added break ' + res.breakId + ' on ' + driverId + ' (' + DC.hm(stSec) + '–' + DC.hm(stSec + durSec) + ').' + postEditSummary(res.state, driverId));
       statusText(u.msg);
       show('dty break ' + res.breakId);
     };
@@ -322,7 +501,9 @@ window.DutiesUI = (function () {
             trip.frequency ? 'Frequency trip (excluded)' : '',
             unassignedItem ? 'Reason: ' + unassignedItem.text : '',
           ].filter(Boolean).join(' · ')),
-          tConflicts.length > 0 && h('p', { class: 'match-note' }, tConflicts.map((c) => c.message).join(' ')),
+          tConflicts.length > 0 && h('ul', { class: 'match-note', style: 'margin:6px 0;padding-left:18px' },
+            tConflicts.slice(0, 6).map((c) => h('li', {}, c.message + (c.suggestion ? ' ' + c.suggestion : '')))
+          ),
           h('div', { class: 'studio-row' },
             h('label', {}, 'Assign to driver',
               h('select', { 'data-key': 'dty assign-select', disabled: trip.frequency, onchange: (e) => {
@@ -373,17 +554,49 @@ window.DutiesUI = (function () {
 
     const exList = calendarExceptionsSummary(M);
     const hasOvernight = evalData.contextRuns.some((r) => r.ghost);
+    const trInfo = mergedTransfers(M);
+    const hasPlanningBlocks = Boolean(u.planningBlocks && Object.keys(u.planningBlocks).length);
+    const unblockedCount = dayInfo.stats ? dayInfo.stats.unassignedTrips : (dayInfo.unassigned ? dayInfo.unassigned.length : 0);
+    const rawUnblockedCount = rawDayInfo.stats ? rawDayInfo.stats.unassignedTrips : (rawDayInfo.unassigned ? rawDayInfo.unassigned.length : 0);
+    const fmtMinTotal = (sec) => Math.round((sec || 0) / 60) + ' min';
+    const lineStops = [...new Set((M.data && M.data.trips ? M.data.trips : []).flatMap((t) => t.stops || []))]
+      .map((i) => M.feed.stops[i]).filter(Boolean).sort((a, b) => DC.compareId(a.id, b.id));
+    if (!u.dtFrom && lineStops.length) u.dtFrom = lineStops[0].id;
+    if (!u.dtTo && lineStops.length > 1) u.dtTo = lineStops[1].id;
+    const doSetDriverTravel = () => {
+      const secs = parseMins(u.dtMin);
+      if (!u.dtFrom || !u.dtTo || u.dtFrom === u.dtTo) { u.msg = 'Choose two different stops for driver travel time.'; u.msgErr = true; show('dty dt-from'); return; }
+      if (secs === null) { u.msg = 'Write driver travel time in minutes (0 to 1200).'; u.msgErr = true; show('dty dt-min'); return; }
+      u.driverTravel = { ...(u.driverTravel || {}), [u.dtFrom + '\n' + u.dtTo]: secs };
+      u.msg = 'Driver travel override set: ' + u.dtFrom + ' → ' + u.dtTo + ' = ' + minsText(secs) + ' min (distinct from vehicle deadhead).';
+      u.msgErr = false;
+      statusText(u.msg);
+      show('dty dt-add');
+    };
+    const doRemoveDriverTravel = (key) => {
+      const next = { ...(u.driverTravel || {}) };
+      delete next[key];
+      u.driverTravel = next;
+      u.msg = 'Removed driver travel override ' + key.replace('\n', ' → ') + '.';
+      u.msgErr = false;
+      statusText(u.msg);
+      show();
+    };
 
     return [
       h('h3', {}, 'Driver Duties & Crew Gantt'),
       h('div', { class: 'dty-banner', role: 'note' },
-        h('b', {}, 'Planning assumptions (read-only over GTFS & vehicle blocks): '),
+        h('b', {}, 'Planning assumptions only — not a legal compliance check: '),
         'Duties are built deterministically for ', h('b', {}, dateText(M.day)),
-        ' only. GTFS files, vehicle blocks (', h('code', {}, 'block_id'), '), and all other dates are preserved unchanged. ',
-        h('strong', {}, 'Regulatory/labor compliance, optimization, and roster exports are outside P15.'),
+        ' only. GTFS files, original vehicle blocks (', h('code', {}, 'block_id'), '), calendars, and all other dates are preserved unchanged. ',
+        'No named Finnish or EU statutory presets are claimed. ',
         h('ul', { class: 'dty-assumptions' },
-          evalData.assumptionsList.slice(0, 5).map((a) => h('li', {}, a.label.replace(' (planning assumption)', '') + ': ' + a.value))
+          evalData.assumptionsList.slice(0, 7).map((a) => h('li', {}, a.label.replace(' (planning assumption)', '') + ': ' + a.value))
         )
+      ),
+      h('p', { class: 'update-hint', id: 'dty-transfer-info' },
+        'Transfers: ' + trInfo.manualCount + ' manual override(s), ' + trInfo.matrixCount + ' P14.2 directed matrix entry/entries, ' + trInfo.driverTravelCount + ' separate driver-travel entry/entries. ',
+        'Missing different-stop transfers are flagged unknown (never silently zero). Opt-in privacy preserved; no external calls made.'
       ),
       h('div', { class: 'update-counts dty-stats', role: 'region', 'aria-label': 'Driver duties summary' },
         h('div', { class: 'ok' }, h('b', { id: 'dty-stat-drivers' }, String(st.driverCount)), h('span', {}, 'Active drivers')),
@@ -392,7 +605,71 @@ window.DutiesUI = (function () {
         h('div', {}, h('b', { id: 'dty-stat-breaks' }, String(st.breakCount)), h('span', {}, 'Breaks')),
         h('div', {}, h('b', { id: 'dty-stat-handovers' }, String(st.handoverCount)), h('span', {}, 'Handovers')),
         h('div', { class: st.conflictCount ? 'bad' : 'ok' }, h('b', { id: 'dty-stat-conflicts' }, String(st.conflictCount)), h('span', {}, 'Conflicts')),
-        h('div', { class: st.unknownTransferCount ? 'unk' : 'ok' }, h('b', { id: 'dty-stat-unknown' }, String(st.unknownTransferCount)), h('span', {}, 'Unknown transfers'))
+        h('div', { class: st.unknownTransferCount ? 'unk' : 'ok' }, h('b', { id: 'dty-stat-unknown' }, String(st.unknownTransferCount)), h('span', {}, 'Unknown transfers')),
+        h('div', { class: st.assumptionNoticeCount ? 'unk' : 'ok' }, h('b', { id: 'dty-stat-rules' }, String(st.assumptionNoticeCount)), h('span', {}, 'Rule warnings'))
+      ),
+      h('ul', { class: 'dty-breakdown', 'aria-label': 'Duty time breakdown totals' },
+        h('li', {}, h('b', {}, 'Driving: '), fmtMinTotal(st.totalDrivingSec)),
+        h('li', {}, h('b', {}, 'Paid work: '), fmtMinTotal(st.totalPaidWorkSec)),
+        h('li', {}, h('b', {}, 'Waits/layover: '), fmtMinTotal(st.totalWaitSec)),
+        h('li', {}, h('b', {}, 'Breaks: '), fmtMinTotal(st.totalBreakSec) + (cfg.breaksPaid ? ' (paid)' : ' (unpaid)')),
+        h('li', {}, h('b', {}, 'Vehicle deadhead: '), fmtMinTotal(st.totalVehicleDeadheadSec)),
+        h('li', {}, h('b', {}, 'Driver travel: '), fmtMinTotal(st.totalDriverTravelSec))
+      ),
+      st.isNaiveOnePerTrip && h('div', { class: 'dty-warn-box', role: 'note', id: 'dty-naive-warning' },
+        h('b', {}, 'Not an optimized plan: '),
+        st.singleTripDutyCount + ' of ' + st.driverCount + ' active duties contain only 1 trip. ',
+        unblockedCount > 0 ? 'Propose missing vehicle blocks below before regenerating duties.' : 'Review transfer times or enable cross-block chaining where appropriate.'
+      ),
+      (unblockedCount > 0 || rawUnblockedCount > 0 || u.blockProposal || hasPlanningBlocks || (ctx.canUndoBlock && ctx.canUndoBlock())) && h('section', { class: 'dty-proposal', id: 'dty-block-proposal', 'aria-labelledby': 'dty-proposal-title' },
+        h('h4', { id: 'dty-proposal-title' }, hasPlanningBlocks
+          ? 'Planning-only blocks active on ' + dateText(M.day) + ' (' + Object.keys(u.planningBlocks).length + ' trip(s) — NOT saved to GTFS)'
+          : 'Missing vehicle blocks (' + rawUnblockedCount + ' unblocked trip(s) on ' + dateText(M.day) + ')'),
+        hasPlanningBlocks && !u.blockProposal
+          ? [
+            h('p', {}, 'Date-local reversible planning overlay is active for ' + dateText(M.day) + '. Original GTFS block_id values, referenced trips, and all other dates are untouched.'),
+            h('div', { class: 'pdf-actions' },
+              btn('Clear planning blocks', doClearPlanningBlocks, { 'data-key': 'dty clear-planning' }),
+              btn('Propose on all dates (safe, preserves refs)', () => doProposeBlocks(true), { 'data-key': 'dty propose-all-dates' })
+            ),
+          ]
+          : !u.blockProposal
+            ? [
+              h('p', {}, 'Propose feasible missing vehicle blocks using the existing deterministic solver. Original block IDs and GTFS references are preserved. Review before applying.'),
+              h('div', { class: 'pdf-actions' },
+                rawUnblockedCount > 0 && btn('Propose missing blocks (current scope)', () => doProposeBlocks(false), { 'data-key': 'dty propose-blocks' }),
+                rawUnblockedCount > 0 && btn('Propose on all dates (safe, preserves refs)', () => doProposeBlocks(true), { 'data-key': 'dty propose-all-dates' }),
+                rawUnblockedCount > 0 && btn('Propose planning-only blocks (date-local)', doProposePlanningBlocks, { 'data-key': 'dty propose-planning' }),
+                ctx.canUndoBlock && ctx.canUndoBlock() && btn('Undo block edit', () => {
+                  ctx.undoBlock();
+                  const next = DC.generateDuties(effectiveDayInfo(M), cfgFromUi(M));
+                  pushDutyState(M, next, 'Block edit undone and duties refreshed for ' + dateText(M.day) + '.');
+                  u.selKind = ''; u.selId = ''; u.editBreakId = '';
+                  statusText(u.msg);
+                  show('dty generate');
+                }, { 'data-key': 'dty undo-block' })
+              ),
+            ]
+            : [
+              h('p', {}, h('b', {}, u.blockProposal.planningOnly ? 'Mode: Date-local planning-only overlay (never written to GTFS)' : u.blockProposal.scopeMode === 'all_dates' ? 'Mode: All-date safe GTFS proposal (preserves refs, affects ' + u.blockProposal.affectedDatesCount + ' date(s))' : 'Mode: Current scope GTFS proposal')),
+              h('table', { class: 'dty-table', id: 'dty-proposal-table' },
+                h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Metric'), h('th', { scope: 'col' }, 'Before'), h('th', { scope: 'col' }, 'After proposal'))),
+                h('tbody', {},
+                  h('tr', {}, h('td', {}, 'Unblocked trips'), h('td', {}, String(u.blockProposal.before.unassignedTrips)), h('td', {}, String(u.blockProposal.after.unassignedTrips))),
+                  h('tr', {}, h('td', {}, 'Vehicle blocks'), h('td', {}, String(u.blockProposal.before.vehicleCount)), h('td', {}, String(u.blockProposal.after.vehicleCount))),
+                  h('tr', {}, h('td', {}, 'Unknown transfers'), h('td', {}, String(u.blockProposal.before.unknownTransferCount)), h('td', {}, String(u.blockProposal.after.unknownTransferCount))),
+                  h('tr', {}, h('td', {}, 'Conflicts'), h('td', {}, String(u.blockProposal.before.conflictCount)), h('td', {}, String(u.blockProposal.after.conflictCount)))
+                )
+              ),
+              u.blockProposal.notes.length > 0 && h('ul', { style: 'margin:6px 0;padding-left:18px' }, u.blockProposal.notes.map((n) => h('li', {}, n))),
+              h('div', { class: 'pdf-actions' },
+                btn(u.blockProposal.planningOnly ? 'Apply planning-only blocks' : 'Apply proposed blocks', () => doApplyBlocks(false), { 'data-key': 'dty apply-blocks', class: 'primary', disabled: !u.blockProposal.feasible }),
+                btn('Apply & rebuild duties', () => doApplyBlocks(true), { 'data-key': 'dty apply-rebuild', disabled: !u.blockProposal.feasible }),
+                !u.blockProposal.feasible && u.blockProposal.noOpReason === 'protected_references' && btn('Propose on all dates (safe, preserves refs)', () => doProposeBlocks(true), { 'data-key': 'dty propose-all-dates' }),
+                !u.blockProposal.feasible && u.blockProposal.noOpReason === 'protected_references' && btn('Propose planning-only blocks (date-local)', doProposePlanningBlocks, { 'data-key': 'dty propose-planning' }),
+                btn('Discard proposal', doDiscardProposal, { 'data-key': 'dty discard-blocks' })
+              ),
+            ]
       ),
       (exList.length > 0 || hasOvernight) && h('p', { class: 'update-hint' },
         exList.length > 0 ? 'Calendar exceptions on ' + dateText(M.day) + ': ' + exList.length + ' service exception(s) applied from feed.' : '',
@@ -406,15 +683,27 @@ window.DutiesUI = (function () {
         btn('Rebuild duties from blocks', doGenerate, { 'data-key': 'dty generate', class: 'primary' })
       ),
       h('details', { class: 'dty-controls' },
-        h('summary', { 'data-key': 'dty cfg-summary' }, 'Planning assumption settings (no compliance or optimization)'),
+        h('summary', { 'data-key': 'dty cfg-summary' }, 'Planning assumption rules (editable, not legal compliance)'),
         h('div', { class: 'studio-row' },
-          h('label', {}, 'Max continuous (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.maxContinuousMin), 'data-key': 'dty max-cont', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 30 * 60) { u.maxContinuousMin = Math.round(s / 60); show('dty max-cont'); } } })),
-          h('label', {}, 'Max span (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.maxDutySpanMin), 'data-key': 'dty max-span', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 60 * 60) { u.maxDutySpanMin = Math.round(s / 60); show('dty max-span'); } } })),
-          h('label', {}, 'Break duration (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.breakDurationMin), 'data-key': 'dty brk-def', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 5 * 60) { u.breakDurationMin = Math.round(s / 60); show('dty brk-def'); } } })),
-          h('label', {}, 'Min handover (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.minHandoverMin), 'data-key': 'dty min-ho', onchange: (e) => { const s = parseMins(e.target.value); if (s !== null) { u.minHandoverMin = Math.round(s / 60); show('dty min-ho'); } } })),
+          h('label', {}, 'Preset (generic planning assumption)',
+            h('select', { 'data-key': 'dty preset', value: u.preset || 'standard', onchange: (e) => applyPreset(e.target.value) },
+              Object.values(DC.PLANNING_PRESETS).map((p) => h('option', { value: p.id, selected: u.preset === p.id }, p.label)),
+              h('option', { value: 'custom', selected: u.preset === 'custom' }, 'Custom')
+            )
+          )
+        ),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Max continuous driving (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.maxContinuousMin), 'data-key': 'dty max-cont', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 30 * 60) { u.preset = 'custom'; u.maxContinuousMin = Math.round(s / 60); show('dty max-cont'); } } })),
+          h('label', {}, 'Max working time (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.maxWorkingTimeMin), 'data-key': 'dty max-work', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 60 * 60) { u.preset = 'custom'; u.maxWorkingTimeMin = Math.round(s / 60); show('dty max-work'); } } })),
+          h('label', {}, 'Max span (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.maxDutySpanMin), 'data-key': 'dty max-span', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 60 * 60) { u.preset = 'custom'; u.maxDutySpanMin = Math.round(s / 60); show('dty max-span'); } } })),
+          h('label', {}, 'Break duration (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.breakDurationMin), 'data-key': 'dty brk-def', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 5 * 60) { u.preset = 'custom'; u.breakDurationMin = Math.round(s / 60); show('dty brk-def'); } } })),
+          h('label', {}, 'Auto-break after (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.breakAfterMin), 'data-key': 'dty brk-after', onchange: (e) => { const s = parseMins(e.target.value); if (s && s >= 15 * 60) { u.preset = 'custom'; u.breakAfterMin = Math.round(s / 60); show('dty brk-after'); } } })),
+          h('label', {}, 'Min daily rest (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.minRestMin), 'data-key': 'dty min-rest', onchange: (e) => { const s = parseMins(e.target.value); if (s !== null) { u.preset = 'custom'; u.minRestMin = Math.round(s / 60); show('dty min-rest'); } } })),
+          h('label', {}, 'Min handover (min)', h('input', { type: 'text', inputmode: 'numeric', value: String(u.minHandoverMin), 'data-key': 'dty min-ho', onchange: (e) => { const s = parseMins(e.target.value); if (s !== null) { u.preset = 'custom'; u.minHandoverMin = Math.round(s / 60); show('dty min-ho'); } } })),
           h('label', {}, 'Prefix', h('input', { type: 'text', value: u.prefix, maxlength: '12', 'data-key': 'dty prefix', oninput: (e) => { u.prefix = e.target.value; } }))
         ),
         h('div', { class: 'studio-row' },
+          h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: u.breaksPaid, 'data-key': 'dty breaks-paid', onchange: (e) => { u.preset = 'custom'; u.breaksPaid = e.target.checked; show('dty breaks-paid'); } }), 'Count breaks toward paid working time'),
           h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: u.allowVehicleChanges, 'data-key': 'dty allow-vc', onchange: (e) => { u.allowVehicleChanges = e.target.checked; } }), 'Allow deterministic vehicle changes across blocks (known transfers only)'),
           h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: u.includeUnblocked, 'data-key': 'dty inc-unblk', onchange: (e) => { u.includeUnblocked = e.target.checked; } }), 'Include unblocked trips in auto-generation')
         )
@@ -488,30 +777,82 @@ window.DutiesUI = (function () {
           )
         )
       ),
+      lineStops.length > 1 && h('details', { class: 'dty-controls' },
+        h('summary', { 'data-key': 'dty dt-summary' }, 'Driver travel overrides (distinct from vehicle deadhead: ' + trInfo.driverTravelCount + ')'),
+        h('p', { class: 'update-hint' }, 'Set explicit driver repositioning times between stops without a vehicle. When unset, vehicle changes fall back to vehicle deadhead labeled explicitly as a proxy (never silently zero).'),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'From stop', h('select', { 'data-key': 'dty dt-from', onchange: (e) => { u.dtFrom = e.target.value; } }, lineStops.map((s) => h('option', { value: s.id, selected: u.dtFrom === s.id }, s.name + ' [' + s.id + ']')))),
+          h('label', {}, 'To stop', h('select', { 'data-key': 'dty dt-to', onchange: (e) => { u.dtTo = e.target.value; } }, lineStops.map((s) => h('option', { value: s.id, selected: u.dtTo === s.id }, s.name + ' [' + s.id + ']')))),
+          h('label', {}, 'Minutes', h('input', { type: 'text', inputmode: 'numeric', value: u.dtMin, 'data-key': 'dty dt-min', oninput: (e) => { u.dtMin = e.target.value; } })),
+          btn('Set driver travel', doSetDriverTravel, { 'data-key': 'dty dt-add' })
+        ),
+        Object.keys(u.driverTravel || {}).length > 0 && h('ul', { style: 'margin:6px 0;padding-left:18px' },
+          Object.entries(u.driverTravel).map(([k, secs]) => h('li', {}, k.replace('\n', ' → ') + ': ' + minsText(secs) + ' min ', btn('Remove', () => doRemoveDriverTravel(k), { 'data-key': 'dty dt-del ' + k.replace('\n', '|') })))
+        )
+      ),
       evalData.vehicleChanges.length > 0 && h('details', { class: 'dty-controls', open: u.openChanges, ontoggle: (e) => { u.openChanges = e.target.open; } },
         h('summary', { 'data-key': 'dty changes-summary' }, 'Vehicle changes within duties (' + evalData.vehicleChanges.length + ')'),
         h('div', { class: 'pdf-scroll' },
           h('table', { class: 'dty-table', id: 'dty-changes-table' },
-            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Driver'), h('th', { scope: 'col' }, 'Vehicles'), h('th', { scope: 'col' }, 'Time'), h('th', { scope: 'col' }, 'Stops'), h('th', { scope: 'col' }, 'Gap / status'))),
+            h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Driver'), h('th', { scope: 'col' }, 'Vehicles'), h('th', { scope: 'col' }, 'Time'), h('th', { scope: 'col' }, 'Stops'), h('th', { scope: 'col' }, 'Travel kind / source'), h('th', { scope: 'col' }, 'Gap / status'))),
             h('tbody', {}, evalData.vehicleChanges.map((vc) => h('tr', {},
               h('td', {}, vc.driverId),
               h('td', {}, vc.fromBlock + ' → ' + vc.toBlock),
               h('td', {}, DC.hm(vc.time) + ' → ' + DC.hm(vc.nextTime)),
               h('td', {}, stopLabel(M, vc.fromStopId) + (vc.fromStopId === vc.toStopId ? '' : ' → ' + stopLabel(M, vc.toStopId))),
+              h('td', {}, vc.transferLabel || vc.transferSource || 'unknown'),
               h('td', {}, DV.mins(vc.gap) + ' · ' + vc.status)
             )))
           )
         )
       ),
+      evalData.duties.length > 0 && h('details', { class: 'dty-controls', open: u.openBreakdown, ontoggle: (e) => { u.openBreakdown = e.target.open; } },
+        h('summary', { 'data-key': 'dty breakdown-summary' }, 'Per-driver time breakdown & actual vs limit (' + evalData.duties.length + ' driver(s))'),
+        h('div', { class: 'pdf-scroll' },
+          h('table', { class: 'dty-table', id: 'dty-breakdown-table' },
+            h('thead', {}, h('tr', {},
+              h('th', { scope: 'col' }, 'Driver'),
+              h('th', { scope: 'col' }, 'Driving'),
+              h('th', { scope: 'col' }, 'Paid work'),
+              h('th', { scope: 'col' }, 'Wait'),
+              h('th', { scope: 'col' }, 'Break'),
+              h('th', { scope: 'col' }, 'Veh DH'),
+              h('th', { scope: 'col' }, 'Drv travel'),
+              h('th', { scope: 'col' }, 'Span'),
+              h('th', { scope: 'col' }, 'Rules (actual / limit)')
+            )),
+            h('tbody', {}, evalData.duties.slice(0, 100).map((d) => {
+              const flagged = (d.ruleChecks || []).filter((c) => c.status !== 'ok');
+              return h('tr', {},
+                h('td', {}, d.id),
+                h('td', {}, DV.mins(d.drivingSec)),
+                h('td', {}, DV.mins(d.paidWorkSec)),
+                h('td', {}, DV.mins(d.waitSec)),
+                h('td', {}, DV.mins(d.breakSec)),
+                h('td', {}, DV.mins(d.vehicleDeadheadSec)),
+                h('td', {}, DV.mins(d.driverTravelSec)),
+                h('td', {}, DV.mins(d.spanSec)),
+                h('td', {}, flagged.length === 0
+                  ? h('span', { class: 'match-tag yes' }, 'All within assumptions')
+                  : flagged.map((c) => h('div', {},
+                    h('span', { class: 'match-tag ' + (c.status === 'exceeded' ? 'open' : 'yes') }, c.label + ': ' + (c.actualSec === null ? 'unknown' : Math.round(c.actualSec / 60) + 'm') + ' / ' + Math.round(c.limitSec / 60) + 'm')
+                  ))
+                )
+              );
+            }))
+          )
+        )
+      ),
       h('details', { class: 'dty-controls', open: u.openConflicts, ontoggle: (e) => { u.openConflicts = e.target.open; } },
-        h('summary', { 'data-key': 'dty conflicts-summary' }, 'Conflicts, unknown transfers & planning notices (' + evalData.conflicts.length + ')'),
+        h('summary', { 'data-key': 'dty conflicts-summary' }, 'Conflicts, unknown data & actionable warnings (' + evalData.conflicts.length + ')'),
         evalData.conflicts.length === 0
-          ? h('p', {}, 'No duty conflicts, unknown transfers, or assumption notices on ' + dateText(M.day) + '.')
+          ? h('p', {}, 'No duty conflicts, unknown data, or planning warnings on ' + dateText(M.day) + '.')
           : h('ul', { class: 'studio-clashes', id: 'dty-conflicts-list' },
-            evalData.conflicts.slice(0, 80).map((c) => h('li', { 'data-type': c.type },
+            evalData.conflicts.slice(0, 100).map((c) => h('li', { 'data-type': c.type },
               h('span', { class: 'match-tag ' + (c.type.startsWith('assumption_') ? 'yes' : 'open') },
-                c.type.startsWith('assumption_') ? 'Assumption' : c.type === 'unknown_transfer' ? 'Unknown' : 'Conflict'
-              ), ' ', c.message
+                c.type.startsWith('assumption_') ? 'Assumption' : c.type.startsWith('unknown_') ? 'Unknown' : 'Conflict'
+              ), ' ', c.message,
+              c.suggestion && h('span', { class: 'dty-suggestion' }, 'Action: ' + c.suggestion)
             ))
           )
       ),
@@ -525,7 +866,7 @@ window.DutiesUI = (function () {
     stopDrag();
     const u = ensureState(M);
     const cfg = cfgFromUi(M);
-    const dayInfo = (M.blkData && M.blkData.dayInfo) ? M.blkData.dayInfo : { day: M.day, vehicles: [], unassigned: [] };
+    const dayInfo = effectiveDayInfo(M);
     const oldScroll = document.getElementById('duties-scroll');
     const prevLeft = oldScroll ? oldScroll.scrollLeft : 0;
     const wide = Math.max(260, (host.parentElement ? host.parentElement.clientWidth : innerWidth - 48));
