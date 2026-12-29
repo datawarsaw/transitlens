@@ -328,4 +328,5 @@ test('printable HTML report escapes user-supplied HTML/script content', () => {
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(!html.includes('<img src=x'));
+  assert.ok(html.includes('Delta (Variant &lt;img src=x onerror=alert(1)&gt; − &lt;b&gt;Baseline&lt;/b&gt;)'));
 });

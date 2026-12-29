@@ -884,7 +884,7 @@
       ['Distance unit', cc.distanceUnit],
       ['Exported at', meta?.exportedAt || new Date().toISOString()],
       [],
-      ['Metric', 'Unit', nameA, nameA + ' Status', nameB, nameB + ' Status', 'Delta (B - A)', 'Delta %', 'Delta Status / Reason'],
+      ['Metric', 'Unit', nameA, nameA + ' Status', nameB, nameB + ' Status', 'Delta (' + nameB + ' - ' + nameA + ')', 'Delta %', 'Delta Status / Reason'],
       ['Scheduled trips', 'trips', fmtVal(a.scheduledTrips), a.scheduledTrips.status, fmtVal(b.scheduledTrips), b.scheduledTrips.status, fmtDelta(deltas.scheduledTrips), fmtPct(deltas.scheduledTrips), deltas.scheduledTrips.reason || deltas.scheduledTrips.status],
       ['Vehicles', 'vehicles', fmtVal(a.vehicles), a.vehicles.status, fmtVal(b.vehicles), b.vehicles.status, fmtDelta(deltas.vehicles), fmtPct(deltas.vehicles), deltas.vehicles.reason || deltas.vehicles.status],
       ['Service distance', cc.distanceUnit, fmtVal(a.serviceKm), a.serviceKm.status, fmtVal(b.serviceKm), b.serviceKm.status, fmtDelta(deltas.serviceKm), fmtPct(deltas.serviceKm), deltas.serviceKm.reason || deltas.serviceKm.status],
@@ -1030,7 +1030,7 @@
       + '<h1>TransitLens Builder · Scenario Comparison Report</h1>'
       + '<p class="meta">Line: <strong>' + escapeHtml(lineLabel) + '</strong> · Date: <strong>' + escapeHtml(dateLabel) + '</strong> · '
       + escapeHtml(nameA) + ' vs ' + escapeHtml(nameB) + ' · Feed: ' + escapeHtml(meta?.feedName || project?.feed?.name || '') + '</p>'
-      + '<h2>Summary &amp; Deltas</h2><table><thead><tr><th>Metric</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Delta (B − A)</th></tr></thead><tbody>'
+      + '<h2>Summary &amp; Deltas</h2><table><thead><tr><th>Metric</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Delta (' + escapeHtml(nameB) + ' − ' + escapeHtml(nameA) + ')</th></tr></thead><tbody>'
       + metricRows + '</tbody></table>'
       + '<h2>Directional Headways &amp; Trips</h2><table><thead><tr><th>Direction</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Trip Delta</th></tr></thead><tbody>'
       + dirRows + '</tbody></table>'

@@ -428,7 +428,7 @@ window.ScenariosUI = (function () {
                   h('th', { scope: 'col' }, 'Metric'),
                   h('th', { scope: 'col' }, compA.name),
                   h('th', { scope: 'col' }, compB.name),
-                  h('th', { scope: 'col' }, 'Delta (B − A)'))),
+                  h('th', { scope: 'col', title: 'Right minus left' }, 'Delta (' + compB.name + ' − ' + compA.name + ')'))),
                 h('tbody', null, [
                   ['Scheduled trips', '', comparison.a.scheduledTrips, comparison.b.scheduledTrips, comparison.deltas.scheduledTrips],
                   ['Vehicles', '', comparison.a.vehicles, comparison.b.vehicles, comparison.deltas.vehicles],

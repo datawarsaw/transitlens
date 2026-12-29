@@ -12,10 +12,11 @@
 .scn-badge-exact { background: #dcfce7; border-color: #16a34a; color: #166534; }
 .scn-badge-estimate { background: #fef9c3; border-color: #ca8a04; color: #854d0e; }
 .scn-badge-incomplete, .scn-badge-unknown, .scn-badge-infeasible, .scn-badge-stale { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
-.scn-scroll { overflow-x: auto; max-width: 100%; }
+.scn-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
 .scn-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; font-family: inherit; table-layout: auto; }
-.scn-table th, .scn-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; font-family: inherit; white-space: normal; overflow-wrap: anywhere; }
+.scn-table th, .scn-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; font-family: inherit; white-space: normal; overflow-wrap: break-word; word-break: normal; }
 .scn-table thead th { background: #f1f5f9; font-weight: 600; white-space: nowrap; }
+.scn-table tbody th { min-width: 120px; }
 .scn-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .scn-note { font-size: 12px; color: #475569; margin: 4px 0 0; }
 .scn-map-wrap { margin: 10px 0; }
@@ -27,7 +28,7 @@
 .scn-form-grid input, .scn-form-grid select { padding: 5px 8px; border: 1px solid #94a3b8; border-radius: 6px; font-size: 14px; }
 .scn-print-overlay { position: fixed; inset: 0; background: #ffffff; z-index: 9999; overflow: auto; padding: 24px; }
 @media (max-width: 640px) {
-  .scn-table { font-size: 12px; }
+  .scn-table { font-size: 12px; min-width: 520px; }
   .scn-table th, .scn-table td { padding: 5px 6px; }
 }
 @media print {

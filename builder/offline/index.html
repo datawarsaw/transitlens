@@ -15808,10 +15808,11 @@ window.TimetableStudio = (function () {
 .scn-badge-exact { background: #dcfce7; border-color: #16a34a; color: #166534; }
 .scn-badge-estimate { background: #fef9c3; border-color: #ca8a04; color: #854d0e; }
 .scn-badge-incomplete, .scn-badge-unknown, .scn-badge-infeasible, .scn-badge-stale { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
-.scn-scroll { overflow-x: auto; max-width: 100%; }
+.scn-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
 .scn-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; font-family: inherit; table-layout: auto; }
-.scn-table th, .scn-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; font-family: inherit; white-space: normal; overflow-wrap: anywhere; }
+.scn-table th, .scn-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; font-family: inherit; white-space: normal; overflow-wrap: break-word; word-break: normal; }
 .scn-table thead th { background: #f1f5f9; font-weight: 600; white-space: nowrap; }
+.scn-table tbody th { min-width: 120px; }
 .scn-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .scn-note { font-size: 12px; color: #475569; margin: 4px 0 0; }
 .scn-map-wrap { margin: 10px 0; }
@@ -15823,7 +15824,7 @@ window.TimetableStudio = (function () {
 .scn-form-grid input, .scn-form-grid select { padding: 5px 8px; border: 1px solid #94a3b8; border-radius: 6px; font-size: 14px; }
 .scn-print-overlay { position: fixed; inset: 0; background: #ffffff; z-index: 9999; overflow: auto; padding: 24px; }
 @media (max-width: 640px) {
-  .scn-table { font-size: 12px; }
+  .scn-table { font-size: 12px; min-width: 520px; }
   .scn-table th, .scn-table td { padding: 5px 6px; }
 }
 @media print {
@@ -16719,7 +16720,7 @@ window.TimetableStudio = (function () {
       ['Distance unit', cc.distanceUnit],
       ['Exported at', meta?.exportedAt || new Date().toISOString()],
       [],
-      ['Metric', 'Unit', nameA, nameA + ' Status', nameB, nameB + ' Status', 'Delta (B - A)', 'Delta %', 'Delta Status / Reason'],
+      ['Metric', 'Unit', nameA, nameA + ' Status', nameB, nameB + ' Status', 'Delta (' + nameB + ' - ' + nameA + ')', 'Delta %', 'Delta Status / Reason'],
       ['Scheduled trips', 'trips', fmtVal(a.scheduledTrips), a.scheduledTrips.status, fmtVal(b.scheduledTrips), b.scheduledTrips.status, fmtDelta(deltas.scheduledTrips), fmtPct(deltas.scheduledTrips), deltas.scheduledTrips.reason || deltas.scheduledTrips.status],
       ['Vehicles', 'vehicles', fmtVal(a.vehicles), a.vehicles.status, fmtVal(b.vehicles), b.vehicles.status, fmtDelta(deltas.vehicles), fmtPct(deltas.vehicles), deltas.vehicles.reason || deltas.vehicles.status],
       ['Service distance', cc.distanceUnit, fmtVal(a.serviceKm), a.serviceKm.status, fmtVal(b.serviceKm), b.serviceKm.status, fmtDelta(deltas.serviceKm), fmtPct(deltas.serviceKm), deltas.serviceKm.reason || deltas.serviceKm.status],
@@ -16865,7 +16866,7 @@ window.TimetableStudio = (function () {
       + '<h1>TransitLens Builder · Scenario Comparison Report</h1>'
       + '<p class="meta">Line: <strong>' + escapeHtml(lineLabel) + '</strong> · Date: <strong>' + escapeHtml(dateLabel) + '</strong> · '
       + escapeHtml(nameA) + ' vs ' + escapeHtml(nameB) + ' · Feed: ' + escapeHtml(meta?.feedName || project?.feed?.name || '') + '</p>'
-      + '<h2>Summary &amp; Deltas</h2><table><thead><tr><th>Metric</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Delta (B − A)</th></tr></thead><tbody>'
+      + '<h2>Summary &amp; Deltas</h2><table><thead><tr><th>Metric</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Delta (' + escapeHtml(nameB) + ' − ' + escapeHtml(nameA) + ')</th></tr></thead><tbody>'
       + metricRows + '</tbody></table>'
       + '<h2>Directional Headways &amp; Trips</h2><table><thead><tr><th>Direction</th><th>' + escapeHtml(nameA) + '</th><th>' + escapeHtml(nameB) + '</th><th>Trip Delta</th></tr></thead><tbody>'
       + dirRows + '</tbody></table>'
@@ -17046,20 +17047,51 @@ window.ScenariosView = (function () {
       svg.append(g);
     }
 
-    // Label terminal stops cleanly
-    const terminals = [pts[0], pts[pts.length - 1]].filter(Boolean);
+    // Label terminal stops cleanly without overlapping bounding boxes
+    const primaryStops = (groups && groups[0] && Array.isArray(groups[0].stops)) ? groups[0].stops : [];
+    const termIdx = primaryStops.length >= 2 ? [primaryStops[0], primaryStops[primaryStops.length - 1]] : [pts[0].idx, pts[pts.length - 1].idx];
+    const terminals = [...new Set(termIdx)]
+      .map((i) => pts.find((p) => p.idx === i))
+      .filter(Boolean);
+    const placedBoxes = [];
     for (const t of terminals) {
       const p = proj(t.stop);
-      const anchor = p.x > width / 2 ? 'end' : 'start';
-      const dx = p.x > width / 2 ? -8 : 8;
+      const label = t.stop.name.slice(0, 26);
+      const textW = Math.max(40, label.length * 6.3);
+      const textH = 14;
+      const preferRight = p.x <= width / 2;
+      const candidates = [
+        { x: p.x + (preferRight ? 8 : -8), y: p.y + 4, anchor: preferRight ? 'start' : 'end' },
+        { x: p.x + (preferRight ? -8 : 8), y: p.y + 4, anchor: preferRight ? 'end' : 'start' },
+        { x: p.x, y: p.y - 12, anchor: 'middle' },
+        { x: p.x, y: p.y + 18, anchor: 'middle' },
+      ];
+      let chosen = candidates[0];
+      for (const c of candidates) {
+        const left = c.anchor === 'start' ? c.x : c.anchor === 'end' ? c.x - textW : c.x - textW / 2;
+        const right = left + textW;
+        const top = c.y - textH + 2;
+        const bottom = c.y + 2;
+        const clamped = left >= 6 && right <= width - 6 && top >= 6 && bottom <= height - 6;
+        const overlaps = placedBoxes.some((b) => !(right + 4 < b.left || left - 4 > b.right || bottom + 2 < b.top || top - 2 > b.bottom));
+        if (clamped && !overlaps) { chosen = c; break; }
+      }
+      const left = chosen.anchor === 'start' ? chosen.x : chosen.anchor === 'end' ? chosen.x - textW : chosen.x - textW / 2;
+      const clampedX = Math.max(8 + (chosen.anchor === 'end' ? textW : chosen.anchor === 'middle' ? textW / 2 : 0),
+        Math.min(width - 8 - (chosen.anchor === 'start' ? textW : chosen.anchor === 'middle' ? textW / 2 : 0), chosen.x));
+      const clampedY = Math.max(16, Math.min(height - 8, chosen.y));
+      placedBoxes.push({ left: Math.max(6, left), right: Math.min(width - 6, left + textW), top: clampedY - textH + 2, bottom: clampedY + 2 });
       svg.append(el('text', {
-        x: (p.x + dx).toFixed(1),
-        y: (p.y + 4).toFixed(1),
-        'text-anchor': anchor,
+        x: clampedX.toFixed(1),
+        y: clampedY.toFixed(1),
+        'text-anchor': chosen.anchor,
         'font-size': 11,
         fill: '#0f172a',
         'font-weight': 600,
-      }, t.stop.name.slice(0, 26)));
+        stroke: '#f8fafc',
+        'stroke-width': 3,
+        'paint-order': 'stroke',
+      }, label));
     }
 
     const summary = pts.length + ' stops plotted offline (no map tiles; straight stop-to-stop schematic). '
@@ -17503,7 +17535,7 @@ window.ScenariosUI = (function () {
                   h('th', { scope: 'col' }, 'Metric'),
                   h('th', { scope: 'col' }, compA.name),
                   h('th', { scope: 'col' }, compB.name),
-                  h('th', { scope: 'col' }, 'Delta (B − A)'))),
+                  h('th', { scope: 'col', title: 'Right minus left' }, 'Delta (' + compB.name + ' − ' + compA.name + ')'))),
                 h('tbody', null, [
                   ['Scheduled trips', '', comparison.a.scheduledTrips, comparison.b.scheduledTrips, comparison.deltas.scheduledTrips],
                   ['Vehicles', '', comparison.a.vehicles, comparison.b.vehicles, comparison.deltas.vehicles],

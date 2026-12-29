@@ -130,20 +130,51 @@ window.ScenariosView = (function () {
       svg.append(g);
     }
 
-    // Label terminal stops cleanly
-    const terminals = [pts[0], pts[pts.length - 1]].filter(Boolean);
+    // Label terminal stops cleanly without overlapping bounding boxes
+    const primaryStops = (groups && groups[0] && Array.isArray(groups[0].stops)) ? groups[0].stops : [];
+    const termIdx = primaryStops.length >= 2 ? [primaryStops[0], primaryStops[primaryStops.length - 1]] : [pts[0].idx, pts[pts.length - 1].idx];
+    const terminals = [...new Set(termIdx)]
+      .map((i) => pts.find((p) => p.idx === i))
+      .filter(Boolean);
+    const placedBoxes = [];
     for (const t of terminals) {
       const p = proj(t.stop);
-      const anchor = p.x > width / 2 ? 'end' : 'start';
-      const dx = p.x > width / 2 ? -8 : 8;
+      const label = t.stop.name.slice(0, 26);
+      const textW = Math.max(40, label.length * 6.3);
+      const textH = 14;
+      const preferRight = p.x <= width / 2;
+      const candidates = [
+        { x: p.x + (preferRight ? 8 : -8), y: p.y + 4, anchor: preferRight ? 'start' : 'end' },
+        { x: p.x + (preferRight ? -8 : 8), y: p.y + 4, anchor: preferRight ? 'end' : 'start' },
+        { x: p.x, y: p.y - 12, anchor: 'middle' },
+        { x: p.x, y: p.y + 18, anchor: 'middle' },
+      ];
+      let chosen = candidates[0];
+      for (const c of candidates) {
+        const left = c.anchor === 'start' ? c.x : c.anchor === 'end' ? c.x - textW : c.x - textW / 2;
+        const right = left + textW;
+        const top = c.y - textH + 2;
+        const bottom = c.y + 2;
+        const clamped = left >= 6 && right <= width - 6 && top >= 6 && bottom <= height - 6;
+        const overlaps = placedBoxes.some((b) => !(right + 4 < b.left || left - 4 > b.right || bottom + 2 < b.top || top - 2 > b.bottom));
+        if (clamped && !overlaps) { chosen = c; break; }
+      }
+      const left = chosen.anchor === 'start' ? chosen.x : chosen.anchor === 'end' ? chosen.x - textW : chosen.x - textW / 2;
+      const clampedX = Math.max(8 + (chosen.anchor === 'end' ? textW : chosen.anchor === 'middle' ? textW / 2 : 0),
+        Math.min(width - 8 - (chosen.anchor === 'start' ? textW : chosen.anchor === 'middle' ? textW / 2 : 0), chosen.x));
+      const clampedY = Math.max(16, Math.min(height - 8, chosen.y));
+      placedBoxes.push({ left: Math.max(6, left), right: Math.min(width - 6, left + textW), top: clampedY - textH + 2, bottom: clampedY + 2 });
       svg.append(el('text', {
-        x: (p.x + dx).toFixed(1),
-        y: (p.y + 4).toFixed(1),
-        'text-anchor': anchor,
+        x: clampedX.toFixed(1),
+        y: clampedY.toFixed(1),
+        'text-anchor': chosen.anchor,
         'font-size': 11,
         fill: '#0f172a',
         'font-weight': 600,
-      }, t.stop.name.slice(0, 26)));
+        stroke: '#f8fafc',
+        'stroke-width': 3,
+        'paint-order': 'stroke',
+      }, label));
     }
 
     const summary = pts.length + ' stops plotted offline (no map tiles; straight stop-to-stop schematic). '
