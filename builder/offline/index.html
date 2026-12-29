@@ -9653,7 +9653,7 @@ THE SOFTWARE.</pre></details>
     if (!zip && !/\.(?:txt|csv)$/i.test(fileName)) fail('Choose a GTFS .zip file or its stops.txt.');
     const stops = [], routes = [], notes = [], index = new Map(), twice = new Set();
     let blank = 0;
-    const stopTable = table('stops.txt', ['stop_id', 'stop_name'], ['stop_lat', 'stop_lon', 'platform_code', 'location_type', 'stop_code'], ([id, name, lat, lon, platform, type, code]) => {
+    const stopTable = table('stops.txt', ['stop_id', 'stop_name'], ['stop_lat', 'stop_lon', 'platform_code', 'location_type', 'stop_code', 'parent_station'], ([id, name, lat, lon, platform, type, code, parent]) => {
       id = id.trim(); name = clean(name);
       if (!id || !name) { blank++; return; }
       if (index.has(id)) { twice.add(id); return; }
@@ -9661,7 +9661,7 @@ THE SOFTWARE.</pre></details>
       lat = number(lat, 90); lon = number(lon, 180);
       if (!lat || !lon || (+lat === 0 && +lon === 0)) lat = lon = '';
       index.set(id, stops.length);
-      stops.push({ id, name, lat, lon, platform: clean(platform), code: clean(code), type: type.trim() || '0' });
+      stops.push({ id, name, lat, lon, platform: clean(platform), code: clean(code), parent: clean(parent), type: type.trim() || '0' });
     });
     let files = null, odd = 0;
     if (zip) {
@@ -13972,7 +13972,8 @@ window.BlocksUI = (function () {
     const routes = M.feed.routes;
     const days = M.data.days;
     const mates = M.data.mates;
-    const bCfg = { minLayover: cfg.minLayover, deadheads: cfg.deadheads, allBlocks: M.data.allBlocks || [] };
+    const eff = (window.TransfersUI && M.trf) ? window.TransfersUI.effectiveTransfers(M, cfg.deadheads) : { vehicleDeadheads: cfg.deadheads };
+    const bCfg = { minLayover: cfg.minLayover, deadheads: eff.vehicleDeadheads, allBlocks: M.data.allBlocks || [] };
     const dayInfo = M.dayList.length
       ? BC.buildDay(M.day, allTrips, mates, edit, days, scope, stops, routes, bCfg, false)
       : { day: M.day, vehicles: [], unassigned: [], conflicts: [], unknownTransfers: [], stats: { vehicleCount: 0, assignedTrips: 0, unassignedTrips: 0, conflictCount: 0, unknownTransferCount: 0, overlapCount: 0, deadheadConflictCount: 0, shortLayoverCount: 0, overnightCount: 0 } };
@@ -16403,7 +16404,21 @@ window.DutiesUI = (function () {
     const manualDeadheads = (M.blk && M.blk.deadheads) ? M.blk.deadheads : {};
     const deadheadMatrix = (M.scn && M.scn.deadheadMatrix) ? M.scn.deadheadMatrix : null;
     const driverTravel = u.driverTravel || {};
-    return DC.mergeTransfers({ manualDeadheads, deadheadMatrix, driverTravel });
+    const base = DC.mergeTransfers({ manualDeadheads, deadheadMatrix, driverTravel });
+    if (window.TransfersUI && M.trf) {
+      const trf = window.TransfersUI.effectiveTransfers(M, base.deadheads);
+      const deadheadSources = { ...base.deadheadSources, ...(trf.vehicleSources || {}) };
+      const mergedDriver = { ...base.driverTravel, ...(trf.driverTravel || {}) };
+      return {
+        deadheads: trf.vehicleDeadheads,
+        deadheadSources,
+        driverTravel: mergedDriver,
+        manualCount: base.manualCount,
+        matrixCount: base.matrixCount,
+        driverTravelCount: Object.keys(mergedDriver).length,
+      };
+    }
+    return base;
   }
 
   function cfgFromUi(M) {
@@ -17462,6 +17477,2594 @@ window.DutiesUI = (function () {
 }());
 </script>
 <!-- driver-duties:end -->
+<!-- transfers:start (built by builder/offline/pdf/build.mjs) -->
+<style>
+/* Transfer Review Center (P15.3.0 - P15.3.2). Matches design tokens in blocks-ui.css & duties-ui.css. */
+.trf-banner{border:1px solid #8ca89f;border-left:4px solid #19393a;border-radius:10px;background:#eef5f1;padding:10px 14px;margin:10px 0;font-size:13px}
+.trf-banner b{color:#19393a}
+.trf-warn{border:1px solid #d4a359;border-left:4px solid #b45309;border-radius:10px;background:#fdf8ec;padding:9px 12px;margin:8px 0;font-size:13px;color:#5a3d00}
+.trf-err{border:1px solid #a8371f;border-left:4px solid #a8371f;border-radius:10px;background:#fff2ee;padding:9px 12px;margin:8px 0;font-size:13px;color:#902c0f}
+#studio-review .trf-stats{margin:10px 0 14px}
+#studio-review .trf-stats .bad b{color:#a8371f}
+#studio-review .trf-stats .unk b{color:#9a5400}
+#studio-review .trf-stats .ok b{color:#155640}
+.trf-controls{border:1px solid #deded3;border-radius:10px;background:#f7f8f3;padding:12px 14px;margin:10px 0}
+#studio-review .trf-controls .studio-row label.pdf-check{flex-direction:row;align-items:center;flex:1 1 220px;gap:8px;margin:0;padding-bottom:6px}
+#studio-review .trf-controls .studio-row{align-items:flex-end}
+.trf-map-wrap{border:1px solid #c9d0c6;border-radius:10px;background:#fff;padding:10px;margin:10px 0}
+.trf-map-svg{width:100%;max-width:100%;height:auto;display:block}
+.trf-cluster-halo{fill:#e0f2fe;fill-opacity:.38;stroke:#0284c7;stroke-width:1.5;stroke-dasharray:4 3}
+.trf-cluster-halo.high{fill:#dcfce7;stroke:#15803d}
+.trf-cluster-halo.medium{fill:#fef9c3;stroke:#b45309}
+.trf-cluster-halo.low{fill:#fee2e2;stroke:#a8371f}
+.trf-edge{fill:none;stroke-width:2.6;stroke-linecap:round;cursor:pointer}
+.trf-edge.unk{stroke:#b45309;stroke-dasharray:5 3}
+.trf-edge.ok{stroke:#15803d}
+.trf-edge.bad{stroke:#a8371f;stroke-width:3.4}
+.trf-edge.rej{stroke:#64748b;stroke-dasharray:2 4}
+.trf-edge.driver{stroke-dasharray:2 2}
+.trf-edge.sel{stroke-width:4.4;filter:drop-shadow(0 0 2px rgba(29,92,158,.45))}
+.trf-edge:focus-visible{outline:3px solid #357fbc}
+.trf-edge-label{font:600 10.5px "Segoe UI",Arial,sans-serif;paint-order:stroke;stroke:#f7f8f3;stroke-width:3px;pointer-events:none}
+.trf-edge-label.unk{fill:#9a5400}
+.trf-edge-label.ok{fill:#14532d}
+.trf-edge-label.bad{fill:#a8371f}
+.trf-edge-label.rej{fill:#475569}
+.trf-stop-dot{fill:#19393a;stroke:#fff;stroke-width:1.6}
+.trf-stop-label{font:700 10.5px "Segoe UI",Arial,sans-serif;fill:#192f32;paint-order:stroke;stroke:#f7f8f3;stroke-width:3px;pointer-events:none}
+.trf-legend{display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;margin:8px 0 0;padding:0;font-size:12px;color:#334155}
+.trf-chip{display:inline-block;width:20px;height:0;vertical-align:3px;margin-right:5px;border-top:3px solid #15803d}
+.trf-chip.unk{border-top-style:dashed;border-top-color:#b45309}
+.trf-chip.bad{border-top-color:#a8371f;border-top-width:3.5px}
+.trf-chip.rej{border-top-style:dotted;border-top-color:#64748b}
+.trf-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.trf-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0;background:#fff}
+#studio-review .trf-table :is(th,td){font:12.5px/1.35 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32;padding:7px 8px;border-bottom:1px solid #e2e6de;white-space:normal;overflow-wrap:normal;word-break:normal;vertical-align:top}
+#studio-review .trf-table thead th{background:#eef1ea;font-weight:700;white-space:nowrap}
+#studio-review .trf-table tr.trf-row-bad td{background:#fff2ee}
+#studio-review .trf-table tr.trf-row-ok td{background:#f2faf5}
+#studio-review .trf-table tr.trf-row-sel td{box-shadow:inset 0 2px 0 #357fbc,inset 0 -2px 0 #357fbc}
+.trf-table input[type=text]{width:84px;padding:4px 6px}
+.trf-badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid #94a3b8;background:#f1f5f9;color:#334155;white-space:nowrap}
+.trf-badge.high,.trf-badge.ok,.trf-badge.approved{background:#dcfce7;border-color:#16a34a;color:#166534}
+.trf-badge.medium,.trf-badge.unk,.trf-badge.unknown{background:#fef9c3;border-color:#b45309;color:#854d0e}
+.trf-badge.low,.trf-badge.bad,.trf-badge.conflict,.trf-badge.rejected{background:#fee2e2;border-color:#a8371f;color:#991b1b}
+.trf-badge.manual{background:#dbeafe;border-color:#1d4ed8;color:#1e3a8a}
+.trf-badge.rule,.trf-badge.matrix,.trf-badge.routed{background:#e0f2fe;border-color:#0284c7;color:#075985}
+.trf-cluster-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:8px 0}
+.trf-cluster-card{border:1px solid #cbd5ce;border-radius:10px;background:#fff;padding:10px 12px;font-size:12.5px}
+.trf-cluster-card h5{margin:0 0 4px;font-size:13.5px;color:#192f32;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.trf-cluster-card ul{margin:4px 0;padding-left:18px}
+.trf-note{font-size:12px;color:#475569;margin:3px 0 0}
+.trf-impact-table{width:100%;border-collapse:collapse;margin:8px 0;background:#fff}
+#studio-review .trf-impact-table :is(th,td){font:13px/1.35 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;padding:6px 8px;border-bottom:1px solid #e2e6de}
+@media(max-width:820px){#studio-review .trf-stats{grid-template-columns:1fr 1fr}#studio-review .trf-table{min-width:780px;font-size:12px}.trf-cluster-grid{grid-template-columns:1fr}}
+</style>
+<script>
+/* TransfersCore: P15.3.0 stop clustering, P15.3.1 movement classification & semantics,
+   and P15.3.2 Transfer Review Center state, scoped rules, impact simulation and matrix round-trip.
+   No DOM, no network, no browser storage. Preserves exact GTFS IDs (including leading zeros).
+
+   Invariants:
+   - Never hardcodes stop IDs or names.
+   - Never infers zero duration for different stops.
+   - Never auto-approves any cluster or transfer duration.
+   - Keeps directed pairs distinct (A -> B !== B -> A).
+   - Keeps vehicle vs driver semantics distinct (actor: 'vehicle' | 'driver').
+   - Protects manual overrides from bulk rules, matrix imports and auto-routing.
+   - Isolates state by feedFingerprint so switching feeds never leaks overrides or rules. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(
+      require('../blocks/blocks-core.js'),
+      require('../duties/duties-core.js')
+    );
+  } else {
+    root.TransfersCore = factory(root.BlocksCore, root.DutiesCore);
+  }
+}(typeof self !== 'undefined' ? self : this, function (BC, DC) {
+  'use strict';
+
+  const RULES_SCHEMA = 'transitlens-transfer-rules';
+  const RULES_VERSION = 1;
+  const MAX_RULES = 5000;
+  const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+  const MAX_DURATION_SEC = 12 * 3600;
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+  const MOVEMENT_TYPES = Object.freeze({
+    terminal_turnaround: Object.freeze({
+      id: 'terminal_turnaround',
+      label: 'Terminal turnaround',
+      defaultActor: 'vehicle',
+      roadRoutingAllowed: false,
+      description: 'Short vehicle turnaround between opposing platforms or tracks at the same terminal cluster.',
+    }),
+    platform_movement: Object.freeze({
+      id: 'platform_movement',
+      label: 'Platform movement',
+      defaultActor: 'vehicle',
+      roadRoutingAllowed: false,
+      description: 'Short movement between distinct platforms sharing a station, parent_station or base stop name.',
+    }),
+    road_deadhead: Object.freeze({
+      id: 'road_deadhead',
+      label: 'Road deadhead',
+      defaultActor: 'vehicle',
+      roadRoutingAllowed: true,
+      description: 'Empty road vehicle run between separate stops/clusters. Eligible for opt-in P14.2 OSRM road routing.',
+    }),
+    driver_walk: Object.freeze({
+      id: 'driver_walk',
+      label: 'Driver walk / relief',
+      defaultActor: 'driver',
+      roadRoutingAllowed: false,
+      description: 'Driver movement between different vehicles/blocks. Kept strictly separate from vehicle deadhead.',
+    }),
+    depot_rule: Object.freeze({
+      id: 'depot_rule',
+      label: 'Depot rule',
+      defaultActor: 'vehicle',
+      roadRoutingAllowed: false,
+      description: 'Operator-scoped pull-out, pull-in or depot layover rule. Requires explicit operator duration.',
+    }),
+    unknown_movement: Object.freeze({
+      id: 'unknown_movement',
+      label: 'Unknown movement',
+      defaultActor: 'vehicle',
+      roadRoutingAllowed: false,
+      description: 'Insufficient metadata or missing coordinates to classify safely. Requires operator input.',
+    }),
+  });
+
+  /* ---------- small pure utilities ---------- */
+  const compareId = (a, b) => String(a).localeCompare(String(b), 'fi', { numeric: true }) || (a < b ? -1 : a > b ? 1 : 0);
+  const pairKey = (fromStopId, toStopId) => String(fromStopId) + '\n' + String(toStopId);
+  const scopedPairKey = (fromStopId, toStopId, actor = 'vehicle') => String(actor || 'vehicle') + '\n' + String(fromStopId) + '\n' + String(toStopId);
+  const parsePairKey = (key) => {
+    const i = key.indexOf('\n');
+    return i >= 0 ? [key.slice(0, i), key.slice(i + 1)] : [key, ''];
+  };
+  const validStopId = (id) => typeof id === 'string' && id.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(id) && !FORBIDDEN_KEYS.has(id);
+
+  function toNum(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return NaN;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function haversineM(a, b) {
+    if (!a || !b) return null;
+    const lat1 = toNum(a.lat), lon1 = toNum(a.lon), lat2 = toNum(b.lat), lon2 = toNum(b.lon);
+    if (!Number.isFinite(lat1) || !Number.isFinite(lon1) || !Number.isFinite(lat2) || !Number.isFinite(lon2)) return null;
+    if (Math.abs(lat1) > 90 || Math.abs(lat2) > 90 || Math.abs(lon1) > 180 || Math.abs(lon2) > 180) return null;
+    const R = 6371008.8;
+    const r = Math.PI / 180;
+    const dLat = (lat2 - lat1) * r;
+    const dLon = (lon2 - lon1) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function hasForbiddenKey(val, depth = 0) {
+    if (depth > 20 || !val || typeof val !== 'object') return false;
+    if (Array.isArray(val)) return val.some((x) => hasForbiddenKey(x, depth + 1));
+    for (const k of Object.keys(val)) {
+      if (FORBIDDEN_KEYS.has(k)) return true;
+      if (hasForbiddenKey(val[k], depth + 1)) return true;
+    }
+    return false;
+  }
+
+  /* ---------- GTFS mode helpers ---------- */
+  function modeOfRouteType(rt) {
+    const s = String(rt ?? '').trim();
+    if (!s) return 'unknown';
+    if (s === '0' || /^9\d\d$/.test(s)) return 'tram';
+    if (s === '1' || /^40[0-5]$/.test(s)) return 'metro';
+    if (s === '2' || /^1\d\d$/.test(s)) return 'rail';
+    if (s === '3' || /^7\d\d$/.test(s)) return 'bus';
+    if (s === '4' || s === '1000' || s === '1200') return 'ferry';
+    if (s === '5' || s === '6' || s === '7') return 'cable_funicular';
+    if (s === '11' || s === '800') return 'trolleybus';
+    if (/^2\d\d$/.test(s)) return 'coach';
+    return 'other';
+  }
+
+  function isRoadVehicleMode(mode) {
+    return mode === 'bus' || mode === 'coach' || mode === 'trolleybus';
+  }
+
+  function isRailOrFixedMode(mode) {
+    return mode === 'tram' || mode === 'metro' || mode === 'rail' || mode === 'ferry' || mode === 'cable_funicular';
+  }
+
+  /* ---------- stop name & platform parsing ---------- */
+  // Unicode NFC, lowercase, strips footnote marks while keeping Finnish letters (ä, ö, å).
+  function normalizeName(raw) {
+    return String(raw || '')
+      .normalize('NFC')
+      .toLowerCase()
+      .replace(/[*¹²³†‡#+]+(?=\s|$)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  const PLAT_SUFFIX_RE = /(?:,?\s+(?:laituri|lait\.|platform|plat\.|pysäkki|stand|st\.|bay))?\s+([a-zåäö]|\d{1,3}[a-zåäö]?)$/iu;
+  function parseStopLabel(stop) {
+    const full = normalizeName(stop && stop.name);
+    const explicitPlat = normalizeName(stop && stop.platform).toUpperCase();
+    let base = full;
+    let suffixPlat = '';
+    const m = PLAT_SUFFIX_RE.exec(full);
+    if (m && m.index >= 2) {
+      const candidateBase = full.slice(0, m.index).replace(/,+$/, '').trim();
+      const candidatePlat = m[1].toUpperCase();
+      // Only treat trailing single token as platform if it isn't a common non-platform word.
+      if (candidateBase.length >= 2) {
+        base = candidateBase;
+        suffixPlat = candidatePlat;
+      }
+    }
+    const platformLabel = explicitPlat || suffixPlat || '';
+    const commaBase = base.includes(',') ? base.split(',').pop().trim() : '';
+    return { full, base, commaBase, platformLabel };
+  }
+
+  /* ---------- enrich stops with mode & direction usage from loaded trips ---------- */
+  function buildStopUsage(stops, trips, routes) {
+    const usage = new Map();
+    const ensure = (sid) => {
+      if (!usage.has(sid)) usage.set(sid, { modes: new Set(), dirs: new Set(), routes: new Set(), asStart: 0, asEnd: 0 });
+      return usage.get(sid);
+    };
+    for (const t of trips || []) {
+      if (!t || !Array.isArray(t.stops) || !t.stops.length) continue;
+      const route = routes && routes[t.route];
+      const mode = modeOfRouteType(route && route.type);
+      const rId = route && route.id ? String(route.id) : '';
+      const dir = String(t.direction ?? '').trim();
+      const firstIdx = t.stops[0];
+      const lastIdx = t.stops[t.stops.length - 1];
+      const sFirst = stops && stops[firstIdx];
+      const sLast = stops && stops[lastIdx];
+      if (sFirst && sFirst.id) {
+        const u = ensure(sFirst.id);
+        if (mode !== 'unknown') u.modes.add(mode);
+        if (dir !== '') u.dirs.add(dir);
+        if (rId) u.routes.add(rId);
+        u.asStart++;
+      }
+      if (sLast && sLast.id) {
+        const u = ensure(sLast.id);
+        if (mode !== 'unknown') u.modes.add(mode);
+        if (dir !== '') u.dirs.add(dir);
+        if (rId) u.routes.add(rId);
+        u.asEnd++;
+      }
+    }
+    return usage;
+  }
+
+  function modesText(setOrArr) {
+    const arr = [...(setOrArr || [])].sort();
+    return arr.length ? arr.join(', ') : 'unknown';
+  }
+
+  function modeOverlap(setA, setB) {
+    if (!setA || !setB || !setA.size || !setB.size) return 'unknown';
+    const shared = [...setA].filter((m) => setB.has(m));
+    if (shared.length === setA.size && shared.length === setB.size) return 'same';
+    if (shared.length > 0) return 'partial';
+    return 'mixed';
+  }
+
+  /* ---------- P15.3.0: Stop clustering suggestions ---------- */
+  function scoreStopPair(a, b, la, lb, ua, ub, maxDistanceM) {
+    const dist = haversineM(a, b);
+    const sameParent = Boolean(a.parent && b.parent && a.parent === b.parent);
+    if (!sameParent) {
+      if (dist === null || dist > maxDistanceM) return null;
+    }
+
+    let score = 0;
+    const reasons = [];
+    const ambiguities = [];
+
+    if (sameParent) {
+      score += 0.55;
+      reasons.push('same parent_station "' + a.parent + '"');
+    } else if (a.parent || b.parent) {
+      ambiguities.push('different/missing parent_station (' + (a.parent || 'none') + ' vs ' + (b.parent || 'none') + ')');
+    } else {
+      ambiguities.push('no parent_station in GTFS');
+    }
+
+    if (dist !== null) {
+      const dm = Math.round(dist * 10) / 10;
+      if (dist <= 30) { score += 0.35; reasons.push(dm + ' m apart (very close)'); }
+      else if (dist <= 80) { score += 0.25; reasons.push(dm + ' m apart (close)'); }
+      else if (dist <= 150) { score += 0.15; reasons.push(dm + ' m apart (nearby)'); }
+      else if (dist <= 250) { score += 0.05; reasons.push(dm + ' m apart (walkable range)'); ambiguityPush(ambiguities, 'larger spacing (' + dm + ' m)'); }
+      else { ambiguities.push('far apart (' + dm + ' m, linked via parent_station)'); }
+    } else {
+      ambiguities.push('missing stop coordinates');
+    }
+
+    const sameFullName = Boolean(la.full && lb.full && la.full === lb.full);
+    const sameBase = Boolean(la.base && lb.base && la.base === lb.base);
+    const sameComma = Boolean(!sameBase && la.commaBase && lb.commaBase && la.commaBase === lb.commaBase);
+    if (sameFullName) {
+      score += 0.30;
+      reasons.push('exact same stop name "' + a.name + '"');
+    } else if (sameBase) {
+      score += 0.25;
+      reasons.push('same base name "' + la.base + '"');
+    } else if (sameComma) {
+      score += 0.12;
+      reasons.push('shared name part "' + la.commaBase + '"');
+      ambiguities.push('stop names differ outside shared part');
+    } else {
+      ambiguities.push('different stop names ("' + a.name + '" vs "' + b.name + '")');
+    }
+
+    if (la.platformLabel && lb.platformLabel) {
+      if (la.platformLabel !== lb.platformLabel && (sameBase || sameParent || (dist !== null && dist <= 80))) {
+        score += 0.15;
+        reasons.push('distinct platform labels (' + la.platformLabel + ' vs ' + lb.platformLabel + ')');
+      } else if (la.platformLabel === lb.platformLabel) {
+        ambiguities.push('identical platform label "' + la.platformLabel + '"');
+      }
+    } else if (sameFullName && dist !== null && dist <= 80) {
+      ambiguities.push('no platform labels to distinguish stops');
+    }
+
+    // Direction usage signal
+    const dA = ua ? ua.dirs : new Set();
+    const dB = ub ? ub.dirs : new Set();
+    if (dA.size && dB.size) {
+      const onlyA = [...dA].filter((d) => !dB.has(d));
+      const onlyB = [...dB].filter((d) => !dA.has(d));
+      if (onlyA.length && onlyB.length) {
+        score += 0.08;
+        reasons.push('opposite/complementary directions (' + [...dA].sort().join('/') + ' vs ' + [...dB].sort().join('/') + ')');
+      } else if ([...dA].every((d) => dB.has(d)) && dA.size === 1 && dist !== null && dist > 30) {
+        ambiguities.push('same single direction (' + [...dA][0] + ') served at both stops');
+      }
+    }
+
+    // Mode compatibility signal
+    const mA = ua ? ua.modes : new Set();
+    const mB = ub ? ub.modes : new Set();
+    const mStat = modeOverlap(mA, mB);
+    if (mStat === 'same') {
+      score += 0.10;
+      reasons.push('same mode (' + modesText(mA) + ')');
+    } else if (mStat === 'partial') {
+      score += 0.04;
+      reasons.push('overlapping modes (' + modesText(mA) + ' / ' + modesText(mB) + ')');
+      ambiguities.push('partially mixed modes (' + modesText(mA) + ' vs ' + modesText(mB) + ')');
+    } else if (mStat === 'mixed') {
+      score -= 0.12;
+      ambiguities.push('mixed modes (' + modesText(mA) + ' vs ' + modesText(mB) + ')');
+    }
+
+    // Filter out weak distance-only unrelated pairs if score is tiny and no structural link.
+    if (!sameParent && !sameFullName && !sameBase && !sameComma && (dist === null || dist > 80)) {
+      return null;
+    }
+
+    const bounded = Math.max(0, Math.min(1, Math.round(score * 100) / 100));
+    const hasHardConflict = mStat === 'mixed';
+    const strongLocal = dist !== null && dist <= 80 && (sameBase || sameFullName) && !hasHardConflict;
+    let confidence = 'low';
+    if (!hasHardConflict && ((sameParent && bounded >= 0.65) || (strongLocal && bounded >= 0.72))) {
+      confidence = 'high';
+    } else if (bounded >= 0.45) {
+      confidence = 'medium';
+    } else if (bounded >= 0.25) {
+      confidence = 'low';
+    } else {
+      return null;
+    }
+
+    return {
+      aId: a.id,
+      bId: b.id,
+      distanceM: dist === null ? null : Math.round(dist * 10) / 10,
+      sameParent,
+      sameBase,
+      sameFullName,
+      score: bounded,
+      confidence,
+      reasons,
+      ambiguities,
+    };
+  }
+
+  function ambiguityPush(list, msg) {
+    if (!list.includes(msg)) list.push(msg);
+  }
+
+  // Deterministic Union-Find stop clustering using distance, parent_station, names, platform labels, direction & mode.
+  function suggestClusters({ stops, trips = [], routes = [], options = {} }) {
+    const maxDistanceM = Number.isFinite(options.maxDistanceM) ? Math.max(10, Math.min(1000, options.maxDistanceM)) : 250;
+    const onlySet = options.onlyStopIds ? new Set(options.onlyStopIds) : null;
+    const minRank = options.minConfidence === 'high' ? 3 : options.minConfidence === 'medium' ? 2 : 1;
+    const confRank = { low: 1, medium: 2, high: 3 };
+
+    const eligible = (stops || [])
+      .filter((s) => s && s.id && s.type !== 'duplicate' && s.type !== '1' && (!onlySet || onlySet.has(s.id)))
+      .sort((a, b) => compareId(a.id, b.id));
+
+    const usage = buildStopUsage(stops, trips, routes);
+    const labels = new Map();
+    for (const s of eligible) labels.set(s.id, parseStopLabel(s));
+
+    // Spatial bucketing (~0.0025 deg lat ~ 278m) + parent_station grouping keeps large feeds (HSL) instant.
+    const byCell = new Map();
+    const byParent = new Map();
+    const cellSize = Math.max(0.0025, (maxDistanceM / 111000) * 1.15);
+    const stopById = new Map();
+
+    for (const s of eligible) {
+      stopById.set(s.id, s);
+      if (s.parent) {
+        if (!byParent.has(s.parent)) byParent.set(s.parent, []);
+        byParent.get(s.parent).push(s.id);
+      }
+      const lat = toNum(s.lat), lon = toNum(s.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const r = Math.floor(lat / cellSize);
+      const cos = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
+      const c = Math.floor((lon * cos) / cellSize);
+      const ck = r + ':' + c;
+      if (!byCell.has(ck)) byCell.set(ck, []);
+      byCell.get(ck).push(s.id);
+    }
+
+    const candidatePairs = new Set();
+    const addCand = (id1, id2) => {
+      if (id1 === id2) return;
+      const k = compareId(id1, id2) < 0 ? pairKey(id1, id2) : pairKey(id2, id1);
+      candidatePairs.add(k);
+    };
+
+    for (const list of byParent.values()) {
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) addCand(list[i], list[j]);
+      }
+    }
+    for (const [ck, list] of byCell.entries()) {
+      const [r, c] = ck.split(':').map(Number);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nb = byCell.get((r + dr) + ':' + (c + dc));
+          if (!nb) continue;
+          for (const a of list) {
+            for (const b of nb) {
+              if (compareId(a, b) < 0) addCand(a, b);
+            }
+          }
+        }
+      }
+    }
+
+    const links = [];
+    const parent = new Map(eligible.map((s) => [s.id, s.id]));
+    const find = (x) => {
+      while (parent.get(x) !== x) {
+        parent.set(x, parent.get(parent.get(x)));
+        x = parent.get(x);
+      }
+      return x;
+    };
+    const unite = (a, b) => {
+      const ra = find(a), rb = find(b);
+      if (ra === rb) return;
+      if (compareId(ra, rb) < 0) parent.set(rb, ra);
+      else parent.set(ra, rb);
+    };
+
+    for (const k of [...candidatePairs].sort()) {
+      const [idA, idB] = parsePairKey(k);
+      const a = stopById.get(idA), b = stopById.get(idB);
+      if (!a || !b) continue;
+      const ev = scoreStopPair(a, b, labels.get(idA), labels.get(idB), usage.get(idA), usage.get(idB), maxDistanceM);
+      if (!ev || confRank[ev.confidence] < minRank) continue;
+      links.push(ev);
+      unite(idA, idB);
+    }
+
+    const groups = new Map();
+    for (const s of eligible) {
+      const root = find(s.id);
+      if (!groups.has(root)) groups.set(root, []);
+      groups.get(root).push(s);
+    }
+
+    const clusters = [];
+    const stopToCluster = new Map();
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      members.sort((a, b) => compareId(a.id, b.id));
+      const memberIds = new Set(members.map((m) => m.id));
+      const myLinks = links.filter((l) => memberIds.has(l.aId) && memberIds.has(l.bId));
+      const avgScore = myLinks.length ? Math.round((myLinks.reduce((s, l) => s + l.score, 0) / myLinks.length) * 100) / 100 : 0;
+      const minConf = myLinks.reduce((acc, l) => (confRank[l.confidence] < confRank[acc] ? l.confidence : acc), 'high');
+      const maxPairDist = myLinks.reduce((m, l) => (l.distanceM !== null && l.distanceM > m ? l.distanceM : m), 0);
+      const reasons = [...new Set(myLinks.flatMap((l) => l.reasons))];
+      const ambiguities = [...new Set(myLinks.flatMap((l) => l.ambiguities))];
+      if (members.length > 2) {
+        ambiguities.push(members.length + ' stops share this cluster — verify each directed pair');
+      }
+      const modeSet = new Set();
+      const dirSet = new Set();
+      for (const m of members) {
+        const u = usage.get(m.id);
+        if (u) { for (const x of u.modes) modeSet.add(x); for (const x of u.dirs) dirSet.add(x); }
+      }
+      const baseNames = [...new Set(members.map((m) => labels.get(m.id).base).filter(Boolean))];
+      const displayName = baseNames.length === 1
+        ? members[0].name.replace(PLAT_SUFFIX_RE, '').replace(/,+$/, '').trim() || members[0].name
+        : members[0].name + ' / ' + members[1].name + (members.length > 2 ? ' (+' + (members.length - 2) + ')' : '');
+      const clusterId = 'CL:' + members.map((m) => m.id).slice(0, 4).join('-') + (members.length > 4 ? '+' + (members.length - 4) : '');
+
+      const cluster = {
+        id: clusterId,
+        label: displayName,
+        stopIds: members.map((m) => m.id), // Preserves exact GTFS IDs including leading zeros
+        stops: members.map((m) => ({
+          id: m.id,
+          name: m.name,
+          platformLabel: labels.get(m.id).platformLabel,
+          parent: m.parent || '',
+          lat: m.lat,
+          lon: m.lon,
+          modes: usage.get(m.id) ? [...usage.get(m.id).modes].sort() : [],
+          dirs: usage.get(m.id) ? [...usage.get(m.id).dirs].sort() : [],
+        })),
+        modes: [...modeSet].sort(),
+        directions: [...dirSet].sort(),
+        maxDistanceM: Math.round(maxPairDist * 10) / 10,
+        score: avgScore,
+        confidence: minConf,
+        reasons,
+        ambiguities,
+        requiresReview: true, // Always requires operator review — never auto-approved!
+      };
+      clusters.push(cluster);
+      for (const m of members) stopToCluster.set(m.id, cluster);
+    }
+
+    clusters.sort((a, b) => confRank[b.confidence] - confRank[a.confidence] || b.score - a.score || compareId(a.id, b.id));
+    return { clusters, stopToCluster, pairCount: links.length, stopCount: eligible.length };
+  }
+
+  /* ---------- P15.3.1: Movement classification & road-routing suitability ---------- */
+  function classifyTransition({ fromStop, toStop, fromMode, toMode, actor = 'vehicle', clusterInfo = null, isDepot = false, fromDirection = '', toDirection = '' }) {
+    const modeSet = new Set([fromMode, toMode].filter((m) => m && m !== 'unknown'));
+    const primaryMode = modeSet.size === 1 ? [...modeSet][0] : (modeSet.size > 1 ? 'mixed' : 'unknown');
+    const dist = (fromStop && toStop) ? haversineM(fromStop, toStop) : null;
+    const distanceM = dist === null ? null : Math.round(dist * 10) / 10;
+
+    if (isDepot) {
+      return {
+        movementType: 'depot_rule',
+        label: MOVEMENT_TYPES.depot_rule.label,
+        actor,
+        mode: primaryMode,
+        distanceM,
+        roadRoutingEligible: false,
+        roadRoutingReason: 'Depot pull-in/out or layover rule requires operator-confirmed duration.',
+        reason: 'Explicit depot rule context.',
+      };
+    }
+
+    if (actor === 'driver') {
+      return {
+        movementType: 'driver_walk',
+        label: MOVEMENT_TYPES.driver_walk.label,
+        actor: 'driver',
+        mode: primaryMode,
+        distanceM,
+        roadRoutingEligible: false,
+        roadRoutingReason: 'Driver walk/relief is separate from vehicle driving; never auto-routed via car OSRM.',
+        reason: 'Different vehicle block (driver repositioning / relief).',
+      };
+    }
+
+    if (!fromStop || !toStop || distanceM === null) {
+      return {
+        movementType: 'unknown_movement',
+        label: MOVEMENT_TYPES.unknown_movement.label,
+        actor: 'vehicle',
+        mode: primaryMode,
+        distanceM: null,
+        roadRoutingEligible: false,
+        roadRoutingReason: 'Missing stop coordinates or metadata; requires operator input.',
+        reason: 'Cannot determine movement geometry without stop coordinates.',
+      };
+    }
+
+    const la = parseStopLabel(fromStop);
+    const lb = parseStopLabel(toStop);
+    const sameParent = Boolean(fromStop.parent && toStop.parent && fromStop.parent === toStop.parent);
+    const sameBase = Boolean(la.base && lb.base && la.base === lb.base);
+    const sameCluster = Boolean(clusterInfo && clusterInfo.stopIds && clusterInfo.stopIds.includes(fromStop.id) && clusterInfo.stopIds.includes(toStop.id));
+    const oppositeDir = fromDirection !== '' && toDirection !== '' && fromDirection !== toDirection;
+    const distinctPlat = Boolean(la.platformLabel && lb.platformLabel && la.platformLabel !== lb.platformLabel);
+
+    // Same cluster / terminal turnaround vs platform movement
+    if ((sameParent || sameBase || sameCluster) && distanceM <= 250) {
+      const isTurnaround = distanceM <= 120 && (oppositeDir || isRailOrFixedMode(primaryMode) || (sameBase && distinctPlat));
+      if (isTurnaround) {
+        return {
+          movementType: 'terminal_turnaround',
+          label: MOVEMENT_TYPES.terminal_turnaround.label,
+          actor: 'vehicle',
+          mode: primaryMode,
+          distanceM,
+          roadRoutingEligible: false,
+          roadRoutingReason: isRailOrFixedMode(primaryMode)
+            ? 'Rail/tram/fixed-guideway terminal turnaround cannot use car road routing (OSRM). Enter operator duration.'
+            : 'Short same-cluster terminal turnaround (' + distanceM + ' m) is not suitable for car road routing. Enter operator duration.',
+          reason: (sameParent ? 'Same parent_station' : sameBase ? 'Same base stop "' + la.base + '"' : 'Same cluster')
+            + ', ' + distanceM + ' m apart' + (oppositeDir ? ', opposite direction (' + fromDirection + '→' + toDirection + ')' : '')
+            + (distinctPlat ? ', platforms ' + la.platformLabel + '→' + lb.platformLabel : '') + '.',
+        };
+      }
+      return {
+        movementType: 'platform_movement',
+        label: MOVEMENT_TYPES.platform_movement.label,
+        actor: 'vehicle',
+        mode: primaryMode,
+        distanceM,
+        roadRoutingEligible: false,
+        roadRoutingReason: 'Intra-station/platform movement (' + distanceM + ' m) requires operator-confirmed duration.',
+        reason: (sameParent ? 'Same parent_station' : sameBase ? 'Same base stop "' + la.base + '"' : 'Same cluster')
+          + ', ' + distanceM + ' m apart' + (distinctPlat ? ', platforms ' + la.platformLabel + '→' + lb.platformLabel : '') + '.',
+      };
+    }
+
+    // Separate stops/clusters: road deadhead only for road-compatible vehicle modes!
+    if (isRoadVehicleMode(primaryMode)) {
+      return {
+        movementType: 'road_deadhead',
+        label: MOVEMENT_TYPES.road_deadhead.label,
+        actor: 'vehicle',
+        mode: primaryMode,
+        distanceM,
+        roadRoutingEligible: true,
+        roadRoutingReason: 'Road vehicle (' + primaryMode + ') between separate stops (' + Math.round(distanceM) + ' m) — eligible for opt-in P14.2 OSRM road routing.',
+        reason: 'Different stops (' + Math.round(distanceM) + ' m apart), road vehicle mode (' + primaryMode + ').',
+      };
+    }
+
+    return {
+      movementType: 'unknown_movement',
+      label: MOVEMENT_TYPES.unknown_movement.label,
+      actor: 'vehicle',
+      mode: primaryMode,
+      distanceM,
+      roadRoutingEligible: false,
+      roadRoutingReason: isRailOrFixedMode(primaryMode)
+        ? 'Fixed-guideway mode (' + primaryMode + ') is not suitable for car road routing (OSRM). Operator input required.'
+        : 'Unknown or mixed vehicle mode (' + primaryMode + '); operator input required.',
+      reason: 'Different stops (' + Math.round(distanceM) + ' m apart), mode=' + primaryMode + ' (unsupported for car routing).',
+    };
+  }
+
+  /* ---------- P15.3.2: State, scoped rules & precedence resolution ---------- */
+  function emptyState(feedFingerprint = '') {
+    return {
+      feedFingerprint: String(feedFingerprint || ''),
+      // manualOverrides[scopedPairKey] = { fromStopId, toStopId, actor, durationSec, scopeDates, dateTag, scopeLine, scopeDir, source: 'manual_override', notes, operatorConfirmed, updatedAt }
+      manualOverrides: {},
+      // approved[scopedPairKey] = { fromStopId, toStopId, actor, durationSec, movementType, source, operatorConfirmed, simulation, notes, scopeDates, dateTag, updatedAt }
+      approved: {},
+      // rejected[scopedPairKey] = { fromStopId, toStopId, actor, reason, rejectedAt }
+      rejected: {},
+      // rules: [{ id, enabled, fromStopId, toStopId, actor, movementType, durationSec, scopeFeed, scopeLine, scopeDirection, scopeDates, dateList, source, notes, operatorConfirmed }]
+      rules: [],
+      // drafts[scopedPairKey] = { durationText, notes, simulation, movementType }
+      drafts: {},
+      nextRuleSeq: 1,
+    };
+  }
+
+  function cloneState(state) {
+    const s = state || emptyState();
+    return {
+      feedFingerprint: s.feedFingerprint || '',
+      manualOverrides: Object.fromEntries(Object.entries(s.manualOverrides || {}).map(([k, v]) => [k, { ...v }])),
+      approved: Object.fromEntries(Object.entries(s.approved || {}).map(([k, v]) => [k, { ...v }])),
+      rejected: Object.fromEntries(Object.entries(s.rejected || {}).map(([k, v]) => [k, { ...v }])),
+      rules: (s.rules || []).map((r) => ({ ...r, dateList: Array.isArray(r.dateList) ? r.dateList.slice() : [] })),
+      drafts: Object.fromEntries(Object.entries(s.drafts || {}).map(([k, v]) => [k, { ...v }])),
+      nextRuleSeq: s.nextRuleSeq || 1,
+    };
+  }
+
+  function ruleMatches(rule, ctx) {
+    if (!rule || !rule.enabled) return false;
+    if (rule.fromStopId !== ctx.fromStopId || rule.toStopId !== ctx.toStopId) return false;
+    if ((rule.actor || 'vehicle') !== (ctx.actor || 'vehicle')) return false;
+    if (rule.scopeFeed && rule.scopeFeed !== '*' && ctx.feedFingerprint && rule.scopeFeed !== ctx.feedFingerprint) return false;
+    if (rule.scopeLine && rule.scopeLine !== '*' && ctx.lineId && rule.scopeLine !== ctx.lineId) return false;
+    if (rule.scopeDirection && rule.scopeDirection !== '*' && ctx.direction !== undefined && ctx.direction !== null && String(ctx.direction) !== String(rule.scopeDirection)) return false;
+    if (rule.scopeDates === 'date_local') {
+      if (!ctx.dateIso || !Array.isArray(rule.dateList) || !rule.dateList.includes(ctx.dateIso)) return false;
+    }
+    return true;
+  }
+
+  function ruleSpecificity(rule) {
+    let sp = 0;
+    if (rule.scopeFeed && rule.scopeFeed !== '*') sp += 1;
+    if (rule.scopeLine && rule.scopeLine !== '*') sp += 2;
+    if (rule.scopeDirection && rule.scopeDirection !== '*') sp += 4;
+    if (rule.scopeDates === 'date_local') sp += 8;
+    if (rule.movementType === 'depot_rule') sp += 1;
+    return sp;
+  }
+
+  function overrideMatches(ov, ctx) {
+    if (!ov) return false;
+    if (ov.scopeDates === 'date_local' && ov.dateTag && ctx.dateIso && ov.dateTag !== ctx.dateIso) return false;
+    if (ov.scopeLine && ov.scopeLine !== '*' && ctx.lineId && ov.scopeLine !== ctx.lineId) return false;
+    return true;
+  }
+
+  // Strictly enforces precedence:
+  // 1. Manual override (never auto-overwritten)
+  // 2. Approved Transfer Review entry
+  // 3. Most-specific matching enabled scoped rule
+  // 4. Imported / P14.2 directed matrix (vehicle deadhead only)
+  // 5. Legacy BlocksUI manual deadheads (vehicle deadhead only)
+  // 6. Unknown (NEVER zero for different stops!)
+  function resolveDuration({ state, fromStopId, toStopId, actor = 'vehicle', feedFingerprint = '', lineId = '', direction = '', dateIso = '', deadheadMatrix = null, legacyDeadheads = null }) {
+    if (!fromStopId || !toStopId) return { known: false, seconds: null, source: 'unknown', status: 'unknown', protected: false, operatorConfirmed: false };
+    if (fromStopId === toStopId) return { known: true, seconds: 0, source: 'same_stop', status: 'same_stop', protected: false, operatorConfirmed: true };
+
+    const sk = scopedPairKey(fromStopId, toStopId, actor);
+    const pk = pairKey(fromStopId, toStopId);
+    const st = state || emptyState(feedFingerprint);
+    const ctx = { fromStopId, toStopId, actor, feedFingerprint: feedFingerprint || st.feedFingerprint, lineId, direction, dateIso };
+
+    // Feed isolation guard: ignore state belonging to a different feed.
+    const sameFeed = !feedFingerprint || !st.feedFingerprint || st.feedFingerprint === feedFingerprint;
+    if (sameFeed) {
+      const ov = st.manualOverrides && st.manualOverrides[sk];
+      if (ov && overrideMatches(ov, ctx) && typeof ov.durationSec === 'number' && Number.isFinite(ov.durationSec) && ov.durationSec >= 0) {
+        return {
+          known: true,
+          seconds: Math.round(ov.durationSec),
+          source: 'manual_override',
+          status: 'manual',
+          protected: true,
+          operatorConfirmed: Boolean(ov.operatorConfirmed),
+          simulation: Boolean(ov.simulation),
+          notes: ov.notes || '',
+        };
+      }
+
+      const ap = st.approved && st.approved[sk];
+      if (ap && overrideMatches(ap, ctx) && typeof ap.durationSec === 'number' && Number.isFinite(ap.durationSec) && ap.durationSec >= 0) {
+        return {
+          known: true,
+          seconds: Math.round(ap.durationSec),
+          source: ap.source || 'approved_review',
+          status: 'approved',
+          protected: false,
+          operatorConfirmed: Boolean(ap.operatorConfirmed),
+          simulation: Boolean(ap.simulation),
+          notes: ap.notes || '',
+        };
+      }
+
+      const matched = (st.rules || [])
+        .filter((r) => ruleMatches(r, ctx))
+        .sort((a, b) => ruleSpecificity(b) - ruleSpecificity(a) || compareId(a.id, b.id));
+      if (matched.length) {
+        const best = matched[0];
+        return {
+          known: true,
+          seconds: Math.round(best.durationSec),
+          source: best.movementType === 'depot_rule' ? 'depot_rule' : (best.source || 'scoped_rule'),
+          status: 'rule',
+          ruleId: best.id,
+          protected: false,
+          operatorConfirmed: Boolean(best.operatorConfirmed),
+          notes: best.notes || '',
+        };
+      }
+
+      if (st.rejected && st.rejected[sk]) {
+        return {
+          known: false,
+          seconds: null,
+          source: 'rejected',
+          status: 'rejected',
+          protected: false,
+          operatorConfirmed: false,
+          notes: st.rejected[sk].reason || '',
+        };
+      }
+    }
+
+    // Matrix & legacy deadheads apply to vehicle deadhead actor (driver travel uses explicit proxy elsewhere).
+    if (actor === 'vehicle') {
+      if (deadheadMatrix && deadheadMatrix.entries && Object.prototype.hasOwnProperty.call(deadheadMatrix.entries, pk)) {
+        const rec = deadheadMatrix.entries[pk];
+        if (rec && typeof rec.durationSec === 'number' && Number.isFinite(rec.durationSec) && rec.durationSec >= 0) {
+          const isOsrm = String(rec.source || '').includes('osrm');
+          return {
+            known: true,
+            seconds: Math.round(rec.durationSec),
+            source: isOsrm ? 'osrm_routed' : (rec.source || 'matrix_import'),
+            status: isOsrm ? 'routed' : 'matrix',
+            distanceKm: Number.isFinite(rec.distanceKm) ? rec.distanceKm : null,
+            protected: false,
+            operatorConfirmed: false,
+            notes: rec.notes || '',
+          };
+        }
+      }
+      if (legacyDeadheads && Object.prototype.hasOwnProperty.call(legacyDeadheads, pk)) {
+        const v = legacyDeadheads[pk];
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+          return {
+            known: true,
+            seconds: Math.round(v),
+            source: 'manual_deadhead',
+            status: 'manual',
+            protected: true,
+            operatorConfirmed: true,
+            notes: 'From Vehicle Blocks manual deadheads',
+          };
+        }
+      }
+    }
+
+    return { known: false, seconds: null, source: 'unknown', status: 'unknown', protected: false, operatorConfirmed: false };
+  }
+
+  // Produces flat maps suitable for BlocksCore ({ deadheads }) and DutiesCore ({ driverTravel, deadheadSources }).
+  function effectiveMaps({ state, feedFingerprint = '', lineId = '', dateIso = '', allPairCandidates = [], deadheadMatrix = null, legacyDeadheads = null }) {
+    const vehicleDeadheads = { ...(legacyDeadheads || {}) };
+    const vehicleSources = {};
+    const driverTravel = {};
+    const driverSources = {};
+    const protectedKeys = new Set();
+
+    // Seed from deadheadMatrix first
+    if (deadheadMatrix && deadheadMatrix.entries) {
+      for (const [pk, rec] of Object.entries(deadheadMatrix.entries)) {
+        if (!rec || typeof rec.durationSec !== 'number' || !Number.isFinite(rec.durationSec) || rec.durationSec < 0) continue;
+        if (!Object.prototype.hasOwnProperty.call(vehicleDeadheads, pk)) {
+          vehicleDeadheads[pk] = Math.round(rec.durationSec);
+          vehicleSources[pk] = rec.source || 'matrix_import';
+        } else {
+          vehicleSources[pk] = 'manual_deadhead';
+        }
+      }
+    }
+
+    const st = state || emptyState(feedFingerprint);
+    const sameFeed = !feedFingerprint || !st.feedFingerprint || st.feedFingerprint === feedFingerprint;
+    if (!sameFeed) {
+      return { vehicleDeadheads, vehicleSources, driverTravel, driverSources, protectedKeys };
+    }
+
+    // Gather all keys referenced by rules, approvals, overrides, or active transition candidates.
+    const checkSet = new Set();
+    for (const c of allPairCandidates || []) {
+      if (c && c.fromStopId && c.toStopId) checkSet.add(scopedPairKey(c.fromStopId, c.toStopId, c.actor || 'vehicle'));
+    }
+    for (const k of Object.keys(st.manualOverrides || {})) checkSet.add(k);
+    for (const k of Object.keys(st.approved || {})) checkSet.add(k);
+    for (const k of Object.keys(st.rejected || {})) checkSet.add(k);
+    for (const r of st.rules || []) {
+      if (r && r.enabled && r.fromStopId && r.toStopId) checkSet.add(scopedPairKey(r.fromStopId, r.toStopId, r.actor || 'vehicle'));
+    }
+
+    for (const sk of checkSet) {
+      const i1 = sk.indexOf('\n');
+      const actor = sk.slice(0, i1);
+      const [fromStopId, toStopId] = parsePairKey(sk.slice(i1 + 1));
+      if (!fromStopId || !toStopId || fromStopId === toStopId) continue;
+      const pk = pairKey(fromStopId, toStopId);
+      const res = resolveDuration({ state: st, fromStopId, toStopId, actor, feedFingerprint, lineId, dateIso, deadheadMatrix, legacyDeadheads });
+      if (res.protected) protectedKeys.add(sk);
+      if (actor === 'driver') {
+        if (res.known) { driverTravel[pk] = res.seconds; driverSources[pk] = res.source; }
+        else if (res.status === 'rejected') { delete driverTravel[pk]; delete driverSources[pk]; }
+      } else {
+        if (res.known) { vehicleDeadheads[pk] = res.seconds; vehicleSources[pk] = res.source; }
+        else if (res.status === 'rejected') { delete vehicleDeadheads[pk]; delete vehicleSources[pk]; }
+      }
+    }
+
+    return { vehicleDeadheads, vehicleSources, driverTravel, driverSources, protectedKeys };
+  }
+
+  /* ---------- Build review items grouped by directed pair ---------- */
+  function buildReviewItems({
+    dayInfo = null,
+    dutyEval = null,
+    survey = null,
+    sourceView = 'duties', // 'duties' | 'blocks' | 'all_dates'
+    stops = [],
+    routes = [],
+    trips = [],
+    clusterResult = null,
+    state = null,
+    feedFingerprint = '',
+    lineId = '',
+    dateIso = '',
+    minLayover = 300,
+    deadheadMatrix = null,
+    legacyDeadheads = null,
+  }) {
+    const stopById = new Map((stops || []).map((s) => [s.id, s]));
+    const usage = buildStopUsage(stops, trips, routes);
+    const cr = clusterResult || suggestClusters({ stops, trips, routes });
+
+    // Extract raw transition events from the chosen source view without dropping or hiding any.
+    const rawEvents = [];
+    if (sourceView === 'duties' && dutyEval) {
+      // Every consecutive pair inside each driver duty
+      for (const drv of dutyEval.duties || []) {
+        const list = drv.trips || [];
+        for (let i = 0; i < list.length - 1; i++) {
+          const a = list[i], b = list[i + 1];
+          if (a.lastStopId === b.firstStopId) continue;
+          const isVC = Boolean(a.block && b.block && a.block !== b.block);
+          rawEvents.push({
+            fromStopId: a.lastStopId,
+            toStopId: b.firstStopId,
+            actor: isVC ? 'driver' : 'vehicle',
+            gap: b.start - a.end,
+            fromTripId: a.id,
+            toTripId: b.id,
+            block: a.block || '',
+            fromDirection: a.direction || '',
+            toDirection: b.direction || '',
+            fromRoute: a.routeId || lineId,
+            toRoute: b.routeId || lineId,
+            driverId: drv.id,
+            dateIso,
+          });
+        }
+      }
+    } else if (sourceView === 'all_dates' && survey) {
+      for (const c of survey.conflicts || []) {
+        if (!c.fromStopId || !c.toStopId || c.fromStopId === c.toStopId) continue;
+        rawEvents.push({
+          fromStopId: c.fromStopId,
+          toStopId: c.toStopId,
+          actor: 'vehicle',
+          gap: c.gap,
+          fromTripId: c.ids ? c.ids[0] : '',
+          toTripId: c.ids ? c.ids[1] : '',
+          block: c.block || '',
+          fromDirection: c.from ? (c.from.direction || '') : '',
+          toDirection: c.to ? (c.to.direction || '') : '',
+          fromRoute: c.from ? (c.from.routeId || '') : '',
+          toRoute: c.to ? (c.to.routeId || '') : '',
+          dateIso,
+          daysCount: c.days ? c.days.length : 1,
+        });
+      }
+    } else if (dayInfo) {
+      for (const v of dayInfo.vehicles || []) {
+        for (const l of v.links || []) {
+          if (l.fromStopId === l.toStopId) continue;
+          rawEvents.push({
+            fromStopId: l.fromStopId,
+            toStopId: l.toStopId,
+            actor: 'vehicle',
+            gap: l.gap,
+            fromTripId: l.from ? l.from.id : '',
+            toTripId: l.to ? l.to.id : '',
+            block: v.block || '',
+            fromDirection: l.from ? (l.from.direction || '') : '',
+            toDirection: l.to ? (l.to.direction || '') : '',
+            fromRoute: l.from ? (l.from.routeId || '') : '',
+            toRoute: l.to ? (l.to.routeId || '') : '',
+            isMate: Boolean((l.from && l.from.mate) || (l.to && l.to.mate)),
+            dateIso,
+          });
+        }
+      }
+    }
+
+    // Group strictly by directed pair + actor
+    const grouped = new Map();
+    for (const ev of rawEvents) {
+      const sk = scopedPairKey(ev.fromStopId, ev.toStopId, ev.actor);
+      if (!grouped.has(sk)) {
+        grouped.set(sk, {
+          key: sk,
+          pairKey: pairKey(ev.fromStopId, ev.toStopId),
+          fromStopId: ev.fromStopId,
+          toStopId: ev.toStopId,
+          actor: ev.actor,
+          count: 0,
+          gaps: [],
+          blocks: new Set(),
+          routes: new Set(),
+          dirs: new Set(),
+          sampleTrips: [],
+          hasMate: false,
+        });
+      }
+      const g = grouped.get(sk);
+      g.count++;
+      if (Number.isFinite(ev.gap)) g.gaps.push(ev.gap);
+      if (ev.block) g.blocks.add(ev.block);
+      if (ev.fromRoute) g.routes.add(ev.fromRoute);
+      if (ev.toRoute) g.routes.add(ev.toRoute);
+      if (ev.fromDirection !== '') g.dirs.add(ev.fromDirection);
+      if (ev.toDirection !== '') g.dirs.add(ev.toDirection);
+      if (ev.isMate) g.hasMate = true;
+      if (g.sampleTrips.length < 4 && ev.fromTripId && ev.toTripId) g.sampleTrips.push(ev.fromTripId + ' → ' + ev.toTripId);
+    }
+
+    const items = [];
+    for (const g of grouped.values()) {
+      const sFrom = stopById.get(g.fromStopId) || null;
+      const sTo = stopById.get(g.toStopId) || null;
+      const uFrom = usage.get(g.fromStopId);
+      const uTo = usage.get(g.toStopId);
+      const fromMode = uFrom && uFrom.modes.size === 1 ? [...uFrom.modes][0] : (uFrom && uFrom.modes.size > 1 ? 'mixed' : 'unknown');
+      const toMode = uTo && uTo.modes.size === 1 ? [...uTo.modes][0] : (uTo && uTo.modes.size > 1 ? 'mixed' : 'unknown');
+      const clFrom = cr.stopToCluster.get(g.fromStopId) || null;
+      const clTo = cr.stopToCluster.get(g.toStopId) || null;
+      const sharedCluster = clFrom && clTo && clFrom.id === clTo.id ? clFrom : null;
+
+      const cls = classifyTransition({
+        fromStop: sFrom,
+        toStop: sTo,
+        fromMode,
+        toMode,
+        actor: g.actor,
+        clusterInfo: sharedCluster,
+        fromDirection: uFrom && uFrom.dirs.size === 1 ? [...uFrom.dirs][0] : '',
+        toDirection: uTo && uTo.dirs.size === 1 ? [...uTo.dirs][0] : '',
+      });
+
+      const resolved = resolveDuration({
+        state,
+        fromStopId: g.fromStopId,
+        toStopId: g.toStopId,
+        actor: g.actor,
+        feedFingerprint,
+        lineId,
+        dateIso,
+        deadheadMatrix,
+        legacyDeadheads,
+      });
+
+      const sortedGaps = [...g.gaps].sort((a, b) => a - b);
+      const minGapSec = sortedGaps.length ? sortedGaps[0] : null;
+      const maxGapSec = sortedGaps.length ? sortedGaps[sortedGaps.length - 1] : null;
+      const medianGapSec = sortedGaps.length ? sortedGaps[Math.floor(sortedGaps.length / 2)] : null;
+      const overWindowCount = resolved.known
+        ? sortedGaps.filter((gap) => gap < resolved.seconds).length
+        : 0;
+      const shortLayoverCount = resolved.known
+        ? sortedGaps.filter((gap) => gap >= resolved.seconds && gap - resolved.seconds < minLayover).length
+        : 0;
+
+      const revKey = scopedPairKey(g.toStopId, g.fromStopId, g.actor);
+      const revResolved = resolveDuration({
+        state,
+        fromStopId: g.toStopId,
+        toStopId: g.fromStopId,
+        actor: g.actor,
+        feedFingerprint,
+        lineId,
+        dateIso,
+        deadheadMatrix,
+        legacyDeadheads,
+      });
+
+      items.push({
+        key: g.key,
+        pairKey: g.pairKey,
+        fromStopId: g.fromStopId,
+        toStopId: g.toStopId,
+        fromName: sFrom ? sFrom.name : g.fromStopId,
+        toName: sTo ? sTo.name : g.toStopId,
+        fromLat: sFrom ? sFrom.lat : '',
+        fromLon: sFrom ? sFrom.lon : '',
+        toLat: sTo ? sTo.lat : '',
+        toLon: sTo ? sTo.lon : '',
+        actor: g.actor,
+        count: g.count,
+        blocks: [...g.blocks].sort(compareId),
+        routes: [...g.routes].sort(compareId),
+        sampleTrips: g.sampleTrips,
+        hasMate: g.hasMate,
+        minGapSec,
+        medianGapSec,
+        maxGapSec,
+        overWindowCount,
+        shortLayoverCount,
+        cluster: sharedCluster,
+        clusterConfidence: sharedCluster ? sharedCluster.confidence : null,
+        movementType: cls.movementType,
+        movementLabel: cls.label,
+        mode: cls.mode,
+        distanceM: cls.distanceM,
+        classificationReason: cls.reason,
+        roadRoutingEligible: cls.roadRoutingEligible,
+        roadRoutingReason: cls.roadRoutingReason,
+        resolved,
+        hasConflict: overWindowCount > 0,
+        reverseKey: revKey,
+        hasReversePair: grouped.has(revKey),
+        reverseResolved: revResolved,
+      });
+    }
+
+    items.sort((a, b) => b.count - a.count || compareId(a.fromStopId, b.fromStopId) || compareId(a.toStopId, b.toStopId) || compareId(a.actor, b.actor));
+    return items;
+  }
+
+  /* ---------- Impact simulation (before vs after, zero hidden conflicts / lost trips) ---------- */
+  function simulateImpact({
+    dayInfo,
+    dutyEval = null,
+    trips = [],
+    mates = [],
+    edit = null,
+    days = null,
+    scope = null,
+    stops = [],
+    routes = [],
+    minLayover = 300,
+    beforeMaps = null,
+    afterMaps = null,
+    day = null,
+    sourceView = 'duties',
+  }) {
+    if (sourceView === 'duties' && dutyEval && DC && DC.evaluate) {
+      const baseTrips = dutyEval.stats.eligibleTrips;
+      const beforeUnk = dutyEval.stats.unknownTransferCount;
+      const beforeConf = dutyEval.stats.conflictCount;
+
+      const curState = {
+        day: dutyEval.day,
+        drivers: (dutyEval.duties || []).map((d) => ({ id: d.id, label: d.label })),
+        assignments: Object.fromEntries((dutyEval.duties || []).flatMap((d) => d.trips.map((t) => [t.id, d.id]))),
+        breaks: (dutyEval.duties || []).flatMap((d) => d.breaks || []),
+        unassignedReasons: Object.fromEntries((dutyEval.unassigned || []).map((u) => [u.trip.id, u.reason])),
+      };
+      const evalAfter = DC.evaluate(curState, dayInfo, {
+        ...(dutyEval.config || {}),
+        deadheads: afterMaps ? afterMaps.vehicleDeadheads : {},
+        deadheadSources: afterMaps ? afterMaps.vehicleSources : {},
+        driverTravel: afterMaps ? afterMaps.driverTravel : {},
+      });
+      const tooLong = evalAfter.hardConflicts
+        .filter((c) => c.type === 'infeasible_transfer')
+        .map((c) => ({ fromStopId: c.fromStopId, toStopId: c.toStopId, gap: c.gap, required: c.deadhead, message: c.message }));
+      return {
+        view: 'duties',
+        tripsBefore: baseTrips,
+        tripsAfter: evalAfter.stats.eligibleTrips,
+        lostTrips: baseTrips - evalAfter.stats.eligibleTrips,
+        coveredBefore: dutyEval.stats.coveredTrips,
+        coveredAfter: evalAfter.stats.coveredTrips,
+        unknownBefore: beforeUnk,
+        unknownAfter: evalAfter.stats.unknownTransferCount,
+        conflictsBefore: beforeConf,
+        conflictsAfter: evalAfter.stats.conflictCount,
+        tooLongCount: tooLong.length,
+        tooLongSample: tooLong.slice(0, 10),
+        evalAfter,
+      };
+    }
+
+    if (BC && BC.buildDay && Number.isInteger(day) && days) {
+      const safeEdit = edit || { trips: {}, blocks: {}, made: [] };
+      const bBefore = BC.buildDay(day, trips, mates, safeEdit, days, scope, stops, routes, { minLayover, deadheads: beforeMaps ? beforeMaps.vehicleDeadheads : {} }, false);
+      const bAfter = BC.buildDay(day, trips, mates, safeEdit, days, scope, stops, routes, { minLayover, deadheads: afterMaps ? afterMaps.vehicleDeadheads : {} }, false);
+      const tooLong = bAfter.conflicts
+        .filter((c) => c.type === 'deadhead_conflict')
+        .map((c) => ({ fromStopId: c.fromStopId, toStopId: c.toStopId, gap: c.gap, required: c.deadhead, block: c.block }));
+      return {
+        view: 'blocks',
+        tripsBefore: bBefore.stats.assignedTrips + bBefore.stats.unassignedTrips,
+        tripsAfter: bAfter.stats.assignedTrips + bAfter.stats.unassignedTrips,
+        lostTrips: (bBefore.stats.assignedTrips + bBefore.stats.unassignedTrips) - (bAfter.stats.assignedTrips + bAfter.stats.unassignedTrips),
+        unknownBefore: bBefore.stats.unknownTransferCount,
+        unknownAfter: bAfter.stats.unknownTransferCount,
+        conflictsBefore: bBefore.stats.conflictCount,
+        conflictsAfter: bAfter.stats.conflictCount,
+        vehiclesBefore: bBefore.stats.vehicleCount,
+        vehiclesAfter: bAfter.stats.vehicleCount,
+        tooLongCount: tooLong.length,
+        tooLongSample: tooLong.slice(0, 10),
+        dayAfter: bAfter,
+      };
+    }
+
+    return null;
+  }
+
+  /* ---------- validated mutations (pure, immutable, undo-friendly) ---------- */
+  function parseDurationSec(raw) {
+    if (typeof raw === 'number') {
+      if (!Number.isFinite(raw) || raw < 0 || raw > MAX_DURATION_SEC) return null;
+      return Math.round(raw);
+    }
+    const text = String(raw ?? '').trim();
+    if (!text) return null;
+    if (/^\d+$/.test(text)) {
+      const n = Number(text);
+      return Number.isFinite(n) && n >= 0 && n <= MAX_DURATION_SEC ? Math.round(n) : null;
+    }
+    const m = /^(\d{1,3}):([0-5]\d)$/.exec(text);
+    if (m) {
+      const n = Number(m[1]) * 60 + Number(m[2]);
+      return n <= MAX_DURATION_SEC ? n : null;
+    }
+    return null;
+  }
+
+  function approvePair(state, { fromStopId, toStopId, actor = 'vehicle', durationSec, movementType = 'unknown_movement', simulation = false, operatorConfirmed = false, notes = '', manualOverride = false, scopeDates = 'all', dateTag = '', scopeLine = '*' }) {
+    if (!validStopId(fromStopId) || !validStopId(toStopId)) return { ok: false, error: 'Invalid stop ID.' };
+    if (fromStopId === toStopId) return { ok: false, error: 'Same-stop transitions are always 0 s; no approval needed.' };
+    const secs = parseDurationSec(durationSec);
+    if (secs === null) return { ok: false, error: 'Enter a valid duration in seconds (0 to ' + MAX_DURATION_SEC + ') or MM:SS.' };
+
+    const next = cloneState(state);
+    const sk = scopedPairKey(fromStopId, toStopId, actor);
+    const now = new Date().toISOString();
+    const rec = {
+      fromStopId,
+      toStopId,
+      actor,
+      durationSec: secs,
+      movementType,
+      source: manualOverride ? 'manual_override' : (simulation ? 'test_simulation' : 'approved_review'),
+      operatorConfirmed: Boolean(operatorConfirmed && !simulation),
+      simulation: Boolean(simulation),
+      notes: String(notes || '').trim().slice(0, 240),
+      scopeDates: scopeDates === 'date_local' ? 'date_local' : 'all',
+      dateTag: scopeDates === 'date_local' ? String(dateTag || '') : '',
+      scopeLine: String(scopeLine || '*'),
+      updatedAt: now,
+    };
+    delete next.rejected[sk];
+    if (manualOverride) next.manualOverrides[sk] = rec;
+    else next.approved[sk] = rec;
+    return { ok: true, state: next, record: rec };
+  }
+
+  function bulkApprovePairs(state, entries, opts = {}) {
+    let cur = cloneState(state);
+    let applied = 0;
+    let skippedProtected = 0;
+    const errors = [];
+    for (const e of entries || []) {
+      const sk = scopedPairKey(e.fromStopId, e.toStopId, e.actor || 'vehicle');
+      if (cur.manualOverrides[sk] && !opts.allowOverwriteManual) {
+        skippedProtected++;
+        continue;
+      }
+      const res = approvePair(cur, {
+        ...e,
+        simulation: Boolean(opts.simulation ?? e.simulation),
+        operatorConfirmed: Boolean(opts.operatorConfirmed ?? e.operatorConfirmed),
+        notes: e.notes || opts.notes || '',
+        scopeDates: opts.scopeDates || e.scopeDates || 'all',
+        dateTag: opts.dateTag || e.dateTag || '',
+        scopeLine: opts.scopeLine || e.scopeLine || '*',
+      });
+      if (!res.ok) { errors.push(e.fromStopId + ' → ' + e.toStopId + ': ' + res.error); continue; }
+      cur = res.state;
+      applied++;
+    }
+    return { ok: errors.length === 0, state: cur, applied, skippedProtected, errors };
+  }
+
+  function rejectPair(state, { fromStopId, toStopId, actor = 'vehicle', reason = '' }) {
+    if (!validStopId(fromStopId) || !validStopId(toStopId)) return { ok: false, error: 'Invalid stop ID.' };
+    const next = cloneState(state);
+    const sk = scopedPairKey(fromStopId, toStopId, actor);
+    delete next.approved[sk];
+    delete next.manualOverrides[sk];
+    next.rejected[sk] = {
+      fromStopId,
+      toStopId,
+      actor,
+      reason: String(reason || 'Rejected by operator').trim().slice(0, 240),
+      rejectedAt: new Date().toISOString(),
+    };
+    return { ok: true, state: next };
+  }
+
+  function clearDecision(state, { fromStopId, toStopId, actor = 'vehicle' }) {
+    const next = cloneState(state);
+    const sk = scopedPairKey(fromStopId, toStopId, actor);
+    delete next.approved[sk];
+    delete next.manualOverrides[sk];
+    delete next.rejected[sk];
+    return { ok: true, state: next };
+  }
+
+  function addOrUpdateRule(state, raw) {
+    if (!raw || !validStopId(raw.fromStopId) || !validStopId(raw.toStopId)) return { ok: false, error: 'Select valid from and to stop IDs.' };
+    if (raw.fromStopId === raw.toStopId) return { ok: false, error: 'Rules apply only to different stops.' };
+    const secs = parseDurationSec(raw.durationSec);
+    if (secs === null) return { ok: false, error: 'Enter a valid rule duration in seconds (0 to ' + MAX_DURATION_SEC + ').' };
+    const actor = raw.actor === 'driver' ? 'driver' : 'vehicle';
+    const movementType = Object.prototype.hasOwnProperty.call(MOVEMENT_TYPES, raw.movementType) ? raw.movementType : (actor === 'driver' ? 'driver_walk' : 'road_deadhead');
+    const next = cloneState(state);
+    if (next.rules.length >= MAX_RULES && !raw.id) return { ok: false, error: 'Maximum rule limit (' + MAX_RULES + ') reached.' };
+    const rule = {
+      id: raw.id && typeof raw.id === 'string' ? raw.id : ('R' + (next.nextRuleSeq++)),
+      enabled: raw.enabled !== false,
+      fromStopId: raw.fromStopId,
+      toStopId: raw.toStopId,
+      actor,
+      movementType,
+      durationSec: secs,
+      scopeFeed: String(raw.scopeFeed || next.feedFingerprint || '*').slice(0, 200),
+      scopeLine: String(raw.scopeLine || '*').slice(0, 128),
+      scopeDirection: raw.scopeDirection === '' || raw.scopeDirection === undefined ? '*' : String(raw.scopeDirection),
+      scopeDates: raw.scopeDates === 'date_local' ? 'date_local' : 'all',
+      dateList: Array.isArray(raw.dateList) ? [...new Set(raw.dateList.map((d) => String(d).trim()).filter((d) => /^\d{8}$/.test(d)))].sort() : [],
+      source: String(raw.source || (movementType === 'depot_rule' ? 'depot_rule' : 'scoped_rule')).slice(0, 120),
+      operatorConfirmed: Boolean(raw.operatorConfirmed),
+      notes: String(raw.notes || '').trim().slice(0, 240),
+    };
+    const idx = next.rules.findIndex((r) => r.id === rule.id);
+    if (idx >= 0) next.rules[idx] = rule;
+    else next.rules.push(rule);
+    return { ok: true, state: next, rule };
+  }
+
+  function deleteRule(state, ruleId) {
+    const next = cloneState(state);
+    const before = next.rules.length;
+    next.rules = next.rules.filter((r) => r.id !== ruleId);
+    if (next.rules.length === before) return { ok: false, error: 'Rule not found.' };
+    return { ok: true, state: next };
+  }
+
+  /* ---------- Matrix CSV / JSON import & export (P14.1 compatible + P15.3 metadata) ---------- */
+  function safeCsvCell(val) {
+    const s = String(val ?? '');
+    // Formula-injection neutralization for spreadsheets while preserving negative numbers if numeric.
+    const needsPrefix = /^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s);
+    const out = needsPrefix ? ("'" + s) : s;
+    return /[",\r\n]/.test(out) ? ('"' + out.replaceAll('"', '""') + '"') : out;
+  }
+
+  function parseCsvLine(line) {
+    const out = [];
+    let cur = '';
+    let inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQ) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i++; }
+          else inQ = false;
+        } else cur += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ',') { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function buildMatrixRows(state, stops = [], deadheadMatrix = null) {
+    const byId = new Map((stops || []).map((s) => [s.id, s]));
+    const rows = [];
+    const seen = new Set();
+    const pushRow = (r) => {
+      const sk = scopedPairKey(r.from_stop_id, r.to_stop_id, r.actor || 'vehicle');
+      if (seen.has(sk)) return;
+      seen.add(sk);
+      const a = byId.get(r.from_stop_id), b = byId.get(r.to_stop_id);
+      const dM = (a && b) ? haversineM(a, b) : null;
+      const distKm = Number.isFinite(r.distance_km) ? r.distance_km : (dM !== null ? Math.round(dM) / 1000 : 0);
+      rows.push({
+        from_stop_id: r.from_stop_id,
+        to_stop_id: r.to_stop_id,
+        distance_km: distKm,
+        duration_sec: Math.round(r.duration_sec),
+        source: r.source || 'transfer_review',
+        notes: r.notes || '',
+        actor: r.actor || 'vehicle',
+        movement_type: r.movement_type || '',
+        scope_line: r.scope_line || '*',
+        scope_dates: r.scope_dates || 'all',
+        date_tag: r.date_tag || '',
+        operator_confirmed: r.operator_confirmed ? 'true' : 'false',
+      });
+    };
+
+    const st = state || emptyState();
+    for (const ov of Object.values(st.manualOverrides || {})) {
+      pushRow({ from_stop_id: ov.fromStopId, to_stop_id: ov.toStopId, duration_sec: ov.durationSec, source: ov.source || 'manual_override', notes: ov.notes, actor: ov.actor, movement_type: ov.movementType, scope_line: ov.scopeLine, scope_dates: ov.scopeDates, date_tag: ov.dateTag, operator_confirmed: ov.operatorConfirmed });
+    }
+    for (const ap of Object.values(st.approved || {})) {
+      pushRow({ from_stop_id: ap.fromStopId, to_stop_id: ap.toStopId, duration_sec: ap.durationSec, source: ap.source || 'approved_review', notes: ap.notes, actor: ap.actor, movement_type: ap.movementType, scope_line: ap.scopeLine, scope_dates: ap.scopeDates, date_tag: ap.dateTag, operator_confirmed: ap.operatorConfirmed });
+    }
+    for (const rl of st.rules || []) {
+      if (!rl.enabled) continue;
+      pushRow({ from_stop_id: rl.fromStopId, to_stop_id: rl.toStopId, duration_sec: rl.durationSec, source: rl.source || 'scoped_rule', notes: rl.notes, actor: rl.actor, movement_type: rl.movementType, scope_line: rl.scopeLine, scope_dates: rl.scopeDates, date_tag: (rl.dateList || []).join(';'), operator_confirmed: rl.operatorConfirmed });
+    }
+    if (deadheadMatrix && deadheadMatrix.entries) {
+      for (const rec of Object.values(deadheadMatrix.entries)) {
+        pushRow({ from_stop_id: rec.fromStopId, to_stop_id: rec.toStopId, distance_km: rec.distanceKm, duration_sec: rec.durationSec, source: rec.source || 'matrix_import', notes: rec.notes, actor: 'vehicle' });
+      }
+    }
+    rows.sort((a, b) => compareId(a.from_stop_id, b.from_stop_id) || compareId(a.to_stop_id, b.to_stop_id) || compareId(a.actor, b.actor));
+    return rows;
+  }
+
+  function exportMatrixCsv(state, stops = [], deadheadMatrix = null) {
+    const header = ['from_stop_id', 'to_stop_id', 'distance_km', 'duration_sec', 'source', 'notes', 'actor', 'movement_type', 'scope_line', 'scope_dates', 'date_tag', 'operator_confirmed'];
+    const rows = buildMatrixRows(state, stops, deadheadMatrix);
+    return [header.join(','), ...rows.map((r) => header.map((k) => safeCsvCell(r[k])).join(','))].join('\n') + '\n';
+  }
+
+  function exportMatrixJson(state, stops = [], deadheadMatrix = null) {
+    return JSON.stringify({
+      schema: 'transitlens-deadhead-matrix',
+      version: 1,
+      feedFingerprint: (state && state.feedFingerprint) || '',
+      rows: buildMatrixRows(state, stops, deadheadMatrix),
+    }, null, 2);
+  }
+
+  function importMatrixIntoState(state, { text, filename = '', protectManual = true }) {
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'Matrix file is empty.' };
+    if (text.length > MAX_IMPORT_BYTES) return { ok: false, error: 'Matrix file exceeds 5 MiB limit.' };
+    const clean = text.replace(/^\uFEFF/, '');
+    const isJson = /\.json$/i.test(filename) || clean.trim().startsWith('{') || clean.trim().startsWith('[');
+    let rawRows = [];
+    if (isJson) {
+      let data;
+      try { data = JSON.parse(clean); } catch { return { ok: false, error: 'Matrix JSON is invalid.' }; }
+      if (hasForbiddenKey(data)) return { ok: false, error: 'Matrix JSON contains forbidden keys.' };
+      rawRows = Array.isArray(data) ? data : (data && Array.isArray(data.rows) ? data.rows : null);
+      if (!rawRows) return { ok: false, error: 'Matrix JSON must be an array or have a rows array.' };
+    } else {
+      const lines = clean.split(/\r?\n/).filter((l) => l.trim() !== '');
+      if (lines.length < 2) return { ok: false, error: 'Matrix CSV needs a header and at least one data row.' };
+      const head = parseCsvLine(lines[0]).map((x) => x.trim().toLowerCase());
+      const col = (name) => head.indexOf(name);
+      const iFrom = col('from_stop_id'), iTo = col('to_stop_id'), iSec = col('duration_sec'), iMin = col('duration_min');
+      if (iFrom < 0 || iTo < 0 || (iSec < 0 && iMin < 0)) {
+        return { ok: false, error: 'CSV requires from_stop_id, to_stop_id, and duration_sec (or duration_min).' };
+      }
+      for (let i = 1; i < lines.length; i++) {
+        const c = parseCsvLine(lines[i]);
+        rawRows.push({
+          from_stop_id: c[iFrom],
+          to_stop_id: c[iTo],
+          distance_km: col('distance_km') >= 0 ? c[col('distance_km')] : 0,
+          duration_sec: iSec >= 0 ? c[iSec] : undefined,
+          duration_min: iMin >= 0 ? c[iMin] : undefined,
+          source: col('source') >= 0 ? c[col('source')] : 'matrix_import',
+          notes: col('notes') >= 0 ? c[col('notes')] : '',
+          actor: col('actor') >= 0 ? c[col('actor')] : 'vehicle',
+          movement_type: col('movement_type') >= 0 ? c[col('movement_type')] : '',
+          scope_line: col('scope_line') >= 0 ? c[col('scope_line')] : '*',
+          scope_dates: col('scope_dates') >= 0 ? c[col('scope_dates')] : 'all',
+          date_tag: col('date_tag') >= 0 ? c[col('date_tag')] : '',
+          operator_confirmed: col('operator_confirmed') >= 0 ? c[col('operator_confirmed')] : 'false',
+        });
+      }
+    }
+
+    const next = cloneState(state);
+    const seen = new Map();
+    const matrixEntries = {};
+    let imported = 0, skippedManual = 0;
+
+    for (let i = 0; i < rawRows.length; i++) {
+      const r = rawRows[i];
+      if (!r || typeof r !== 'object') return { ok: false, error: 'Invalid row at index ' + i + '.' };
+      const fromId = String(r.from_stop_id ?? '').trim();
+      const toId = String(r.to_stop_id ?? '').trim();
+      if (!validStopId(fromId) || !validStopId(toId)) return { ok: false, error: 'Row ' + (i + 1) + ' has invalid stop ID.' };
+      const actor = String(r.actor || 'vehicle').trim() === 'driver' ? 'driver' : 'vehicle';
+      let durSec;
+      if (r.duration_sec !== undefined && r.duration_sec !== null && String(r.duration_sec).trim() !== '') durSec = Number(r.duration_sec);
+      else if (r.duration_min !== undefined && r.duration_min !== null && String(r.duration_min).trim() !== '') durSec = Number(r.duration_min) * 60;
+      else return { ok: false, error: 'Row ' + (i + 1) + ' is missing duration_sec or duration_min.' };
+      if (!Number.isFinite(durSec) || durSec < 0 || durSec > MAX_DURATION_SEC) return { ok: false, error: 'Row ' + (i + 1) + ' has invalid duration.' };
+      durSec = Math.round(durSec);
+      const distKm = r.distance_km === undefined || r.distance_km === '' ? 0 : Number(r.distance_km);
+      if (!Number.isFinite(distKm) || distKm < 0) return { ok: false, error: 'Row ' + (i + 1) + ' has invalid distance_km.' };
+      const sk = scopedPairKey(fromId, toId, actor);
+      if (seen.has(sk)) {
+        if (seen.get(sk) !== durSec) return { ok: false, error: 'Conflicting duplicate directed pair: ' + fromId + ' → ' + toId + ' (' + actor + ').' };
+        continue;
+      }
+      seen.set(sk, durSec);
+      if (protectManual && next.manualOverrides[sk]) {
+        skippedManual++;
+        continue;
+      }
+      const source = String(r.source || 'matrix_import').trim().slice(0, 120) || 'matrix_import';
+      const notes = String(r.notes || '').trim().slice(0, 240);
+      next.approved[sk] = {
+        fromStopId: fromId,
+        toStopId: toId,
+        actor,
+        durationSec: durSec,
+        movementType: Object.prototype.hasOwnProperty.call(MOVEMENT_TYPES, r.movement_type) ? r.movement_type : (actor === 'driver' ? 'driver_walk' : 'road_deadhead'),
+        source,
+        operatorConfirmed: String(r.operator_confirmed).toLowerCase() === 'true',
+        simulation: source === 'test_simulation',
+        notes,
+        scopeDates: r.scope_dates === 'date_local' ? 'date_local' : 'all',
+        dateTag: r.scope_dates === 'date_local' ? String(r.date_tag || '') : '',
+        scopeLine: String(r.scope_line || '*'),
+        updatedAt: new Date().toISOString(),
+      };
+      delete next.rejected[sk];
+      if (actor === 'vehicle') {
+        matrixEntries[pairKey(fromId, toId)] = { fromStopId: fromId, toStopId: toId, distanceKm: distKm, durationSec: durSec, source, notes };
+      }
+      imported++;
+    }
+
+    return { ok: true, state: next, imported, skippedManual, matrixEntries };
+  }
+
+  /* ---------- Rules JSON round-trip export/import ---------- */
+  function exportRulesJson(state, feedFingerprint = '') {
+    const s = state || emptyState(feedFingerprint);
+    return JSON.stringify({
+      schema: RULES_SCHEMA,
+      version: RULES_VERSION,
+      exportedAt: new Date().toISOString(),
+      feedFingerprint: feedFingerprint || s.feedFingerprint || '',
+      manualOverrides: s.manualOverrides || {},
+      approved: s.approved || {},
+      rejected: s.rejected || {},
+      rules: s.rules || [],
+    }, null, 2);
+  }
+
+  function importRulesJson(text, currentFeedFingerprint = '') {
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'Rules file is empty.' };
+    if (text.length > MAX_IMPORT_BYTES) return { ok: false, error: 'Rules file exceeds 5 MiB limit.' };
+    let data;
+    try { data = JSON.parse(text); } catch { return { ok: false, error: 'Rules file is not valid JSON.' }; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: 'Rules JSON must be an object.' };
+    if (hasForbiddenKey(data)) return { ok: false, error: 'Rules JSON contains forbidden object keys.' };
+    if (data.schema !== RULES_SCHEMA) return { ok: false, error: 'Unsupported rules schema. Expected "' + RULES_SCHEMA + '".' };
+    if (data.version !== RULES_VERSION) return { ok: false, error: 'Unsupported rules version: ' + data.version + '.' };
+
+    const warnings = [];
+    if (currentFeedFingerprint && data.feedFingerprint && data.feedFingerprint !== currentFeedFingerprint) {
+      warnings.push('Feed fingerprint mismatch: rules were exported from a different GTFS feed snapshot. Review every duration before approving.');
+    }
+
+    let next = emptyState(currentFeedFingerprint || data.feedFingerprint || '');
+    const validateMap = (src, into, label) => {
+      if (!src || typeof src !== 'object') return;
+      for (const [k, v] of Object.entries(src)) {
+        if (!v || typeof v !== 'object') return { err: 'Invalid entry in ' + label + ' at ' + k };
+        if (!validStopId(v.fromStopId) || !validStopId(v.toStopId)) return { err: 'Invalid stop ID in ' + label + ' at ' + k };
+        const secs = parseDurationSec(v.durationSec);
+        if (secs === null) return { err: 'Invalid duration in ' + label + ' at ' + k };
+        const actor = v.actor === 'driver' ? 'driver' : 'vehicle';
+        into[scopedPairKey(v.fromStopId, v.toStopId, actor)] = {
+          fromStopId: v.fromStopId,
+          toStopId: v.toStopId,
+          actor,
+          durationSec: secs,
+          movementType: Object.prototype.hasOwnProperty.call(MOVEMENT_TYPES, v.movementType) ? v.movementType : 'unknown_movement',
+          source: String(v.source || label).slice(0, 120),
+          operatorConfirmed: Boolean(v.operatorConfirmed),
+          simulation: Boolean(v.simulation),
+          notes: String(v.notes || '').slice(0, 240),
+          scopeDates: v.scopeDates === 'date_local' ? 'date_local' : 'all',
+          dateTag: v.scopeDates === 'date_local' ? String(v.dateTag || '') : '',
+          scopeLine: String(v.scopeLine || '*'),
+          updatedAt: String(v.updatedAt || ''),
+        };
+      }
+      return null;
+    };
+
+    const e1 = validateMap(data.manualOverrides, next.manualOverrides, 'manualOverrides');
+    if (e1) return { ok: false, error: e1.err };
+    const e2 = validateMap(data.approved, next.approved, 'approved');
+    if (e2) return { ok: false, error: e2.err };
+    if (data.rejected && typeof data.rejected === 'object') {
+      for (const [k, v] of Object.entries(data.rejected)) {
+        if (!v || typeof v !== 'object' || !validStopId(v.fromStopId) || !validStopId(v.toStopId)) continue;
+        const actor = v.actor === 'driver' ? 'driver' : 'vehicle';
+        next.rejected[scopedPairKey(v.fromStopId, v.toStopId, actor)] = {
+          fromStopId: v.fromStopId,
+          toStopId: v.toStopId,
+          actor,
+          reason: String(v.reason || '').slice(0, 240),
+          rejectedAt: String(v.rejectedAt || ''),
+        };
+      }
+    }
+    if (Array.isArray(data.rules)) {
+      for (const r of data.rules) {
+        const res = addOrUpdateRule(next, r);
+        if (!res.ok) return { ok: false, error: 'Invalid rule: ' + res.error };
+        next = res.state;
+      }
+    }
+    return { ok: true, state: next, warnings };
+  }
+
+  return Object.freeze({
+    RULES_SCHEMA,
+    RULES_VERSION,
+    MOVEMENT_TYPES,
+    compareId,
+    pairKey,
+    scopedPairKey,
+    parsePairKey,
+    haversineM,
+    modeOfRouteType,
+    isRoadVehicleMode,
+    isRailOrFixedMode,
+    normalizeName,
+    parseStopLabel,
+    parseDurationSec,
+    suggestClusters,
+    classifyTransition,
+    emptyState,
+    cloneState,
+    resolveDuration,
+    effectiveMaps,
+    buildReviewItems,
+    simulateImpact,
+    approvePair,
+    bulkApprovePairs,
+    rejectPair,
+    clearDecision,
+    addOrUpdateRule,
+    deleteRule,
+    exportMatrixCsv,
+    exportMatrixJson,
+    importMatrixIntoState,
+    exportRulesJson,
+    importRulesJson,
+  });
+}));
+</script>
+<script>
+/* TransfersView: offline SVG schematic map for Transfer Review Center (P15.3.2).
+   Zero external tiles or network calls. Renders stop clusters, exact GTFS IDs,
+   and directed transfer arrows with distinct color + dash patterns for status. */
+window.TransfersView = (function () {
+  'use strict';
+
+  const NS = 'http://www.w3.org/2000/svg';
+
+  function el(tag, attrs, ...kids) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v !== undefined && v !== null && v !== false) n.setAttribute(k, String(v));
+    }
+    for (const k of kids.flat(3)) {
+      if (k !== null && k !== undefined && k !== false) n.append(k);
+    }
+    return n;
+  }
+
+  function toNum(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return NaN;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function renderMap({ items = [], clusters = [], stops = [], selectedKey = '', onSelect = null }) {
+    const stopById = new Map((stops || []).map((s) => [s.id, s]));
+    const pts = [];
+    const seen = new Set();
+    const pushStop = (id) => {
+      if (seen.has(id)) return;
+      const s = stopById.get(id);
+      if (!s) return;
+      const lat = toNum(s.lat), lon = toNum(s.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      seen.add(id);
+      pts.push({ id: s.id, name: s.name, lat, lon });
+    };
+
+    for (const it of items) {
+      pushStop(it.fromStopId);
+      pushStop(it.toStopId);
+    }
+    if (!pts.length) {
+      for (const cl of clusters.slice(0, 12)) {
+        for (const sid of cl.stopIds) pushStop(sid);
+      }
+    }
+    if (!pts.length) {
+      return { svg: null, summary: 'No stop coordinates available for the transfer review map.' };
+    }
+
+    const width = 920, height = 270, pad = 54;
+    const lats = pts.map((p) => p.lat), lons = pts.map((p) => p.lon);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+    const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+    const midLat = ((minLat + maxLat) / 2) * (Math.PI / 180);
+    const cosLat = Math.max(0.15, Math.cos(midLat));
+    const spanX = Math.max(0.0005, (maxLon - minLon) * cosLat);
+    const spanY = Math.max(0.0005, maxLat - minLat);
+    const scale = Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY);
+    const offX = (width - spanX * scale) / 2;
+    const offY = (height - spanY * scale) / 2;
+
+    const proj = (p) => ({
+      x: offX + (p.lon - minLon) * cosLat * scale,
+      y: height - offY - (p.lat - minLat) * scale,
+    });
+    const pos = new Map(pts.map((p) => [p.id, proj(p)]));
+
+    const svg = el('svg', {
+      viewBox: '0 0 ' + width + ' ' + height,
+      class: 'trf-map-svg',
+      role: 'img',
+      'aria-label': 'Offline schematic map of stop clusters and directed transfer pairs',
+    },
+    el('title', {}, 'Transfer Review Center map'),
+    el('desc', {}, pts.length + ' stops, ' + items.length + ' directed transfer pair(s), ' + clusters.length + ' suggested cluster(s). No external tiles.'),
+    el('rect', { x: 0, y: 0, width, height, rx: 10, fill: '#f7f8f3', stroke: '#cbd5ce' }));
+
+    const arrowColor = { unk: '#b45309', ok: '#15803d', bad: '#a8371f', rej: '#64748b' };
+    function drawArrowHead(tipX, tipY, fromX, fromY, color) {
+      const ang = Math.atan2(tipY - fromY, tipX - fromX);
+      const len = 8, spread = 0.45;
+      const x1 = tipX - len * Math.cos(ang - spread), y1 = tipY - len * Math.sin(ang - spread);
+      const x2 = tipX - len * Math.cos(ang + spread), y2 = tipY - len * Math.sin(ang + spread);
+      return el('path', {
+        d: `M${x1.toFixed(1)} ${y1.toFixed(1)} L${tipX.toFixed(1)} ${tipY.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} z`,
+        fill: color,
+        'aria-hidden': 'true',
+      });
+    }
+
+    // Draw cluster halos for clusters visible in this map
+    for (const cl of clusters) {
+      const members = cl.stopIds.map((id) => pos.get(id)).filter(Boolean);
+      if (members.length < 2) continue;
+      const cx = members.reduce((s, m) => s + m.x, 0) / members.length;
+      const cy = members.reduce((s, m) => s + m.y, 0) / members.length;
+      const rad = Math.max(18, Math.max(...members.map((m) => Math.hypot(m.x - cx, m.y - cy))) + 14);
+      svg.append(el('circle', {
+        cx: cx.toFixed(1),
+        cy: cy.toFixed(1),
+        r: rad.toFixed(1),
+        class: 'trf-cluster-halo ' + cl.confidence,
+      }, el('title', {}, cl.label + ' (' + cl.confidence + ' confidence): ' + cl.stopIds.join(', '))));
+    }
+
+    // Draw directed transfer arrows (offset slightly so A->B and B->A never overlap!)
+    for (const it of items) {
+      const p1 = pos.get(it.fromStopId), p2 = pos.get(it.toStopId);
+      if (!p1 || !p2) continue;
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len, ny = dx / len;
+      const curve = it.hasReversePair ? 18 : 8;
+      const mx = (p1.x + p2.x) / 2 + nx * curve;
+      const my = (p1.y + p2.y) / 2 + ny * curve;
+      const isBad = it.hasConflict;
+      const isRej = it.resolved.status === 'rejected';
+      const isOk = it.resolved.known && !isBad;
+      const cls = isBad ? 'bad' : isRej ? 'rej' : isOk ? 'ok' : 'unk';
+      const isSel = it.key === selectedKey;
+
+      const d = len < 22
+        ? `M${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C${(p1.x + nx * 30).toFixed(1)} ${(p1.y + ny * 30).toFixed(1)} ${(p2.x + nx * 30).toFixed(1)} ${(p2.y + ny * 30).toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+        : `M${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+
+      const edge = el('path', {
+        d,
+        class: 'trf-edge ' + cls + (isSel ? ' sel' : '') + (it.actor === 'driver' ? ' driver' : ''),
+        tabindex: onSelect ? '0' : undefined,
+        role: onSelect ? 'button' : undefined,
+        'aria-label': it.fromStopId + ' to ' + it.toStopId + ' (' + it.count + ', ' + (it.resolved.known ? it.resolved.seconds + ' s' : it.resolved.status) + ')',
+      }, el('title', {}, it.fromStopId + ' → ' + it.toStopId + ' · ' + it.count + ' transition(s) · ' + it.movementLabel + ' · ' + (it.resolved.known ? it.resolved.seconds + ' s' : it.resolved.status)));
+      if (onSelect) {
+        edge.addEventListener('click', () => onSelect(it.key));
+        edge.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(it.key); } });
+      }
+      svg.append(edge);
+      // Inline arrowhead polygon near the midpoint/target
+      const headRefX = len < 22 ? p2.x + nx * 30 : mx;
+      const headRefY = len < 22 ? p2.y + ny * 30 : my;
+      const ax = len < 22 ? (p1.x + p2.x) / 2 + nx * 22.5 : (0.25 * p1.x + 0.5 * mx + 0.25 * p2.x);
+      const ay = len < 22 ? (p1.y + p2.y) / 2 + ny * 22.5 : (0.25 * p1.y + 0.5 * my + 0.25 * p2.y);
+      const tx = len < 22 ? p2.x : p2.x;
+      const ty = len < 22 ? p2.y : p2.y;
+      svg.append(drawArrowHead(len < 22 ? ax : (ax * 0.4 + tx * 0.6), len < 22 ? ay : (ay * 0.4 + ty * 0.6), len < 22 ? p1.x + nx * 30 : headRefX, len < 22 ? p1.y + ny * 30 : headRefY, arrowColor[cls]));
+
+      const lx = len < 22 ? (p1.x + p2.x) / 2 + nx * 36 : mx;
+      const ly = len < 22 ? (p1.y + p2.y) / 2 + ny * 36 : my;
+      const anchor = lx < 130 ? 'start' : lx > width - 130 ? 'end' : 'middle';
+      svg.append(el('text', {
+        x: lx.toFixed(1),
+        y: (ly - 6).toFixed(1),
+        class: 'trf-edge-label ' + cls,
+        'text-anchor': anchor,
+      }, it.fromStopId + '→' + it.toStopId + ' (' + it.count + ')'));
+    }
+
+    // Draw stops with preserved GTFS IDs
+    pts.forEach((p, idx) => {
+      const c = pos.get(p.id);
+      const labelY = idx % 2 === 0 ? c.y + 18 : c.y - 10;
+      svg.append(
+        el('circle', { cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: '5.5', class: 'trf-stop-dot' },
+          el('title', {}, p.id + ' · ' + p.name)),
+        el('text', { x: c.x.toFixed(1), y: labelY.toFixed(1), class: 'trf-stop-label', 'text-anchor': 'middle' }, p.id)
+      );
+    });
+
+    return {
+      svg,
+      summary: 'Offline schematic (no map tiles): ' + pts.length + ' stop(s), ' + items.length + ' directed pair(s), ' + clusters.length + ' cluster suggestion(s).',
+    };
+  }
+
+  return Object.freeze({ renderMap });
+}());
+</script>
+<script>
+/* TransfersUI: Transfer Review Center tab inside Timetable Studio (P15.3.0 - P15.3.2).
+   Integrates stop clustering, movement classification, directed pair review, explicit bulk approval,
+   rejection, manual override protection, Undo/Redo, reusable scoped rules, matrix & rules round-trip,
+   offline SVG map, and opt-in P14.2 OSRM road routing strictly for eligible road deadheads. */
+window.TransfersUI = (function () {
+  'use strict';
+
+  const TC = window.TransfersCore;
+  const TV = window.TransfersView;
+  const getRouting = () => window.ScenariosRouting || null;
+
+  const isoOf = (d) => (Number.isInteger(d) ? new Date(d * 86400000).toISOString().slice(0, 10).replaceAll('-', '') : '');
+  const fmtSec = (s) => {
+    if (!Number.isFinite(s)) return '—';
+    const r = Math.round(s);
+    if (r < 60) return r + ' s';
+    const m = Math.floor(r / 60), rem = r % 60;
+    return r + ' s (' + m + ':' + String(rem).padStart(2, '0') + ')';
+  };
+
+  function feedFingerprint(M) {
+    if (!M || !M.feed) return '';
+    const f = M.feed;
+    return [f.name || '', f.size || 0, f.routes ? f.routes.length : 0, f.stops ? f.stops.length : 0, f.range ? f.range.join('-') : ''].join('|');
+  }
+
+  function ensureState(M) {
+    const fp = feedFingerprint(M);
+    if (!M.trf || M.trf.feedFingerprint !== fp) {
+      M.trf = {
+        feedFingerprint: fp,
+        hist: { list: [TC.emptyState(fp)], now: 0 },
+        sourceView: 'duties', // 'duties' | 'blocks' | 'all_dates'
+        clusterOnlyLine: true,
+        clusterMaxDist: 250,
+        selectedKeys: new Set(),
+        selKey: '',
+        bulkDuration: '120',
+        bulkSimulation: false,
+        bulkScopeDates: 'all',
+        bulkNotes: '',
+        drafts: {}, // key -> text
+        ruleDraft: {
+          fromStopId: '',
+          toStopId: '',
+          actor: 'vehicle',
+          movementType: 'depot_rule',
+          durationSec: '300',
+          scopeLine: '*',
+          scopeDirection: '*',
+          scopeDates: 'all',
+          notes: '',
+        },
+        openClusters: true,
+        openRules: false,
+        openRoundTrip: false,
+        msg: '',
+        msgErr: false,
+        warnings: [],
+        routingBusy: false,
+        routeCtrl: null,
+        routeToken: 0,
+        routeStatus: '',
+        routeErrors: [],
+      };
+    }
+    return M.trf;
+  }
+
+  function currentState(M) {
+    const u = ensureState(M);
+    return u.hist.list[u.hist.now];
+  }
+
+  function pushState(M, nextState, msg, isErr = false) {
+    const u = ensureState(M);
+    u.hist.list = u.hist.list.slice(0, u.hist.now + 1);
+    u.hist.list.push(TC.cloneState(nextState));
+    if (u.hist.list.length > 100) u.hist.list.shift();
+    u.hist.now = u.hist.list.length - 1;
+    u.msg = msg || '';
+    u.msgErr = Boolean(isErr);
+  }
+
+  function stepHistory(M, by, show, focusKey) {
+    const u = ensureState(M);
+    const to = Math.max(0, Math.min(u.hist.list.length - 1, u.hist.now + by));
+    if (to === u.hist.now) return;
+    u.hist.now = to;
+    u.drafts = {};
+    u.msg = by < 0 ? 'Transfer review change undone.' : 'Transfer review change redone.';
+    u.msgErr = false;
+    show(focusKey || (by < 0 ? 'trf undo' : 'trf redo'));
+  }
+
+  // Returns flat vehicle deadheads & driver travel maps incorporating Transfer Review state.
+  // Safe to call from BlocksUI & DutiesUI; strictly feed-isolated.
+  function effectiveTransfers(M, baseDeadheads = {}) {
+    if (!M || !M.trf) {
+      return { vehicleDeadheads: { ...(baseDeadheads || {}) }, vehicleSources: {}, driverTravel: {}, driverSources: {}, protectedKeys: new Set() };
+    }
+    const fp = feedFingerprint(M);
+    if (M.trf.feedFingerprint !== fp) {
+      return { vehicleDeadheads: { ...(baseDeadheads || {}) }, vehicleSources: {}, driverTravel: {}, driverSources: {}, protectedKeys: new Set() };
+    }
+    const route = M.feed && M.line >= 0 ? M.feed.routes[M.line] : null;
+    const lineId = route ? route.id : '';
+    const dateIso = isoOf(M.day);
+    const deadheadMatrix = M.scn && M.scn.deadheadMatrix ? M.scn.deadheadMatrix : null;
+    return TC.effectiveMaps({
+      state: currentState(M),
+      feedFingerprint: fp,
+      lineId,
+      dateIso,
+      deadheadMatrix,
+      legacyDeadheads: baseDeadheads,
+    });
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function panel(ctx) {
+    const { M, h, btn, statusText, dateText, show, update, scope } = ctx;
+    const SR = getRouting();
+    const u = ensureState(M);
+    const st = currentState(M);
+    const fp = feedFingerprint(M);
+    const route = M.feed.routes[M.line];
+    const lineId = route ? route.id : '';
+    const dateIso = isoOf(M.day);
+    const minLayover = (M.blk && Number.isFinite(M.blk.minLayover)) ? M.blk.minLayover : 300;
+    const baseDeadheads = (M.blk && M.blk.deadheads) ? M.blk.deadheads : {};
+    const deadheadMatrix = (M.scn && M.scn.deadheadMatrix) ? M.scn.deadheadMatrix : null;
+
+    // Ensure duty eval & raw block dayInfo exist for accurate counts and before/after simulation.
+    const rawDayInfo = (M.data && M.feed && window.BlocksCore && M.dayList.length)
+      ? window.BlocksCore.buildDay(M.day, M.data.trips, M.data.mates, ctx.edit(), M.data.days, scope(), M.feed.stops, M.feed.routes, { minLayover, deadheads: baseDeadheads }, false)
+      : { day: M.day, vehicles: [], unassigned: [], conflicts: [], unknownTransfers: [], stats: { vehicleCount: 0, assignedTrips: 0, unassignedTrips: 0, conflictCount: 0, unknownTransferCount: 0 } };
+
+    // Build baseline duty eval with NO transfer review overrides so "Before" is always honest!
+    const effDutyDayInfo = (window.DutiesUI && M.dty && M.dty.planningBlocks && Object.keys(M.dty.planningBlocks).length && window.DutiesCore.overlayPlanningBlocks)
+      ? window.DutiesCore.overlayPlanningBlocks(rawDayInfo, M.dty.planningBlocks)
+      : rawDayInfo;
+    const dutyCfgBase = {
+      ...(window.DutiesUI ? {
+        preset: (M.dty && M.dty.preset) || 'standard',
+        maxContinuousSec: ((M.dty && M.dty.maxContinuousMin) || 270) * 60,
+        maxWorkingTimeSec: ((M.dty && M.dty.maxWorkingTimeMin) || 480) * 60,
+        maxDutySpanSec: ((M.dty && M.dty.maxDutySpanMin) || 600) * 60,
+        breakDurationSec: ((M.dty && M.dty.breakDurationMin) || 30) * 60,
+        breakAfterSec: ((M.dty && M.dty.breakAfterMin) || 180) * 60,
+        minRestSec: ((M.dty && M.dty.minRestMin) || 660) * 60,
+        minHandoverSec: ((M.dty && M.dty.minHandoverMin) || 5) * 60,
+        breaksPaid: Boolean(M.dty && M.dty.breaksPaid),
+      } : {}),
+      deadheads: baseDeadheads,
+      deadheadSources: {},
+      driverTravel: (M.dty && M.dty.driverTravel) || {},
+    };
+    const baseDutyState = window.DutiesCore.generateDuties(effDutyDayInfo, dutyCfgBase);
+    const baseDutyEval = window.DutiesCore.evaluate(baseDutyState, effDutyDayInfo, dutyCfgBase);
+
+    // Effective maps after Transfer Review Center approvals/overrides/rules/matrix.
+    const afterMaps = TC.effectiveMaps({
+      state: st,
+      feedFingerprint: fp,
+      lineId,
+      dateIso,
+      deadheadMatrix,
+      legacyDeadheads: baseDeadheads,
+    });
+    const beforeMaps = {
+      vehicleDeadheads: baseDeadheads,
+      vehicleSources: {},
+      driverTravel: (M.dty && M.dty.driverTravel) || {},
+      driverSources: {},
+    };
+
+    const surveyRes = (M.blkData && M.blkData.survey) ? M.blkData.survey : null;
+
+    // P15.3.0 clustering (line stops or whole feed)
+    const lineStopIds = [...new Set((M.data.trips || []).flatMap((t) => [t.stops[0], t.stops[t.stops.length - 1]]))]
+      .map((idx) => (M.feed.stops[idx] ? M.feed.stops[idx].id : ''))
+      .filter(Boolean);
+    const allLineStopIds = [...new Set((M.data.trips || []).flatMap((t) => t.stops || []))]
+      .map((idx) => (M.feed.stops[idx] ? M.feed.stops[idx].id : ''))
+      .filter(Boolean);
+    const clusterResult = TC.suggestClusters({
+      stops: M.feed.stops,
+      trips: M.data.trips,
+      routes: M.feed.routes,
+      options: {
+        maxDistanceM: u.clusterMaxDist,
+        onlyStopIds: u.clusterOnlyLine ? allLineStopIds : null,
+      },
+    });
+
+    // Review items from selected view (default: Driver Duties so Nysse tram 1 reproduces 307 trips & 261 unknown!)
+    const items = TC.buildReviewItems({
+      dayInfo: rawDayInfo,
+      dutyEval: baseDutyEval,
+      survey: surveyRes,
+      sourceView: u.sourceView,
+      stops: M.feed.stops,
+      routes: M.feed.routes,
+      trips: M.data.trips,
+      clusterResult,
+      state: st,
+      feedFingerprint: fp,
+      lineId,
+      dateIso,
+      minLayover,
+      deadheadMatrix,
+      legacyDeadheads: baseDeadheads,
+    });
+
+    // Before/after impact simulation
+    const impact = TC.simulateImpact({
+      dayInfo: effDutyDayInfo,
+      dutyEval: baseDutyEval,
+      trips: M.data.trips,
+      mates: M.data.mates,
+      edit: ctx.edit(),
+      days: M.data.days,
+      scope: scope(),
+      stops: M.feed.stops,
+      routes: M.feed.routes,
+      minLayover,
+      beforeMaps,
+      afterMaps,
+      day: M.day,
+      sourceView: u.sourceView === 'duties' ? 'duties' : 'blocks',
+    });
+
+    // Refresh downstream views whenever Transfer Review mutates state.
+    const commitAndRefresh = (nextState, msg, focusKey, isErr = false) => {
+      pushState(M, nextState, msg, isErr);
+      statusText(msg);
+      if (update) update(msg, focusKey);
+      else show(focusKey);
+    };
+
+    const getDraft = (it) => {
+      if (Object.prototype.hasOwnProperty.call(u.drafts, it.key)) return u.drafts[it.key];
+      return it.resolved.known ? String(it.resolved.seconds) : '';
+    };
+
+    const doApproveOne = (it, asManual = false, asSimulation = false) => {
+      const raw = getDraft(it);
+      const secs = TC.parseDurationSec(raw);
+      if (secs === null) {
+        u.msg = 'Enter a valid duration in seconds (or MM:SS) for ' + it.fromStopId + ' → ' + it.toStopId + ' before approving. No value is inferred.';
+        u.msgErr = true;
+        statusText(u.msg);
+        show('trf-dur-' + it.key);
+        return;
+      }
+      const res = TC.approvePair(st, {
+        fromStopId: it.fromStopId,
+        toStopId: it.toStopId,
+        actor: it.actor,
+        durationSec: secs,
+        movementType: it.movementType,
+        simulation: asSimulation,
+        operatorConfirmed: !asSimulation && !it.hasMate,
+        manualOverride: asManual,
+        scopeDates: u.bulkScopeDates,
+        dateTag: dateIso,
+        scopeLine: '*',
+        notes: asSimulation ? 'Test simulation — not operator-confirmed duration' : '',
+      });
+      if (!res.ok) { u.msg = res.error; u.msgErr = true; show(); return; }
+      const gapWarn = (it.minGapSec !== null && secs > it.minGapSec)
+        ? ' WARNING: ' + secs + ' s exceeds the minimum available gap of ' + it.minGapSec + ' s (will create conflict!).'
+        : '';
+      commitAndRefresh(
+        res.state,
+        (asManual ? 'Saved protected manual override ' : 'Approved ') + it.fromStopId + ' → ' + it.toStopId + ' = ' + secs + ' s' + (asSimulation ? ' (simulation, not operator-confirmed).' : '.') + gapWarn,
+        'trf-approve-' + it.key,
+        Boolean(gapWarn)
+      );
+    };
+
+    const doRejectOne = (it) => {
+      const res = TC.rejectPair(st, { fromStopId: it.fromStopId, toStopId: it.toStopId, actor: it.actor, reason: 'Rejected in Transfer Review Center' });
+      if (!res.ok) { u.msg = res.error; u.msgErr = true; show(); return; }
+      delete u.drafts[it.key];
+      commitAndRefresh(res.state, 'Rejected ' + it.fromStopId + ' → ' + it.toStopId + ' (' + it.actor + '). Duration remains unresolved.', 'trf-reject-' + it.key);
+    };
+
+    const doClearOne = (it) => {
+      const res = TC.clearDecision(st, { fromStopId: it.fromStopId, toStopId: it.toStopId, actor: it.actor });
+      if (!res.ok) return;
+      delete u.drafts[it.key];
+      commitAndRefresh(res.state, 'Cleared decision for ' + it.fromStopId + ' → ' + it.toStopId + '. Reverted to unknown/matrix.', 'trf-clear-' + it.key);
+    };
+
+    const doBulkApprove = () => {
+      const chosen = items.filter((it) => u.selectedKeys.has(it.key));
+      if (!chosen.length) {
+        u.msg = 'Select at least one directed pair checkbox before bulk approving.';
+        u.msgErr = true;
+        statusText(u.msg);
+        show('trf bulk-approve');
+        return;
+      }
+      const secs = TC.parseDurationSec(u.bulkDuration);
+      if (secs === null) {
+        u.msg = 'Enter a valid bulk duration in seconds (0 to 43200) or MM:SS. No value is inferred.';
+        u.msgErr = true;
+        statusText(u.msg);
+        show('trf bulk-dur');
+        return;
+      }
+      const res = TC.bulkApprovePairs(
+        st,
+        chosen.map((it) => ({
+          fromStopId: it.fromStopId,
+          toStopId: it.toStopId,
+          actor: it.actor,
+          durationSec: secs,
+          movementType: it.movementType,
+          notes: u.bulkNotes || (u.bulkSimulation ? 'Test simulation — not operator-confirmed duration' : 'Bulk approved in Transfer Review Center'),
+        })),
+        {
+          simulation: u.bulkSimulation,
+          operatorConfirmed: !u.bulkSimulation,
+          scopeDates: u.bulkScopeDates,
+          dateTag: dateIso,
+          allowOverwriteManual: false,
+        }
+      );
+      for (const it of chosen) delete u.drafts[it.key];
+      u.selectedKeys.clear();
+      const note = 'Bulk approved ' + res.applied + ' pair(s) at ' + secs + ' s'
+        + (u.bulkSimulation ? ' (simulation — not operator-confirmed)' : '')
+        + (res.skippedProtected ? '; ' + res.skippedProtected + ' protected manual override(s) preserved.' : '.');
+      commitAndRefresh(res.state, note, 'trf bulk-approve');
+    };
+
+    // Road-routing eligible missing pairs (strictly road_deadhead + road vehicle mode + missing duration + valid coords!)
+    const eligibleToRoute = items
+      .filter((it) => it.roadRoutingEligible && !it.resolved.known && !it.resolved.protected && it.fromLat !== '' && it.fromLon !== '' && it.toLat !== '' && it.toLon !== '')
+      .map((it) => ({
+        fromStopId: it.fromStopId,
+        toStopId: it.toStopId,
+        fromName: it.fromName,
+        toName: it.toName,
+        fromLat: Number(it.fromLat),
+        fromLon: Number(it.fromLon),
+        toLat: Number(it.toLat),
+        toLon: Number(it.toLon),
+      }));
+    const excludedNonRoad = items.filter((it) => !it.roadRoutingEligible && !it.resolved.known);
+
+    const doRouteEligible = async () => {
+      if (!SR || u.routingBusy || !eligibleToRoute.length) return;
+      const batch = eligibleToRoute.slice(0, SR.MAX_BATCH);
+      const ctrl = new AbortController();
+      const token = (u.routeToken || 0) + 1;
+      const snapFp = fp;
+      u.routeToken = token;
+      u.routeCtrl = ctrl;
+      u.routingBusy = true;
+      u.routeStatus = 'Routing 0/' + batch.length + ' eligible road deadhead pair(s)...';
+      u.routeErrors = [];
+      show();
+      try {
+        const res = await SR.routeMissingPairs({
+          pairs: batch,
+          signal: ctrl.signal,
+          onProgress: ({ index, total, pair, cached }) => {
+            if (u.routeToken !== token) return;
+            u.routeStatus = 'Routing ' + index + '/' + total + ': ' + pair.fromStopId + ' → ' + pair.toStopId + (cached ? ' (cached)' : '') + '...';
+            const el = document.getElementById('trf-route-progress');
+            if (el) el.textContent = u.routeStatus;
+          },
+        });
+        if (u.routeToken !== token || feedFingerprint(M) !== snapFp) return;
+        u.routingBusy = false;
+        u.routeCtrl = null;
+        u.routeErrors = res.failed || [];
+        if (res.succeeded.length > 0 && M.scn) {
+          const merged = SR.mergeRoutedRowsIntoMatrix(M.scn.deadheadMatrix, res.succeeded, res.source);
+          if (merged.ok) M.scn = { ...M.scn, deadheadMatrix: merged.matrix };
+        }
+        // Keep routed results as matrix proposals (NOT auto-approved operator durations!)
+        let nextSt = TC.cloneState(currentState(M));
+        let added = 0, skippedManual = 0;
+        for (const row of res.succeeded) {
+          const sk = TC.scopedPairKey(row.from_stop_id, row.to_stop_id, 'vehicle');
+          if (nextSt.manualOverrides[sk]) { skippedManual++; continue; }
+          nextSt.drafts[sk] = String(row.duration_sec);
+          added++;
+        }
+        u.routeStatus = (res.cancelled ? 'Routing cancelled. ' : '')
+          + 'Routed ' + res.succeeded.length + '/' + res.total + ' road pair(s) via OSRM'
+          + (skippedManual ? ' (' + skippedManual + ' manual override(s) protected)' : '')
+          + (added ? '. Review durations in the table and explicitly approve.' : '.');
+        if (added > 0) commitAndRefresh(nextSt, u.routeStatus, 'trf-route-btn');
+        else show('trf-route-btn');
+      } catch (e) {
+        if (u.routeToken !== token) return;
+        u.routingBusy = false;
+        u.routeCtrl = null;
+        u.routeStatus = 'Routing failed: ' + (e && e.message ? e.message : String(e));
+        show();
+      }
+    };
+
+    const doExportMatrixCsv = () => {
+      const csv = TC.exportMatrixCsv(st, M.feed.stops, deadheadMatrix);
+      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'transfer-matrix-' + (route.short || route.id) + '.csv');
+      statusText('Exported directed transfer matrix CSV.');
+    };
+    const doExportMatrixJson = () => {
+      const json = TC.exportMatrixJson(st, M.feed.stops, deadheadMatrix);
+      downloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), 'transfer-matrix-' + (route.short || route.id) + '.json');
+      statusText('Exported directed transfer matrix JSON.');
+    };
+    const doImportMatrix = async (file) => {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = TC.importMatrixIntoState(st, { text, filename: file.name, protectManual: true });
+        if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(u.msg); show(); return; }
+        u.drafts = {};
+        commitAndRefresh(
+          res.state,
+          'Imported ' + res.imported + ' directed transfer row(s) from ' + file.name + (res.skippedManual ? ' (' + res.skippedManual + ' manual override(s) preserved).' : '.'),
+          'trf undo'
+        );
+      } catch (e) {
+        u.msg = 'Could not read matrix file: ' + e.message;
+        u.msgErr = true;
+        show();
+      }
+    };
+    const doExportRules = () => {
+      const json = TC.exportRulesJson(st, fp);
+      downloadBlob(new Blob([json], { type: 'application/json;charset=utf-8' }), 'transfer-rules-' + (route.short || route.id) + '.json');
+      statusText('Exported scoped transfer rules JSON.');
+    };
+    const doImportRules = async (file) => {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = TC.importRulesJson(text, fp);
+        if (!res.ok) { u.msg = res.error; u.msgErr = true; statusText(u.msg); show(); return; }
+        u.warnings = res.warnings || [];
+        u.drafts = {};
+        commitAndRefresh(res.state, 'Imported rules JSON (' + res.state.rules.length + ' rule(s), ' + Object.keys(res.state.manualOverrides).length + ' manual override(s), ' + Object.keys(res.state.approved).length + ' approved).', 'trf undo');
+      } catch (e) {
+        u.msg = 'Could not read rules file: ' + e.message;
+        u.msgErr = true;
+        show();
+      }
+    };
+
+    const matrixInput = h('input', { type: 'file', accept: '.csv,.json', hidden: true, id: 'trf-matrix-file', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; doImportMatrix(f); } });
+    const rulesInput = h('input', { type: 'file', accept: '.json', hidden: true, id: 'trf-rules-file', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; doImportRules(f); } });
+
+    const mapOut = TV.renderMap({
+      items,
+      clusters: clusterResult.clusters.filter((c) => items.some((it) => c.stopIds.includes(it.fromStopId) || c.stopIds.includes(it.toStopId)) || clusterResult.clusters.length <= 20),
+      stops: M.feed.stops,
+      selectedKey: u.selKey,
+      onSelect: (k) => { u.selKey = k; show(); },
+    });
+
+    const unkCount = impact ? impact.unknownAfter : items.filter((it) => !it.resolved.known).reduce((s, x) => s + x.count, 0);
+    const confCount = impact ? impact.conflictsAfter : items.filter((it) => it.hasConflict).reduce((s, x) => s + x.overWindowCount, 0);
+    const tripsCount = impact ? impact.tripsAfter : (M.data.trips || []).length;
+    const stopOptions = allLineStopIds.map((id) => M.feed.stops.find((s) => s.id === id)).filter(Boolean).sort((a, b) => TC.compareId(a.id, b.id));
+    if (!u.ruleDraft.fromStopId && stopOptions.length) u.ruleDraft.fromStopId = stopOptions[0].id;
+    if (!u.ruleDraft.toStopId && stopOptions.length > 1) u.ruleDraft.toStopId = stopOptions[1].id;
+
+    return [
+      h('h3', {}, 'Transfer Review Center'),
+      h('div', { class: 'trf-banner', role: 'note' },
+        h('b', {}, 'Explicit review only — no automatic approvals or inferred zeros: '),
+        'Offline by default. Directed pairs (A → B vs B → A), vehicle deadheads vs driver walks, manual overrides, dates, and feed isolation (',
+        h('code', {}, M.feed.name), ') are strictly preserved.'),
+
+      u.msg && h('div', { id: 'trf-msg', class: u.msgErr ? 'trf-err' : 'trf-banner', role: u.msgErr ? 'alert' : 'status' }, u.msg),
+      u.warnings.map((w) => h('div', { class: 'trf-warn', role: 'status' }, w)),
+
+      h('div', { class: 'update-counts trf-stats', role: 'region', 'aria-label': 'Transfer review summary' },
+        h('div', { class: 'ok' }, h('b', { id: 'trf-stat-trips' }, String(tripsCount)), h('span', {}, 'Trips (' + dateText(M.day).split(' ').slice(0, 3).join(' ') + ')')),
+        h('div', { class: unkCount ? 'unk' : 'ok' }, h('b', { id: 'trf-stat-unknown' }, String(unkCount)), h('span', {}, 'Unknown transitions')),
+        h('div', { class: confCount ? 'bad' : 'ok' }, h('b', { id: 'trf-stat-conflicts' }, String(confCount)), h('span', {}, 'Conflicts / too-long')),
+        h('div', {}, h('b', { id: 'trf-stat-pairs' }, String(items.length)), h('span', {}, 'Directed pairs')),
+        h('div', {}, h('b', { id: 'trf-stat-clusters' }, String(clusterResult.clusters.length)), h('span', {}, 'Suggested clusters')),
+        h('div', {}, h('b', { id: 'trf-stat-overrides' }, String(Object.keys(st.manualOverrides).length)), h('span', {}, 'Protected overrides'))
+      ),
+
+      h('div', { class: 'trf-controls' },
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Transition view',
+            h('select', { 'data-key': 'trf source-view', onchange: (e) => { u.sourceView = e.target.value; u.selectedKeys.clear(); show('trf source-view'); } },
+              h('option', { value: 'duties', selected: u.sourceView === 'duties' }, 'Driver Duties transitions (within-duty, ' + baseDutyEval.stats.unknownTransferCount + ' unk)'),
+              h('option', { value: 'blocks', selected: u.sourceView === 'blocks' }, 'Vehicle Blocks transitions (incl. cross-line mates, ' + rawDayInfo.stats.unknownTransferCount + ' unk)'),
+              h('option', { value: 'all_dates', selected: u.sourceView === 'all_dates' }, 'All selected dates survey')
+            )
+          ),
+          h('div', { class: 'pdf-actions' },
+            btn('Undo transfer edit', () => stepHistory(M, -1, (f) => (update ? update('Transfer review change undone.', f) : show(f)), 'trf undo'), { 'data-key': 'trf undo', disabled: !u.hist.now, 'aria-keyshortcuts': 'Control+Z' }),
+            btn('Redo transfer edit', () => stepHistory(M, 1, (f) => (update ? update('Transfer review change redone.', f) : show(f)), 'trf redo'), { 'data-key': 'trf redo', disabled: u.hist.now >= u.hist.list.length - 1, 'aria-keyshortcuts': 'Control+Y' })
+          )
+        )
+      ),
+
+      impact && h('section', { class: 'trf-controls', 'aria-labelledby': 'trf-impact-title' },
+        h('h4', { id: 'trf-impact-title', style: 'margin:0 0 6px' }, 'Before / After Impact Preview (' + (impact.view === 'duties' ? 'Driver Duties' : 'Vehicle Blocks') + ')'),
+        h('table', { class: 'trf-impact-table', id: 'trf-impact-table' },
+          h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Metric'), h('th', { scope: 'col' }, 'Before'), h('th', { scope: 'col' }, 'After'), h('th', { scope: 'col' }, 'Delta'))),
+          h('tbody', {},
+            h('tr', {}, h('td', {}, 'Trips (must never lose trips)'), h('td', {}, String(impact.tripsBefore)), h('td', {}, String(impact.tripsAfter)), h('td', {}, impact.lostTrips === 0 ? '0 (ok)' : ('-' + impact.lostTrips + ' LOST!'))),
+            h('tr', {}, h('td', {}, 'Unknown transitions'), h('td', {}, String(impact.unknownBefore)), h('td', {}, String(impact.unknownAfter)), h('td', {}, String(impact.unknownAfter - impact.unknownBefore))),
+            h('tr', {}, h('td', {}, 'Hard conflicts / too-long'), h('td', {}, String(impact.conflictsBefore)), h('td', {}, String(impact.conflictsAfter)), h('td', {}, String(impact.conflictsAfter - impact.conflictsBefore)))
+          )
+        ),
+        impact.tooLongCount > 0 && h('div', { class: 'trf-err', id: 'trf-too-long-alert', role: 'alert' },
+          h('b', {}, impact.tooLongCount + ' transition(s) exceed the available schedule window! '),
+          impact.tooLongSample.slice(0, 4).map((x) => x.fromStopId + ' → ' + x.toStopId + ' (gap ' + x.gap + ' s < ' + x.required + ' s)').join(' · '))
+      ),
+
+      h('section', { class: 'trf-map-wrap', 'aria-labelledby': 'trf-map-title' },
+        h('h4', { id: 'trf-map-title', style: 'margin:0 0 6px' }, 'Cluster & Directed Transfer Map (offline)'),
+        mapOut.svg || h('p', { class: 'trf-note' }, mapOut.summary),
+        h('ul', { class: 'trf-legend' },
+          h('li', {}, h('span', { class: 'trf-chip unk', 'aria-hidden': 'true' }), 'Unknown (requires input)'),
+          h('li', {}, h('span', { class: 'trf-chip', 'aria-hidden': 'true' }), 'Approved / rule / matrix'),
+          h('li', {}, h('span', { class: 'trf-chip bad', 'aria-hidden': 'true' }), 'Too-long / conflict'),
+          h('li', {}, h('span', { class: 'trf-chip rej', 'aria-hidden': 'true' }), 'Rejected')
+        ),
+        h('p', { class: 'trf-note' }, mapOut.summary)
+      ),
+
+      h('section', { class: 'trf-controls', 'aria-labelledby': 'trf-pairs-title' },
+        h('h4', { id: 'trf-pairs-title', style: 'margin:0 0 6px' }, 'Directed Transfer Pairs (' + items.length + ')'),
+        items.length > 0 && h('div', { class: 'studio-row' },
+          h('label', {}, 'Bulk duration (s or MM:SS)',
+            h('input', { type: 'text', inputmode: 'numeric', value: u.bulkDuration, 'data-key': 'trf bulk-dur', oninput: (e) => { u.bulkDuration = e.target.value; } })
+          ),
+          h('label', {}, 'Apply scope',
+            h('select', { 'data-key': 'trf bulk-scope', onchange: (e) => { u.bulkScopeDates = e.target.value; } },
+              h('option', { value: 'all', selected: u.bulkScopeDates === 'all' }, 'All dates (current feed)'),
+              h('option', { value: 'date_local', selected: u.bulkScopeDates === 'date_local' }, 'Date-local (' + dateIso + ')')
+            )
+          ),
+          h('label', { class: 'pdf-check' },
+            h('input', { type: 'checkbox', checked: u.bulkSimulation, 'data-key': 'trf bulk-sim', onchange: (e) => { u.bulkSimulation = e.target.checked; } }),
+            'Mark as test simulation (not operator-confirmed)'
+          ),
+          btn('Select all unknown', () => { u.selectedKeys = new Set(items.filter((it) => !it.resolved.known).map((it) => it.key)); show(); }, { 'data-key': 'trf select-unk' }),
+          btn('Bulk approve selected (' + u.selectedKeys.size + ')', doBulkApprove, { 'data-key': 'trf bulk-approve', class: 'primary', disabled: !u.selectedKeys.size })
+        ),
+        !items.length
+          ? h('p', { class: 'trf-note' }, 'No different-stop transitions found in this view (' + u.sourceView + '). Same-stop transitions are always 0 s.')
+          : h('div', { class: 'trf-scroll' },
+            h('table', { class: 'trf-table', id: 'trf-pairs-table' },
+              h('thead', {}, h('tr', {},
+                h('th', { scope: 'col' }, 'Sel'),
+                h('th', { scope: 'col' }, 'Directed pair'),
+                h('th', { scope: 'col' }, 'Count'),
+                h('th', { scope: 'col' }, 'Type / actor'),
+                h('th', { scope: 'col' }, 'Window (min–max)'),
+                h('th', { scope: 'col' }, 'Status / source'),
+                h('th', { scope: 'col' }, 'Duration (s)'),
+                h('th', { scope: 'col' }, 'Actions')
+              )),
+              h('tbody', {}, items.map((it) => {
+                const rowCls = it.hasConflict ? 'trf-row-bad' : (it.resolved.known ? 'trf-row-ok' : '') + (it.key === u.selKey ? ' trf-row-sel' : '');
+                const badgeCls = it.hasConflict ? 'bad' : it.resolved.status;
+                return h('tr', { class: rowCls.trim(), 'data-pair-key': it.key },
+                  h('td', {}, h('input', { type: 'checkbox', checked: u.selectedKeys.has(it.key), 'aria-label': 'Select ' + it.fromStopId + ' to ' + it.toStopId, 'data-key': 'trf-chk-' + it.key, onchange: (e) => { if (e.target.checked) u.selectedKeys.add(it.key); else u.selectedKeys.delete(it.key); show(); } })),
+                  h('td', {},
+                    h('b', {}, it.fromStopId + ' → ' + it.toStopId),
+                    h('div', { class: 'trf-note' }, it.fromName + ' → ' + it.toName + (it.distanceM !== null ? ' · ' + it.distanceM + ' m' : '')),
+                    it.cluster && h('div', { class: 'trf-note' }, 'Cluster: ' + it.cluster.id + ' (' + it.clusterConfidence + ')'),
+                    h('div', { class: 'trf-note' }, 'Reverse ' + it.toStopId + ' → ' + it.fromStopId + ': ' + (it.reverseResolved.known ? it.reverseResolved.seconds + ' s' : it.reverseResolved.status))
+                  ),
+                  h('td', {}, h('b', {}, String(it.count)), it.hasMate && h('div', { class: 'trf-note' }, 'incl. other line')),
+                  h('td', {},
+                    h('span', { class: 'trf-badge ' + (it.actor === 'driver' ? 'manual' : 'rule') }, it.movementLabel),
+                    h('div', { class: 'trf-note' }, 'actor: ' + it.actor + ' · mode: ' + it.mode),
+                    h('div', { class: 'trf-note' }, it.roadRoutingEligible ? 'OSRM road-routing eligible' : 'No car OSRM routing')
+                  ),
+                  h('td', {},
+                    it.minGapSec !== null ? (it.minGapSec + '–' + it.maxGapSec + ' s') : '—',
+                    it.medianGapSec !== null && h('div', { class: 'trf-note' }, 'median ' + it.medianGapSec + ' s'),
+                    it.overWindowCount > 0 && h('div', { class: 'trf-note', style: 'color:#a8371f;font-weight:700' }, it.overWindowCount + ' over window!')
+                  ),
+                  h('td', {},
+                    h('span', { class: 'trf-badge ' + badgeCls }, it.hasConflict ? 'conflict' : it.resolved.status),
+                    h('div', { class: 'trf-note' }, 'source: ' + it.resolved.source),
+                    it.resolved.simulation && h('div', { class: 'trf-note', style: 'color:#9a5400' }, 'simulation (not confirmed)'),
+                    it.resolved.protected && h('div', { class: 'trf-note', style: 'color:#1e3a8a' }, 'protected override')
+                  ),
+                  h('td', {},
+                    h('input', {
+                      type: 'text',
+                      inputmode: 'numeric',
+                      value: getDraft(it),
+                      placeholder: 'sec',
+                      'aria-label': 'Duration seconds for ' + it.fromStopId + ' to ' + it.toStopId,
+                      'data-key': 'trf-dur-' + it.key,
+                      oninput: (e) => { u.drafts[it.key] = e.target.value; },
+                    })
+                  ),
+                  h('td', {},
+                    h('div', { class: 'pdf-actions', style: 'gap:4px' },
+                      btn('Approve', () => doApproveOne(it, false, u.bulkSimulation), { 'data-key': 'trf-approve-' + it.key }),
+                      btn('Lock override', () => doApproveOne(it, true, false), { 'data-key': 'trf-lock-' + it.key, title: 'Save as protected manual override' }),
+                      btn('Reject', () => doRejectOne(it), { 'data-key': 'trf-reject-' + it.key }),
+                      (it.resolved.known || it.resolved.status === 'rejected') && btn('Clear', () => doClearOne(it), { 'data-key': 'trf-clear-' + it.key })
+                    )
+                  )
+                );
+              }))
+            )
+          )
+      ),
+
+      SR && h('section', { class: 'trf-controls', id: 'trf-routing-box' },
+        h('h4', { style: 'margin:0 0 6px' }, 'Opt-in Road Routing (reuses P14.2 OSRM guardrails)'),
+        h('p', { class: 'trf-note' },
+          'Eligible road deadheads missing duration: ' + eligibleToRoute.length
+          + (eligibleToRoute.length ? ' (' + eligibleToRoute.slice(0, 6).map((p) => p.fromStopId + '→' + p.toStopId).join(', ') + ')' : '')
+          + '. Excluded (non-road / rail / tram / turnaround / driver walk): ' + excludedNonRoad.length + '.'),
+        h('p', { class: 'trf-note' },
+          'Offline by default. Sends only public stop coordinates (lon, lat) to router.project-osrm.org (max 1 req/sec, cap ' + SR.MAX_BATCH + '/click). '
+          + 'Manual overrides are never overwritten. Results populate drafts for review — never auto-approved. '
+          + 'Map data © OpenStreetMap contributors · OSRM.'),
+        h('div', { class: 'pdf-actions', style: 'margin-top:6px' },
+          !u.routingBusy && btn(
+            eligibleToRoute.length ? 'Route ' + Math.min(eligibleToRoute.length, SR.MAX_BATCH) + ' eligible road pair(s) (OSRM)' : 'No eligible road deadheads to route',
+            doRouteEligible,
+            { 'data-key': 'trf-route-btn', disabled: !eligibleToRoute.length }
+          ),
+          u.routingBusy && btn('Cancel routing', () => { if (u.routeCtrl) u.routeCtrl.abort(); u.routingBusy = false; u.routeCtrl = null; show(); }, { 'data-key': 'trf-route-cancel' })
+        ),
+        u.routeStatus && h('p', { class: 'trf-note', id: 'trf-route-progress', role: 'status' }, u.routeStatus)
+      ),
+
+      h('details', { class: 'trf-controls', open: u.openClusters, ontoggle: (e) => { u.openClusters = e.target.open; } },
+        h('summary', { 'data-key': 'trf clusters-summary' }, 'Stop Clustering Suggestions — P15.3.0 (' + clusterResult.clusters.length + ' cluster(s), GTFS IDs preserved)'),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'Max distance (m)',
+            h('select', { 'data-key': 'trf cluster-dist', onchange: (e) => { u.clusterMaxDist = Number(e.target.value); show('trf cluster-dist'); } },
+              [100, 150, 250, 400, 600].map((m) => h('option', { value: String(m), selected: u.clusterMaxDist === m }, m + ' m'))
+            )
+          ),
+          h('label', { class: 'pdf-check' },
+            h('input', { type: 'checkbox', checked: u.clusterOnlyLine, 'data-key': 'trf cluster-line-only', onchange: (e) => { u.clusterOnlyLine = e.target.checked; show(); } }),
+            'Only stops served by active line'
+          )
+        ),
+        !clusterResult.clusters.length
+          ? h('p', { class: 'trf-note' }, 'No multi-stop clusters suggested within ' + u.clusterMaxDist + ' m.')
+          : h('div', { class: 'trf-cluster-grid', id: 'trf-cluster-grid' }, clusterResult.clusters.slice(0, 60).map((cl) =>
+            h('article', { class: 'trf-cluster-card' },
+              h('h5', {}, h('span', {}, cl.label), h('span', { class: 'trf-badge ' + cl.confidence }, cl.confidence + ' (' + cl.score + ')')),
+              h('p', { class: 'trf-note' }, h('b', {}, 'GTFS IDs: '), cl.stopIds.join(', ') + ' · max ' + cl.maxDistanceM + ' m' + (cl.modes.length ? ' · mode: ' + cl.modes.join(', ') : '')),
+              cl.reasons.length > 0 && h('ul', {}, cl.reasons.map((r) => h('li', {}, r))),
+              cl.ambiguities.length > 0 && h('p', { class: 'trf-note', style: 'color:#9a5400' }, h('b', {}, 'Ambiguity: '), cl.ambiguities.join('; '))
+            )
+          ))
+      ),
+
+      h('details', { class: 'trf-controls', open: u.openRules, ontoggle: (e) => { u.openRules = e.target.open; } },
+        h('summary', { 'data-key': 'trf rules-summary' }, 'Reusable Scoped Rules & Depot Rules (' + st.rules.length + ')'),
+        h('div', { class: 'studio-row' },
+          h('label', {}, 'From stop', h('select', { 'data-key': 'trf rule-from', onchange: (e) => { u.ruleDraft.fromStopId = e.target.value; } }, stopOptions.map((s) => h('option', { value: s.id, selected: u.ruleDraft.fromStopId === s.id }, s.id + ' · ' + s.name)))),
+          h('label', {}, 'To stop', h('select', { 'data-key': 'trf rule-to', onchange: (e) => { u.ruleDraft.toStopId = e.target.value; } }, stopOptions.map((s) => h('option', { value: s.id, selected: u.ruleDraft.toStopId === s.id }, s.id + ' · ' + s.name)))),
+          h('label', {}, 'Type', h('select', { 'data-key': 'trf rule-type', onchange: (e) => { u.ruleDraft.movementType = e.target.value; if (e.target.value === 'driver_walk') u.ruleDraft.actor = 'driver'; } }, Object.values(TC.MOVEMENT_TYPES).map((mt) => h('option', { value: mt.id, selected: u.ruleDraft.movementType === mt.id }, mt.label)))),
+          h('label', {}, 'Actor', h('select', { 'data-key': 'trf rule-actor', onchange: (e) => { u.ruleDraft.actor = e.target.value; } }, h('option', { value: 'vehicle', selected: u.ruleDraft.actor === 'vehicle' }, 'vehicle'), h('option', { value: 'driver', selected: u.ruleDraft.actor === 'driver' }, 'driver'))),
+          h('label', {}, 'Duration (s)', h('input', { type: 'text', inputmode: 'numeric', value: u.ruleDraft.durationSec, 'data-key': 'trf rule-dur', oninput: (e) => { u.ruleDraft.durationSec = e.target.value; } })),
+          h('label', {}, 'Date scope', h('select', { 'data-key': 'trf rule-dates', onchange: (e) => { u.ruleDraft.scopeDates = e.target.value; } }, h('option', { value: 'all', selected: u.ruleDraft.scopeDates === 'all' }, 'All dates'), h('option', { value: 'date_local', selected: u.ruleDraft.scopeDates === 'date_local' }, 'Only ' + dateIso))),
+          btn('Add rule', () => {
+            const res = TC.addOrUpdateRule(st, {
+              ...u.ruleDraft,
+              scopeFeed: fp,
+              dateList: u.ruleDraft.scopeDates === 'date_local' ? [dateIso] : [],
+              operatorConfirmed: true,
+            });
+            if (!res.ok) { u.msg = res.error; u.msgErr = true; show(); return; }
+            commitAndRefresh(res.state, 'Added scoped rule ' + res.rule.id + ': ' + res.rule.fromStopId + ' → ' + res.rule.toStopId + ' (' + res.rule.durationSec + ' s, ' + res.rule.actor + ').', 'trf rules-summary');
+          }, { 'data-key': 'trf rule-add', class: 'primary' })
+        ),
+        st.rules.length > 0 && h('div', { class: 'trf-scroll' },
+          h('table', { class: 'trf-table' },
+            h('thead', {}, h('tr', {}, h('th', {}, 'ID'), h('th', {}, 'Pair'), h('th', {}, 'Actor / Type'), h('th', {}, 'Scope'), h('th', {}, 'Duration'), h('th', {}, 'Action'))),
+            h('tbody', {}, st.rules.map((r) => h('tr', {},
+              h('td', {}, r.id),
+              h('td', {}, r.fromStopId + ' → ' + r.toStopId),
+              h('td', {}, r.actor + ' · ' + r.movementType),
+              h('td', {}, (r.scopeLine === '*' ? 'all lines' : r.scopeLine) + ' · ' + (r.scopeDates === 'date_local' ? r.dateList.join(',') : 'all dates')),
+              h('td', {}, fmtSec(r.durationSec)),
+              h('td', {}, btn('Delete', () => { const res = TC.deleteRule(st, r.id); if (res.ok) commitAndRefresh(res.state, 'Deleted rule ' + r.id + '.', 'trf rules-summary'); }))
+            )))
+          )
+        )
+      ),
+
+      h('details', { class: 'trf-controls', open: u.openRoundTrip, ontoggle: (e) => { u.openRoundTrip = e.target.open; } },
+        h('summary', { 'data-key': 'trf rt-summary' }, 'Matrix & Scoped Rules Import / Export (Round-Trip)'),
+        h('p', { class: 'trf-note' }, 'Local files only — nothing leaves your device. Manual overrides are protected during matrix import. P14.1 CSV/JSON format compatible.'),
+        h('div', { class: 'pdf-actions' },
+          btn('Export matrix CSV', doExportMatrixCsv, { 'data-key': 'trf export-csv' }),
+          btn('Export matrix JSON', doExportMatrixJson, { 'data-key': 'trf export-json' }),
+          btn('Import matrix CSV/JSON', () => matrixInput.click(), { 'data-key': 'trf import-matrix' }),
+          btn('Export rules JSON', doExportRules, { 'data-key': 'trf export-rules' }),
+          btn('Import rules JSON', () => rulesInput.click(), { 'data-key': 'trf import-rules' }),
+          matrixInput,
+          rulesInput
+        )
+      ),
+    ];
+  }
+
+  return { ensureState, currentState, stepHistory, effectiveTransfers, panel };
+}());
+</script>
+<!-- transfers:end -->
 <!-- timetable-studio:start (built by builder/offline/pdf/build.mjs) -->
 <style>
 /* The rest comes from ../update/update-ui.css, which covers all three screens. */
@@ -18116,6 +20719,7 @@ window.TimetableStudio = (function () {
   }
   function step(by) {
     if (M && M.tab === 'duties' && window.DutiesUI) { DutiesUI.stepHistory(M, by, show); return; }
+    if (M && M.tab === 'transfers' && window.TransfersUI) { TransfersUI.stepHistory(M, by, (f) => update('Transfer review history updated.', f)); return; }
     const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]); update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo');
   }
   function scope() {
@@ -18140,7 +20744,7 @@ window.TimetableStudio = (function () {
   // Works out everything again. An approval survives only if the user would see exactly the same content.
   function update(text, focus) {
     const w = world(), g = group(), before = M.approved.size;
-    const isBlocks = M.tab === 'blocks' || M.tab === 'duties';
+    const isBlocks = M.tab === 'blocks' || M.tab === 'duties' || M.tab === 'transfers';
     const daySource = isBlocks ? M.data.trips : g.trips;
     const all = UpdateCore.sorted(new Set([...new Set(daySource.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])])));
     // Only dates on which the changes apply can be shown, so nothing is edited on a date that stays as it is.
@@ -18247,7 +20851,7 @@ window.TimetableStudio = (function () {
     work(async (mine) => {
       const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates }), result = await client.ask({ action: 'write', plan, approved: items });
       if (M !== mine) return;
-      const isBlocks = M.tab === 'blocks' || M.tab === 'duties';
+      const isBlocks = M.tab === 'blocks' || M.tab === 'duties' || M.tab === 'transfers';
       const blkSum = M.blkData ? BlocksCore.summary(M.blkData.dayInfo, M.blkData.survey, M.blkData.bCfg, M.blkData.bCfg.deadheads, M.feed.stops) : null;
       M.done = {
         ...result,
@@ -18632,7 +21236,8 @@ window.TimetableStudio = (function () {
     M.tab = nextTab;
     if (nextTab === 'scenarios' && window.ScenariosUI) ScenariosUI.ensure(M);
     if (nextTab === 'duties' && window.DutiesUI) DutiesUI.ensureState(M);
-    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'duties' ? 'Driver Duties & Crew Gantt (read-only over GTFS & vehicle blocks).' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
+    if (nextTab === 'transfers' && window.TransfersUI) TransfersUI.ensureState(M);
+    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'duties' ? 'Driver Duties & Crew Gantt (read-only over GTFS & vehicle blocks).' : nextTab === 'transfers' ? 'Transfer Review Center (stop clusters, directed pairs & scoped rules).' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
     update(msg, 'tab ' + nextTab);
   }
   function show(focus) {
@@ -18644,7 +21249,7 @@ window.TimetableStudio = (function () {
     if (dock) dock.hidden = true;
     const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
     app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
-      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'duties' ? 'Timetable Studio · Driver Duties' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'duties' ? 'Timetable Studio · Driver Duties' : M.tab === 'transfers' ? 'Timetable Studio · Transfer Review' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
       h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, build driver duties, compare A/B scenarios, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
       h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
       M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
@@ -18679,6 +21284,7 @@ window.TimetableStudio = (function () {
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'timetable'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'),
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'duties'), 'data-key': 'tab duties', onclick: () => switchTab('duties') }, 'Driver Duties'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'transfers'), 'data-key': 'tab transfers', onclick: () => switchTab('transfers') }, 'Transfer Review'),
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'scenarios'), 'data-key': 'tab scenarios', onclick: () => switchTab('scenarios') }, 'Scenarios (A/B)'));
     const frozenNote = M.scn && window.ScenariosUI ? ScenariosUI.frozenBanner(M, h, btn, update, statusText) : null;
     const datesBlock = [
@@ -18689,6 +21295,9 @@ window.TimetableStudio = (function () {
     const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab === 'timetable' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
     if (M.tab === 'scenarios') {
       return [...top, tabs, ...datesBlock, ...(window.ScenariosUI ? ScenariosUI.panel(ctx()) : [])];
+    }
+    if (M.tab === 'transfers') {
+      return [...top, tabs, ...datesBlock, ...(window.TransfersUI ? TransfersUI.panel(ctx()) : [])];
     }
     if (M.tab === 'duties') {
       return [...top, tabs, ...datesBlock, ...(window.DutiesUI ? DutiesUI.panel(ctx()) : [])];
@@ -18714,6 +21323,7 @@ window.TimetableStudio = (function () {
     h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start('timetable'); } }, 'Open Timetable Studio'),
     h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks'),
     h('button', { type: 'button', id: 'duties-open', onclick: () => { if (M || reading) return; start('duties'); } }, 'Open Driver Duties'),
+    h('button', { type: 'button', id: 'transfers-open', onclick: () => { if (M || reading) return; start('transfers'); } }, 'Open Transfer Review'),
     h('button', { type: 'button', id: 'scenarios-open', onclick: () => { if (M || reading) return; start('scenarios'); } }, 'Open Scenario Planning')
   );
   const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
