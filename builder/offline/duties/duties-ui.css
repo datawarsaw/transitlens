@@ -1,0 +1,85 @@
+/* Driver Duties & Crew Gantt (P15.0 + P15.1). Matches tokens in blocks-ui.css & update-ui.css. */
+.dty-banner{border:1px solid #8ca89f;border-left:4px solid #19393a;border-radius:10px;background:#eef5f1;padding:10px 14px;margin:10px 0;font-size:13px}
+.dty-banner b{color:#19393a}
+.dty-assumptions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:0;list-style:none}
+.dty-assumptions li{background:#fff;border:1px solid #cbd5ce;border-radius:999px;padding:3px 10px;font-size:12px;color:#2b3e40}
+#studio-review .dty-stats{margin:10px 0 14px}
+#studio-review .dty-stats .bad b{color:#a8371f}
+#studio-review .dty-stats .unk b{color:#9a5400}
+#studio-review .dty-stats .ok b{color:#155640}
+.dty-controls{border:1px solid #deded3;border-radius:10px;background:#f7f8f3;padding:12px 14px;margin:10px 0}
+.dty-controls .studio-row{margin:6px 0}
+.dty-gantt-wrap{display:flex;border:1px solid #c9d0c6;border-radius:10px;background:#fff;margin-top:8px;overflow:hidden}
+.dty-labels{flex:none;border-right:1px solid #c9d0c6;display:block}
+.dty-corner,.dty-header-bg{fill:#eef1ea}
+.dty-corner-text{font:700 12px "Segoe UI",Arial,sans-serif;fill:#3f5557}
+.dty-label-bg{fill:#fafbf8}
+.dty-label-row.unassigned .dty-label-bg{fill:#f9f4eb}
+.dty-label-row.bad .dty-label-bg{fill:#fff2ee}
+.dty-label-row.unk .dty-label-bg{fill:#fdf8ec}
+.dty-label-name{font:700 12.5px "Segoe UI",Arial,sans-serif;fill:#192f32}
+.dty-label-sub{font:400 10.5px "Segoe UI",Arial,sans-serif;fill:#496162}
+.dty-row-flag{font:700 12px "Segoe UI",Arial,sans-serif}
+.dty-row-flag.bad{fill:#a8371f}
+.dty-row-flag.unk{fill:#9a5400}
+.dty-scroll{overflow-x:auto;overflow-y:hidden;flex:1 1 0;min-width:0}
+.dty-plot{display:block;user-select:none;-webkit-user-select:none}
+.dty-lane{fill:#fff}
+.dty-lane.alt{fill:#fafbf9}
+.dty-lane.unassigned{fill:#fbf6ee}
+.dty-gridline{stroke:#e2e6de;stroke-width:1}
+.dty-tick{stroke:#e6e9e2;fill:none;stroke-width:1}
+.dty-tick.midnight{stroke:#8a978d;stroke-width:1.5;stroke-dasharray:4 3}
+.dty-hour{font:12px "Segoe UI",Arial,sans-serif;fill:#3f5557;font-variant-numeric:tabular-nums}
+.dty-hour.midnight{font-weight:700;fill:#192f32}
+.dty-bar{cursor:pointer}
+.dty-bar-rect{stroke-width:1.5}
+.dty-bar.trip.dir0 .dty-bar-rect{fill:#1f6b60;stroke:#144941}
+.dty-bar.trip.dir1 .dty-bar-rect{fill:#245582;stroke:#173857}
+.dty-bar.trip.dirx .dty-bar-rect{fill:#4f6466;stroke:#334244}
+.dty-bar.trip.unassigned .dty-bar-rect{fill:#8c6d3f;stroke:#604825;stroke-dasharray:4 2}
+.dty-bar.trip.overnight .dty-bar-rect{stroke-dasharray:5 2}
+.dty-bar.brk .dty-bar-rect{fill:#f3e8c8;stroke:#9a6b00;stroke-width:1.8;stroke-dasharray:4 2}
+.dty-bar.unk .dty-bar-rect{stroke:#b45309;stroke-width:2.5}
+.dty-bar.bad .dty-bar-rect{stroke:#a8371f;stroke-width:3}
+.dty-bar.on .dty-bar-rect{stroke:#f2c14e;stroke-width:3.5}
+.dty-bar:focus{outline:none}
+.dty-bar:focus .dty-bar-rect{stroke:#1d5c9e;stroke-width:4}
+.dty-bar-txt{font:600 11px "Segoe UI",Arial,sans-serif;fill:#fff;pointer-events:none}
+.dty-bar-txt.brk{fill:#5a3d00}
+.dty-badge.bad{fill:#a8371f;stroke:#fff;stroke-width:1}
+.dty-badge.unk{fill:#b45309;stroke:#fff;stroke-width:1}
+.dty-badge-txt{font:700 9.5px "Segoe UI",Arial,sans-serif;fill:#fff;pointer-events:none}
+.dty-stripe.brk{stroke:#c79b30;stroke-width:1;stroke-opacity:.5;pointer-events:none}
+.dty-stripe.bad{stroke:#c2410c;stroke-width:1.4;stroke-opacity:.6;pointer-events:none}
+.dty-link-line{stroke-width:2.5;stroke-linecap:round}
+.dty-link.same .dty-link-line{stroke:#6c9c8e}
+.dty-link.vchg .dty-link-line{stroke:#245582;stroke-dasharray:5 3;stroke-width:3}
+.dty-link.bad .dty-link-line{stroke:#a8371f;stroke-width:3.5}
+.dty-link.unk .dty-link-line{stroke:#b45309;stroke-width:3;stroke-dasharray:3 3}
+.dty-link-txt{font:600 10px "Segoe UI",Arial,sans-serif;fill:#192f32;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
+.dty-link.unk .dty-link-txt{fill:#9a5400}
+.dty-link.bad .dty-link-txt{fill:#a8371f}
+.dty-link.vchg .dty-link-txt{fill:#173857}
+.dty-overlap{fill:#ffe0cc;fill-opacity:.72;stroke:#a8371f;stroke-width:2;stroke-dasharray:4 2}
+.dty-diamond{fill:#fff;stroke:#19393a;stroke-width:1.8}
+.dty-handover.bad .dty-diamond{fill:#ffe0cc;stroke:#a8371f}
+.dty-handover.unk .dty-diamond{fill:#fdf8ec;stroke:#b45309}
+.dty-drop-target{fill:#d7eee3;fill-opacity:.45;stroke:#0f8f5f;stroke-width:2;stroke-dasharray:5 3}
+.dty-drop-bad{fill:#ffe0cc;fill-opacity:.5;stroke:#a8371f;stroke-width:2;stroke-dasharray:5 3}
+.dty-legend-chip{display:inline-block;width:22px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1.5px solid #192f32}
+.dty-legend-chip.trip0{background:#1f6b60;border-color:#144941}
+.dty-legend-chip.trip1{background:#245582;border-color:#173857}
+.dty-legend-chip.brk{background:repeating-linear-gradient(45deg,#f3e8c8,#f3e8c8 3px,#d9bc66 3px,#d9bc66 5px);border-color:#9a6b00;border-style:dashed}
+.dty-legend-chip.vchg{height:0;border:0;border-top:3px dashed #245582;vertical-align:2px}
+.dty-legend-chip.ho{width:10px;height:10px;background:#fff;border:1.8px solid #19393a;transform:rotate(45deg);border-radius:0;margin:0 8px 0 4px}
+.dty-legend-chip.unk{height:0;border:0;border-top:3px dashed #b45309;vertical-align:2px}
+.dty-legend-chip.bad{background:#ffe0cc;border-color:#a8371f;border-width:2px}
+#studio-review .dty-one{border:1px solid #9db7d3;border-radius:10px;background:#f6f9fd;padding:10px 14px;margin:10px 0}
+#studio-review .dty-one h4{margin:0 0 4px}
+#studio-review .dty-one p{margin:4px 0;font-size:13px}
+.dty-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+#studio-review .dty-table :is(th,td){font:13px/1.35 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32;padding:6px 8px;border-bottom:1px solid #e8e8de;white-space:normal}
+.dty-status-msg{margin:8px 0;padding:8px 12px;border-radius:8px;font-size:13px;background:#eef5f1;border:1px solid #9bbba4;color:#155640}
+.dty-status-msg.err{background:#ffe0cc;border-color:#a8371f;color:#902c0f}
+@media(max-width:820px){#studio-review .dty-stats{grid-template-columns:1fr 1fr}#studio-review .dty-table{font-size:12px}}

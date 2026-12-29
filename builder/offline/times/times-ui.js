@@ -62,7 +62,10 @@ window.TimetableStudio = (function () {
     if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]);
     update(text, focus);
   }
-  function step(by) { const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]); update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo'); }
+  function step(by) {
+    if (M && M.tab === 'duties' && window.DutiesUI) { DutiesUI.stepHistory(M, by, show); return; }
+    const s = history(), to = Math.max(0, Math.min(s.list.length - 1, s.now + by)); if (to === s.now) return; s.now = to; s.mark = null; if (M.scn && window.ScenariosUI) ScenariosUI.syncActiveEdit(M, s.list[s.now]); update(by < 0 ? 'Undone.' : 'Done again.', by < 0 ? 'undo' : 'redo');
+  }
   function scope() {
     const { from, to, week, kind, day } = M.scope, out = new Set();
     if (kind === 'all') return null;
@@ -85,7 +88,7 @@ window.TimetableStudio = (function () {
   // Works out everything again. An approval survives only if the user would see exactly the same content.
   function update(text, focus) {
     const w = world(), g = group(), before = M.approved.size;
-    const isBlocks = M.tab === 'blocks';
+    const isBlocks = M.tab === 'blocks' || M.tab === 'duties';
     const daySource = isBlocks ? M.data.trips : g.trips;
     const all = UpdateCore.sorted(new Set([...new Set(daySource.map((t) => t.service))].flatMap((s) => [...(M.data.days.get(s) || [])])));
     // Only dates on which the changes apply can be shown, so nothing is edited on a date that stays as it is.
@@ -192,7 +195,7 @@ window.TimetableStudio = (function () {
     work(async (mine) => {
       const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates }), result = await client.ask({ action: 'write', plan, approved: items });
       if (M !== mine) return;
-      const isBlocks = M.tab === 'blocks';
+      const isBlocks = M.tab === 'blocks' || M.tab === 'duties';
       const blkSum = M.blkData ? BlocksCore.summary(M.blkData.dayInfo, M.blkData.survey, M.blkData.bCfg, M.blkData.bCfg.deadheads, M.feed.stops) : null;
       M.done = {
         ...result,
@@ -573,25 +576,29 @@ window.TimetableStudio = (function () {
   function switchTab(nextTab) {
     if (M.tab === nextTab) return;
     BlocksUI.stopDrag();
+    if (window.DutiesUI) DutiesUI.stopDrag();
     M.tab = nextTab;
     if (nextTab === 'scenarios' && window.ScenariosUI) ScenariosUI.ensure(M);
-    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
+    if (nextTab === 'duties' && window.DutiesUI) DutiesUI.ensureState(M);
+    const msg = nextTab === 'blocks' ? 'Vehicle Blocks & Fleet Timeline.' : nextTab === 'duties' ? 'Driver Duties & Crew Gantt (read-only over GTFS & vehicle blocks).' : nextTab === 'scenarios' ? 'Scenario Planning (A/B).' : 'Timetable view.';
     update(msg, 'tab ' + nextTab);
   }
   function show(focus) {
     if (!M) return;
     if (drag) stopDrag();
     BlocksUI.stopDrag();
-    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot', 'blocks-scroll'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
+    if (window.DutiesUI) DutiesUI.stopDrag();
+    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), spots = ['studio-table', 'studio-plot', 'blocks-scroll', 'duties-scroll'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.scrollLeft, n.scrollTop]);
     if (dock) dock.hidden = true;
     const file = h('input', { type: 'file', id: 'studio-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
     app.replaceChildren(h('section', { id: 'studio-review', 'aria-labelledby': 'studio-title', 'aria-busy': String(M.busy), onkeydown: undoKeys },
-      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
-      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, compare A/B scenarios, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'studio-title', tabindex: '-1' }, M.tab === 'blocks' ? 'Timetable Studio · Vehicle Blocks' : M.tab === 'duties' ? 'Timetable Studio · Driver Duties' : M.tab === 'scenarios' ? 'Timetable Studio · Scenarios' : 'Timetable Studio'), btn('Close', leave)),
+      h('p', null, 'Change the times of a line in a GTFS feed, in a table or in a time–distance diagram, manage vehicle blocks on a fleet timeline, build driver duties, compare A/B scenarios, and add departures. You approve each departure and save a copy. The file stays on this device, and the original is not changed.'),
       h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
       M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
       M.feed && !M.busy && body()));
     if (M.tab === 'blocks') BlocksUI.drawGantt(ctx());
+    else if (M.tab === 'duties' && window.DutiesUI) DutiesUI.drawGantt(ctx());
     else if (M.tab === 'timetable') drawDiagram();
     for (const [id, x, y] of spots) { const n = document.getElementById(id); if (n) { n.scrollLeft = x; n.scrollTop = y; } }
     if (focus === 'top') { document.getElementById('studio-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
@@ -619,6 +626,7 @@ window.TimetableStudio = (function () {
     const tabs = h('div', { class: 'studio-tabs', role: 'tablist', 'aria-label': 'Studio view' },
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'timetable'), 'data-key': 'tab timetable', onclick: () => switchTab('timetable') }, 'Timetable'),
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'blocks'), 'data-key': 'tab blocks', onclick: () => switchTab('blocks') }, 'Vehicle Blocks & Timeline'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'duties'), 'data-key': 'tab duties', onclick: () => switchTab('duties') }, 'Driver Duties'),
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(M.tab === 'scenarios'), 'data-key': 'tab scenarios', onclick: () => switchTab('scenarios') }, 'Scenarios (A/B)'));
     const frozenNote = M.scn && window.ScenariosUI ? ScenariosUI.frozenBanner(M, h, btn, update, statusText) : null;
     const datesBlock = [
@@ -629,6 +637,9 @@ window.TimetableStudio = (function () {
     const undoBar = h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now, 'aria-keyshortcuts': 'Control+Z' }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1, 'aria-keyshortcuts': 'Control+Y' }), M.tab === 'timetable' && btn('Start again', () => change(resetCurrentGroup(), 'Back to the timetable of the feed.', 'undo'), { 'data-key': 'reset', disabled: !Object.keys(sliceOf(edit(), group()).trips).length && !sliceOf(edit(), group()).made.length }));
     if (M.tab === 'scenarios') {
       return [...top, tabs, ...datesBlock, ...(window.ScenariosUI ? ScenariosUI.panel(ctx()) : [])];
+    }
+    if (M.tab === 'duties') {
+      return [...top, tabs, ...datesBlock, ...(window.DutiesUI ? DutiesUI.panel(ctx()) : [])];
     }
     if (M.tab === 'blocks') {
       return [...top, tabs, ...datesBlock, frozenNote, undoBar, ...BlocksUI.panel(ctx())];
@@ -650,6 +661,7 @@ window.TimetableStudio = (function () {
   document.getElementById('route-open').after(
     h('button', { type: 'button', id: 'studio-open', onclick: () => { if (M || reading) return; start('timetable'); } }, 'Open Timetable Studio'),
     h('button', { type: 'button', id: 'blocks-open', onclick: () => { if (M || reading) return; start('blocks'); } }, 'Open Vehicle Blocks'),
+    h('button', { type: 'button', id: 'duties-open', onclick: () => { if (M || reading) return; start('duties'); } }, 'Open Driver Duties'),
     h('button', { type: 'button', id: 'scenarios-open', onclick: () => { if (M || reading) return; start('scenarios'); } }, 'Open Scenario Planning')
   );
   const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
