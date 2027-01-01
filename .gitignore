@@ -11,3 +11,13 @@ build/
 data/
 out/
 *.zip
+
+# Dependencies, browser runs and test scratch (never commit or package)
+node_modules/
+pytest-of-*/
+.ruff_cache/
+.coverage
+.wrangler/
+playwright-report/
+test-results/
+*.log

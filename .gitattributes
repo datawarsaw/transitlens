@@ -1,0 +1,4 @@
+*.xlsx binary
+*.cmd text eol=crlf
+# Published byte for byte; its SHA-256 is checked.
+builder/offline/index.html -text

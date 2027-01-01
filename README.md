@@ -4,9 +4,10 @@
 
 **See what changed between two public transit timetables.** TransitLens compares two [GTFS Schedule](https://gtfs.org/documentation/schedule/reference/) ZIP archives and tells you which routes or stops were added or removed, where stops moved, and how scheduled trips, departures, and headways changed. Run it as a local CLI, share a standalone HTML report, or let an AI assistant read the computed results through GeoQuery MCP.
 
-**[Helsinki HSL demo](https://datawarsaw.github.io/transitlens/)** · **[Project landing page](https://datawarsaw.github.io/transitlens/home/)** (pending deployment) · **[GitHub release v0.1.0](https://github.com/datawarsaw/transitlens/releases/tag/v0.1.0)** · **[PyPI 0.1.0](https://pypi.org/project/transitlens/0.1.0/)**
+**[Helsinki HSL diff demo](https://datawarsaw.github.io/transitlens/)** · **[Project landing page](https://datawarsaw.github.io/transitlens/home/)** · **[WDS GTFS Builder preview](https://transitlens.wds.quest/builder/)** (not a release) · **[GitHub release v0.1.0](https://github.com/datawarsaw/transitlens/releases/tag/v0.1.0)** · **[PyPI 0.1.0](https://pypi.org/project/transitlens/0.1.0/)**
 
 - [What it does](#what-it-does)
+- [Project status, maintainership, and roadmap](#project-status-maintainership-and-roadmap)
 - [Quickstart: compare two feeds](#quickstart-compare-two-feeds)
 - [Read the output](#read-the-output)
 - [Scheduled service semantics](#scheduled-service-semantics)
@@ -25,6 +26,20 @@
 - **Compare route geometry** from `shapes.txt`, including geometry-only changes that do not affect timetable totals. Geometry is a separate result from route schedule status.
 - **Export for different audiences:** JSON for scripts, CSV for spreadsheets, GeoJSON for GIS, and a self-contained, interactive HTML map and report that runs offline without a server or map tiles.
 - **Explain the results in an AI client:** the read-only GeoQuery MCP server calls the same Python/DuckDB engine; the model does not calculate the metrics.
+
+## Project status, maintainership, and roadmap
+
+TransitLens is built for transit planners, civic-tech developers, and open-data analysts who need deterministic, auditable answers to *"what changed between two GTFS Schedule feeds?"* without proprietary GIS software or unverified spreadsheet/LLM math.
+
+- **Stable release (`main` / PyPI):** [`v0.1.0`](https://github.com/datawarsaw/transitlens/releases/tag/v0.1.0) on [PyPI](https://pypi.org/project/transitlens/0.1.0/) (`transitlens` CLI, offline HTML diff report, and `geoquery-mcp` server). Tested in [CI](https://github.com/datawarsaw/transitlens/actions/workflows/ci.yml) on Linux and Windows (Python 3.10 and 3.12) with 33 offline unit and security tests plus isolated wheel smoke-testing.
+- **Release candidate (`0.1.1rc1`, not tagged and not on PyPI):** integrates the GTFS Builder pull requests [`#1`](https://github.com/datawarsaw/transitlens/pull/1)–[`#22`](https://github.com/datawarsaw/transitlens/pull/22) (there is no `#4`) into one change. The Builder runs from a source checkout and is not part of the wheel. A preview of its offline page is hosted at [transitlens.wds.quest/builder](https://transitlens.wds.quest/builder/); the Helsinki demo and landing page stay on GitHub Pages until the WDS copy matches them.
+- **Candidate test coverage:** 225 pytest tests (50 core, 175 Builder) with 193 subtests, 239 Node tests, the MobilityData validator checks, and browser regression in Chromium, Firefox and WebKit.
+- **Maintainership & support:** Maintained by [Michal Domaradzki (`@datawarsaw`)](https://github.com/datawarsaw) since December 2026 under the [Apache-2.0](LICENSE) license. Primary maintainer responsible for architecture, PR review, issue triage, security reports, and releases. Issues are handled on a best-effort basis via [GitHub Issues](https://github.com/datawarsaw/transitlens/issues); security reports follow [SECURITY.md](SECURITY.md) (7-day acknowledgment target).
+- **Minimal public roadmap (next 30–90 days):**
+  1. Review the integrated `0.1.1rc1` candidate, run real-feed QA with an operator, then merge it.
+  2. Cut the next tagged release and publish updated release notes in [CHANGELOG.md](CHANGELOG.md).
+  3. Expand deterministic regression tests across public GTFS feeds and add contributor-friendly starter issues.
+  4. Harden automated PR review, security checks, and release verification in CI.
 
 ## Quickstart: compare two feeds
 
@@ -189,8 +204,10 @@ The arguments below are JSON objects, not shell commands. Pass bare ZIP filename
 ```sh
 git clone https://github.com/datawarsaw/transitlens.git
 cd transitlens
-uv sync --extra dev
-uv run --no-sync pytest -v
+uv sync --locked --extra dev
+uv run --no-sync pytest tests -v    # core
+uv run --no-sync pytest builder -v  # GTFS Builder
+uv run --with playwright==1.64.0 python scripts/qa_regression.py  # Chromium, Firefox, WebKit
 uv build --no-sources
 ```
 
@@ -198,7 +215,7 @@ The offline tests cover calendars and exceptions, overnight times, frequencies, 
 
 - [MCP setup and worked example](docs/mcp-guide.md) · [Architecture](docs/architecture.md) · [Discovery and OSS landscape](docs/discovery-report.md)
 - [MVP backlog](docs/mvp-backlog.md) · [Independent QA audit](docs/qa-audit.md)
-- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
 
 ## Demo, licensing, and attribution
 

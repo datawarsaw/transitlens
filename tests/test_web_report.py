@@ -143,3 +143,10 @@ def test_optional_route_shapes_and_stop_fields(report):
     assert data["routes"][0]["route_short_name"] == "X7"
     assert payload(render_interactive_report(report, stops))["lines"] == []
 
+
+def test_comparison_uses_full_hash(report):
+    same = report.model_copy(update={"feed_b": report.feed_a})
+    other = report.feed_a.model_copy(update={"sha256": "a" * 63 + "b"})
+    similar = report.model_copy(update={"feed_b": other})
+    assert "Same snapshot" in render_interactive_report(same, {})
+    assert "Different snapshots" in render_interactive_report(similar, {})

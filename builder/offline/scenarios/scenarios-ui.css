@@ -1,0 +1,40 @@
+/* ScenariosUI styles (MIC-471) */
+.scn-banner { padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; margin: 10px 0; font-size: 14px; }
+.scn-banner-frozen { border-color: #2563eb; background: #eff6ff; color: #1e3a8a; }
+.scn-banner-warn { border-color: #d97706; background: #fffbeb; color: #92400e; }
+.scn-banner-ok { border-color: #16a34a; background: #f0fdf4; color: #14532d; }
+.scn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 10px 0; }
+.scn-card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #ffffff; }
+.scn-card-active { border-color: #0f766e; box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.16); }
+.scn-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.scn-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid #94a3b8; background: #f1f5f9; color: #334155; }
+.scn-badge-frozen { background: #dbeafe; border-color: #2563eb; color: #1e40af; }
+.scn-badge-exact { background: #dcfce7; border-color: #16a34a; color: #166534; }
+.scn-badge-gtfs_dist, .scn-badge-geometry, .scn-badge-matrix { background: #e0f2fe; border-color: #0284c7; color: #075985; }
+.scn-badge-modeled { background: #ede9fe; border-color: #7c3aed; color: #5b21b6; }
+.scn-badge-estimate { background: #fef9c3; border-color: #ca8a04; color: #854d0e; }
+.scn-badge-incomplete, .scn-badge-unknown, .scn-badge-infeasible, .scn-badge-stale { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+.scn-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.scn-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; font-family: inherit; table-layout: auto; }
+.scn-table th, .scn-table td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; font-family: inherit; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+.scn-table thead th { background: #f1f5f9; font-weight: 600; white-space: nowrap; }
+.scn-table tbody th { min-width: 120px; }
+.scn-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.scn-note { font-size: 12px; color: #475569; margin: 4px 0 0; }
+.scn-map-wrap { margin: 10px 0; }
+.scn-map-svg { width: 100%; max-width: 760px; height: auto; display: block; }
+.scn-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #334155; list-style: none; padding: 0; margin: 6px 0; }
+.scn-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.scn-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 8px 0; }
+.scn-form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.scn-form-grid input, .scn-form-grid select { padding: 5px 8px; border: 1px solid #94a3b8; border-radius: 6px; font-size: 14px; }
+.scn-print-overlay { position: fixed; inset: 0; background: #ffffff; z-index: 9999; overflow: auto; padding: 24px; }
+@media (max-width: 640px) {
+  .scn-table { font-size: 12px; min-width: 520px; }
+  .scn-table th, .scn-table td { padding: 5px 6px; }
+}
+@media print {
+  body > *:not(#scn-print-root) { display: none !important; }
+  #scn-print-root { display: block !important; position: static !important; padding: 0 !important; }
+  .scn-no-print { display: none !important; }
+}
