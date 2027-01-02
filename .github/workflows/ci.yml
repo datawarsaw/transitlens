@@ -118,7 +118,7 @@ jobs:
         run: >
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/gtfs-validator-cli.jar"
           "https://github.com/MobilityData/gtfs-validator/releases/download/v${VALIDATOR_VERSION}/gtfs-validator-${VALIDATOR_VERSION}-cli.jar"
-      - name: Test the PDF import and rebuild it from the pinned packages
+      - name: Test the PDF import and stop matching, and rebuild them from the pinned packages
         working-directory: builder/offline/pdf
         run: |
           npm ci --ignore-scripts --no-audit --no-fund

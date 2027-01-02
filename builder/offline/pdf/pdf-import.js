@@ -286,6 +286,7 @@
   function mergeName(i, way) {
     checkpoint();
     const from = S.grid.rows[i].name, to = S.grid.rows[i + way];
+    delete to.key;
     to.name = (way < 0 ? to.name + ' ' + from : from + ' ' + to.name).trim();
     S.grid.rows.splice(i, 1);
     S.grid.notes = S.grid.notes.map((n) => ({ ...n, row: n.row > i ? n.row - 1 : n.row }));
@@ -321,7 +322,7 @@
         g.columns.map((k, n) => h('th', { scope: 'col' }, h('b', null, trip(n)), k.labels.map((l) => h('div', null, l.text)), btn('×', () => dropColumn(n), { 'aria-label': 'Remove ' + trip(n), title: 'Remove this trip', 'data-key': 'dropcol ' + n, disabled: g.columns.length < 2 }))),
         h('th', { scope: 'col' }, 'Row'))),
       h('tbody', null, g.rows.map((r, i) => h('tr', null,
-        h('th', { scope: 'row' }, h('input', { type: 'text', maxlength: '200', autocomplete: 'off', value: r.name, 'data-key': 'name ' + i, 'aria-label': 'Stop name, row ' + (i + 1), class: r.name ? '' : 'open', onchange: (e) => { checkpoint(); r.name = e.target.value.replace(/\s+/g, ' ').trim(); show(); } })),
+        h('th', { scope: 'row' }, h('input', { type: 'text', maxlength: '200', autocomplete: 'off', value: r.name, 'data-key': 'name ' + i, 'aria-label': 'Stop name, row ' + (i + 1), class: r.name ? '' : 'open', onchange: (e) => { checkpoint(); r.name = e.target.value.replace(/\s+/g, ' ').trim(); delete r.key; show(); } })),
         r.cells.map((c, n) => timeCell(c, i, n)),
         h('td', null, btn('×', () => dropRow(i), { 'aria-label': 'Remove row ' + (i + 1) + (r.name ? ', ' + r.name : ''), title: 'Remove this row', 'data-key': 'droprow ' + i, disabled: g.rows.length < 3 }))))));
     const panel = () => {
@@ -371,11 +372,13 @@
   /* ---------- 3. details ---------- */
   const isLine = (label) => /^(?:linjanumero|linja|linje|line|route|linia|linka|linie)(?:\s|$)/i.test(label);
   const newService = (n, more) => ({ read: '', legend: '', id: 'S' + n, days: [0, 0, 0, 0, 0, 0, 0], start: '', end: '', add: '', drop: '', ...more });
+  // One printed name can stand for two real stops, for example one in each direction. Matching then gives rows a key.
+  const stopKey = (r) => r.key || r.name;
   function startDetails() {
-    const g = S.grid, old = S.details, names = [...new Set(g.rows.map((r) => r.name))];
+    const g = S.grid, old = S.details, names = [...new Set(g.rows.map(stopKey))];
     const d = old || { agency: { id: '', name: '', url: '', zone: '' }, routes: [], services: [], stops: {}, trips: [], checked: false };
     d.names = names;
-    for (const n of names) if (!Object.hasOwn(d.stops, n)) d.stops[n] = { id: '', name: n, lat: '', lon: '' };
+    for (const n of names) if (!Object.hasOwn(d.stops, n)) d.stops[n] = { id: '', name: g.rows.find((r) => stopKey(r) === n).name, lat: '', lon: '' };
     const key = JSON.stringify(g.columns);
     if (d.key !== key) {
       Object.assign(d, { key, routes: [], services: [], checked: false });
@@ -495,8 +498,8 @@
         h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Trips' }, h('table', null, head(['Trip', 'First time', 'In the PDF', 'Line', 'Service']),
           h('tbody', null, d.trips.map((t, n) => h('tr', null, h('td', null, trip(n)), h('td', null, firstTime(n)), h('td', null, S.grid.columns[n].labels.map((l) => l.text).join(' · ') || '–'), choice('Line', t, 'route', d.routes, 'Line', n), choice('Service', t, 'service', d.services, 'Service', n))))))),
       h('h3', null, 'Stops'),
-      h('p', null, 'Use the IDs and coordinates from your own stop list. Without one, create temporary IDs and place the stops on the map later.'),
-      h('div', { class: 'pdf-actions' }, btn('Create temporary IDs where empty', () => {
+      h('p', null, 'Use the IDs and coordinates from your own stop list or from a GTFS feed that you already have. Without them, create temporary IDs and place the stops on the map later.'),
+      h('div', { class: 'pdf-actions' }, btn('Match stops to a GTFS feed', matchStops, { class: 'primary' }), S.matched && btn('Undo matching', () => { d.stops = S.matched.stops; S.grid = S.matched.grid; S.matched = null; startDetails(); show(); statusText('Restored the stops from before matching.'); }), btn('Create temporary IDs where empty', () => {
         S.edited = true;
         const taken = new Set(d.names.map((n) => d.stops[n].id.trim()));
         let k = 0;
@@ -508,6 +511,33 @@
       readAny(d) && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: d.checked, 'data-key': 'checked', onchange: (e) => { d.checked = e.target.checked; changed(); } }), 'I compared the lines, days and dates read from the PDF with the original.'),
       foot,
     ] };
+  }
+
+  function matchStops() {
+    const d = S.details, g = S.grid, mine = S, at = new Map(d.names.map((n, i) => [n, i]));
+    const minute = (c) => { const t = PdfTable.seconds(c.value); return t === null ? null : Math.floor(t / 60) % 1440; };
+    StopMatcher.start({
+      title: S.book.file, back: () => { if (S === mine) show(true); },
+      entries: d.names.map((n) => ({ name: g.rows.find((r) => stopKey(r) === n).name, id: d.stops[n].id.trim(), lat: d.stops[n].lat.trim(), lon: d.stops[n].lon.trim() })),
+      rows: g.rows.map((r) => ({ entry: at.get(stopKey(r)), cells: r.cells.map(minute) })),
+      trips: d.trips.map((t) => t.route), lines: d.routes.map((r) => ({ id: r.id, short: r.short })),
+      apply: (changes, useNames) => {
+        if (S !== mine) return;
+        S.matched = { stops: JSON.parse(JSON.stringify(d.stops)), grid: JSON.parse(JSON.stringify(g)) };
+        S.edited = true;
+        for (const { entry, parts } of changes) {
+          const key = d.names[entry], old = d.stops[key];
+          parts.forEach(({ rows, stop }, n) => {
+            if (!stop) return;
+            let own = key;
+            if (n) { let k = 2; while (Object.hasOwn(d.stops, own = key + ' (' + k + ')')) k++; for (const i of rows) g.rows[i].key = own; }
+            d.stops[own] = { id: stop.id, name: useNames ? stop.name : old.name, lat: stop.lat || old.lat, lon: stop.lon || old.lon };
+          });
+        }
+        startDetails();
+        show(true);
+      },
+    });
   }
 
   /* ---------- details file ---------- */
@@ -586,7 +616,7 @@
       Stops: [[...schema.Stops], ...d.names.map((n) => trim([d.stops[n].id, d.stops[n].name, d.stops[n].lat, d.stops[n].lon]))],
       Routes: [[...schema.Routes], ...routes.map((r) => [r.id.trim(), r.short.trim(), '3'])],
       'Service dates': [['service_id', 'date', 'exception_type'], ...single],
-      Times: [['Stop ID', 'Stop', ...g.columns.map((_, n) => trip(n))], ...g.rows.map((r) => [...trim([d.stops[r.name].id, d.stops[r.name].name]), ...r.cells.map((c) => c.value)])],
+      Times: [['Stop ID', 'Stop', ...g.columns.map((_, n) => trip(n))], ...g.rows.map((r) => [...trim([d.stops[stopKey(r)].id, d.stops[stopKey(r)].name]), ...r.cells.map((c) => c.value)])],
       Trips: [[...schema.Trips], ...d.trips.map((t, n) => trim([trip(n), d.routes[t.route].id, d.services[t.service].id]))],
     };
     if (weekly.length) book.Calendar = [[...schema.Calendar], ...weekly.map((s) => [s.id.trim(), ...s.days.map(String), s.start, s.end])];

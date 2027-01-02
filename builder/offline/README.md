@@ -9,8 +9,9 @@ It is separate from the local Python app in the parent folder. That app has its 
 1. Choose an `.xlsx` file, a text-based PDF timetable, or a synthetic sample. For a PDF, see [PDF timetables](#pdf-timetables).
 2. Review the mapping. Sheets, header rows and columns are detected from English, Polish and Finnish names; you can change each choice. The file does not have to follow the Builder template.
 3. Fix the cells that the built-in checks list.
-4. Optionally open the map editor to move stops, reorder them and add route shapes.
-5. Download the GTFS ZIP or an edited Excel copy.
+4. Optionally fill in stop IDs and positions from a GTFS feed that you already have. See [Stop matching](#stop-matching).
+5. Optionally open the map editor to move stops, reorder them and add route shapes.
+6. Download the GTFS ZIP or an edited Excel copy.
 
 The built-in checks cover the Builder format only. Run a full GTFS validator before you publish a feed.
 
@@ -20,7 +21,7 @@ Select **Choose PDF timetable**. The PDF must contain real text, with stops in r
 
 1. **Choose tables.** Each table shows its stops and times. You can choose several, for example both directions. Tables with the same stops in the same order are joined as more trips; other tables are added as more rows.
 2. **Check times.** Times are placed by their position on the page, so an empty cell stays in its own column. You decide what to do with every empty cell, sign, unclear position, unreadable value and trip past midnight. You cannot continue while a question is open.
-3. **Add details.** A PDF does not contain agency data, stop IDs or coordinates. Type them, or download the details file, fill it in with Excel and load it again. Days, dates and line numbers found in the PDF are filled in, but you must confirm them.
+3. **Add details.** A PDF does not contain agency data, stop IDs or coordinates. Type them, download the details file, fill it in with Excel and load it again, or [match the stops](#stop-matching) to a GTFS feed. Days, dates and line numbers found in the PDF are filled in, but you must confirm them.
 4. **Open in the editor.** From here it works like an Excel import: checks, corrections, map, Excel copy and GTFS ZIP. Export stays blocked while something is missing or wrong.
 
 What to know:
@@ -32,6 +33,32 @@ What to know:
 - **Public holidays and school days are not known.** Add or remove single dates.
 - **Buses only.** Train timetables may be readable, but the Builder cannot export them as trains.
 - **Limits:** 20 MiB, 200 pages, 20 seconds for each step, 128 trips.
+
+## Stop matching
+
+Select **Match stops to a GTFS feed**, either in the PDF details or next to the validation results of an open workbook. Then choose a GTFS ZIP. The feed is read on your device.
+
+**What is filled in automatically.** A stop is selected for you only if all of this is true:
+
+- Its full name is equal, including the platform. Upper and lower case and signs such as `*` do not matter; `ä` and `a` are different.
+- It is the only such stop on the timetable's own line, in the timetable's own stop order. This also separates the two sides of a road.
+- At least half of the times agree with the feed, and no other platform of the same place fits better.
+- The timetable has no ID or position of its own. IDs such as `TMP01`, which the page created, count as empty.
+
+**What you decide.** Everything else is listed with its evidence and the possible stops. You can also search the whole feed or leave a stop empty. In particular:
+
+- **A stop with the same name that the line does not use is a conflict**, not a match. The printed platform may be out of date.
+- If one printed name stands for different platforms, for example one in each direction, you can choose for each row.
+- Existing IDs and positions stay as they are unless you choose otherwise.
+
+GTFS export stays blocked while a stop has no ID or position. **Undo** restores the state before matching. Times, stop order and other sheets do not change. Stop names change only if you select that option.
+
+What to know:
+
+- **Choose the line** if the page cannot find it. Without a line, or with a single `stops.txt`, nothing is selected automatically.
+- **Agreement is not proof.** The feed may be older or newer than the timetable, and times are compared without regard to the day. Check the result on the map.
+- **Refused:** damaged, password-protected or ZIP64 files, several feeds in one ZIP, and text that is not UTF-8. Rows with a wrong number of columns and repeated stop IDs are ignored and reported.
+- **Limits:** 300 MiB for the ZIP, 300,000 stops, 3 GB for `stop_times.txt`, 120 seconds for each step. Only stops, routes, trips and stop times are read.
 
 ## Map editor and route shapes
 
@@ -64,10 +91,10 @@ It also embeds the XML parser [sax](https://github.com/isaacs/sax-js) 1.6.1, und
 
 ## Checks
 
-The PDF import is built from [pdf/](pdf): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
+The PDF import and the stop matching are built from [pdf/](pdf) and [match/](match): run `npm ci --ignore-scripts`, `npm test` and `npm run build` there. The rest of `index.html` is a finished build. Its SHA-256 is pinned in `builder/test_offline_page.py`; update the hash there together with the file.
 
 ```powershell
 uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offline-qa
 ```
 
-This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py`. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
+This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
