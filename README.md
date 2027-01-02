@@ -206,3 +206,7 @@ The offline tests cover calendars and exceptions, overnight times, frequencies, 
 - **[Helsinki demo](https://datawarsaw.github.io/transitlens/):** Contains data from [Helsinki Region Transport (HSL) Open Data](https://www.hsl.fi/en/hsl/open-data), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). TransitLens compares and aggregates the source timetable. The demo is a published snapshot, not a live operations map.
 - **[Weekly demo workflow](https://github.com/datawarsaw/transitlens/actions/workflows/weekly-hsl-demo.yml):** Intended to compare the previous cached HSL ZIP with a distinct newer ZIP using representative weekdays. If there is no distinct cached snapshot, it compares a representative weekday and Saturday from the same feed instead. Check the report's dates and hashes to distinguish these cases; the last published report can remain online if a refresh fails.
 - **Your own data:** Check the source terms before publishing feeds, reports, or exports. Pass `--attribution "Data from <publisher> (<source URL>), licensed under <license>; compared and aggregated by TransitLens."` to include proper credit in the report and GeoJSON metadata. Preserve any additional attribution required by the publisher.
+
+## Made by
+
+TransitLens is a [Warsaw Digital Studio](https://wds.quest/transitlens/) project, maintained by [Michał Domaradzki](https://domaradzki.com.pl/).
