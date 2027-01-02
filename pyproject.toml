@@ -9,6 +9,8 @@ description = "Deterministic GTFS Schedule version-diff engine, CLI, and read-on
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+authors = [{ name = "TransitLens Contributors" }]
+maintainers = [{ name = "Michał Domaradzki" }]
 requires-python = ">=3.10"
 dependencies = [
     "duckdb>=1.2.0",
@@ -27,7 +29,8 @@ transitlens = "transitlens.cli:main"
 geoquery-mcp = "geoquery_mcp.server:main"
 
 [project.urls]
-Homepage = "https://github.com/datawarsaw/transitlens"
+Homepage = "https://wds.quest/transitlens/"
+Demo = "https://transitlens.wds.quest/"
 Repository = "https://github.com/datawarsaw/transitlens"
 Issues = "https://github.com/datawarsaw/transitlens/issues"
 
