@@ -1,0 +1,10 @@
+# Optional: only for comparing with an earlier feed. Validation and export do not need it.
+# Exact runtime versions for a pip install. Keep in step with uv.lock.
+-r requirements.txt
+duckdb==1.5.6; python_version < "3.11"
+duckdb==2.0.1; python_version >= "3.11"
+pydantic==2.14.4
+pydantic-core==2.50.5
+annotated-types==0.8.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5

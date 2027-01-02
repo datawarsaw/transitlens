@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "transitlens"
-version = "0.1.0"
+version = "0.1.1rc1"
 description = "Deterministic GTFS Schedule version-diff engine, CLI, and read-only GeoQuery MCP server."
 readme = "README.md"
 license = "Apache-2.0"
@@ -19,7 +19,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# builder/ runs from a source checkout and is not part of the wheel.
+builder = [
+    "openpyxl>=3.1.5,<4",
+    "tzdata>=2025.1",
+]
 dev = [
+    "transitlens[builder]",
     "pytest>=8.0.0",
     "truststore>=0.10.0",
 ]
@@ -37,6 +43,19 @@ Issues = "https://github.com/datawarsaw/transitlens/issues"
 [tool.hatch.build.targets.wheel]
 packages = ["src/transitlens", "src/geoquery_mcp"]
 
+[tool.hatch.build.targets.sdist]
+# An allow list: a new top-level folder is not packaged until it is named here.
+only-include = [
+    "src", "tests", "builder", "scripts", "wds", "site", "docs", ".github",
+    ".gitattributes", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
+    "SECURITY.md", "uv.lock",
+]
+# Nested dependency and scratch folders; hatchling reads only the root .gitignore.
+exclude = [
+    "node_modules", "__pycache__", "*.py[cod]", ".venv", ".pytest_cache", "pytest-of-*",
+    "playwright-report", "test-results", ".wrangler", "*.log",
+]
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "builder"]
 pythonpath = ["src", "."]

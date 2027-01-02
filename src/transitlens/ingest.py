@@ -213,19 +213,31 @@ def _load_csv_table(con: duckdb.DuckDBPyConnection, schema: str, table: str, pat
     if not headers:
         raise GTFSSchemaError(f"Empty GTFS CSV file: {path.name}")
     sql_path = str(path).replace("'", "''")
-    con.execute(
-        f"""
-        CREATE TABLE {schema}.{table} AS
-        SELECT * FROM read_csv(
-            '{sql_path}',
-            header=true,
-            all_varchar=true,
-            ignore_errors=false,
-            null_padding=true,
-            strict_mode=false
-        )
-        """
-    )
+    # State the GTFS dialect: when DuckDB guesses it, "Via ""Old"", north" can split at the comma.
+    # With null_padding, only the slower sequential reader accepts line breaks inside quotes.
+    for parallel in ("true", "false"):
+        try:
+            con.execute(
+                f"""
+                CREATE TABLE {schema}.{table} AS
+                SELECT * FROM read_csv(
+                    '{sql_path}',
+                    header=true,
+                    delim=',',
+                    quote='"',
+                    escape='"',
+                    all_varchar=true,
+                    ignore_errors=false,
+                    null_padding=true,
+                    strict_mode=false,
+                    parallel={parallel}
+                )
+                """
+            )
+            break
+        except duckdb.Error:
+            if parallel == "false":
+                raise
     return headers
 
 

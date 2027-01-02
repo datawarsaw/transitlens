@@ -14,6 +14,7 @@ def render_interactive_report(
 ) -> str:
     """Render a complete HTML document with inert JSON and no remote resources."""
     s, p = report.summary, report.parameters
+    mode = "Same snapshot" if report.feed_a.sha256 == report.feed_b.sha256 else "Different snapshots"
     feeds = "".join(
         f"<div><strong>Feed {key} · {escape(feed.label)}</strong><br>"
         f"{escape(date)} · SHA-256 <code>{escape(feed.sha256[:12])}</code></div>"
@@ -76,6 +77,7 @@ def render_interactive_report(
 <header><div class="wrap">
 <b>TRANSITLENS / GTFS</b>
 <h1>Scheduled service comparison</h1>
+<p>{mode} · comparison by service date</p>
 <div class="feeds">{feeds}</div>
 <p>Date resolution mode · {escape(p.date_resolution_mode)}</p>
 </div></header>

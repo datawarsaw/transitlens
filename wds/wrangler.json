@@ -1,0 +1,15 @@
+{
+  "name": "wds-transitlens",
+  "main": "index.js",
+  "compatibility_date": "2026-11-26",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{"pattern": "transitlens.wds.quest", "custom_domain": true}],
+  "assets": {
+    "directory": "../out/wds",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": ["/", "/home/", "/builder/"]
+  }
+}

@@ -33,9 +33,138 @@ jobs:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
       - name: Install project and dev dependencies
-        run: uv sync --extra dev
-      - name: Run tests
-        run: uv run --no-sync pytest -v
+        run: uv sync --locked --extra dev
+      - name: Core tests
+        run: uv run --no-sync pytest tests -v --junitxml=out/test-reports/core.xml
+      - name: Builder tests
+        if: success() || failure()
+        run: uv run --no-sync pytest builder -v -rs --junitxml=out/test-reports/builder.xml
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: out/test-reports/
+          if-no-files-found: error
+
+  builder:
+    name: Builder QA (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+    env:
+      VALIDATOR_VERSION: "9.0.1" # scripts/qa_builder.py pins the matching SHA-256.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Europe/Paris from a clean requirements.txt install
+        run: >
+          uv run --isolated --no-project --python "${{ matrix.python-version }}"
+          --with-requirements builder/requirements.txt
+          python scripts/qa_builder.py --timezone-only
+      - name: Install project and dev dependencies
+        run: uv sync --locked --extra dev
+      - name: Download MobilityData GTFS Validator
+        run: >
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gtfs-validator-cli.jar"
+          "https://github.com/MobilityData/gtfs-validator/releases/download/v${VALIDATOR_VERSION}/gtfs-validator-${VALIDATOR_VERSION}-cli.jar"
+      - name: Export, inspect and validate both sample feeds
+        run: >
+          uv run --no-sync python scripts/qa_builder.py
+          --out-dir out/builder-qa
+          --validator-jar "$RUNNER_TEMP/gtfs-validator-cli.jar"
+      - name: Export, compare and validate the network sample
+        run: >
+          uv run --no-sync python scripts/qa_network.py
+          --out-dir out/builder-qa/network
+          --validator-jar "$RUNNER_TEMP/gtfs-validator-cli.jar"
+      - name: Run the synthetic operator trial and validate its feeds
+        run: uv run --no-sync python scripts/qa_operator.py "$RUNNER_TEMP/gtfs-validator-cli.jar"
+      - name: Upload feeds, reports and hashes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: builder-qa-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: out/builder-qa/
+          if-no-files-found: error
+      - name: Upload operator trial files
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: operator-qa-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: out/operator/
+          if-no-files-found: error
+
+  offline:
+    name: Offline builder browser QA
+    runs-on: ubuntu-latest
+    # Validator suite plus three browsers; the browser install alone can take several minutes.
+    timeout-minutes: 30
+    env:
+      VALIDATOR_VERSION: "9.0.1" # scripts/qa_builder.py pins the matching SHA-256.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install project and dev dependencies
+        run: uv sync --locked --extra dev
+      - name: Download MobilityData GTFS Validator
+        run: >
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gtfs-validator-cli.jar"
+          "https://github.com/MobilityData/gtfs-validator/releases/download/v${VALIDATOR_VERSION}/gtfs-validator-${VALIDATOR_VERSION}-cli.jar"
+      - name: Test the PDF import, stop matching, feed update, route editor, Timetable Studio and Vehicle Blocks, and rebuild them from the pinned packages
+        working-directory: builder/offline/pdf
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run check
+      - name: Import, map, fix, export and validate in Chrome with the network off
+        run: >
+          uv run --no-sync --with playwright==1.64.0 python scripts/qa_offline.py
+          --out-dir out/offline-qa
+          --validator-jar "$RUNNER_TEMP/gtfs-validator-cli.jar"
+      - name: Exercise local Builder in Chrome, Firefox and WebKit
+        run: |
+          uv run --no-sync --with playwright==1.64.0 playwright install --with-deps firefox webkit
+          uv run --no-sync --with playwright==1.64.0 python scripts/qa_regression.py
+      - name: Upload three-browser regression downloads, screenshots and report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: builder-browser-regression
+          path: out/regression/
+          if-no-files-found: error
+      - name: Upload downloads, screenshots and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: offline-builder-qa
+          path: out/offline-qa/
+          if-no-files-found: error
 
   build:
     name: Build and smoke-test wheel
@@ -52,15 +181,36 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      # Reproduce a developer checkout: installed dependencies and test scratch must not be packaged.
+      - name: Install the PDF bundle dependencies and plant test scratch
+        run: |
+          (cd builder/offline/pdf && npm ci --ignore-scripts --no-audit --no-fund)
+          mkdir -p pytest-of-ci out
+          echo planted > pytest-of-ci/scratch.txt
+          echo planted > out/scratch.txt
       - name: Build sdist and wheel
         run: uv build --no-sources
-      - name: Check that the wheel ships the license
+      - name: Check distribution contents, sizes and hashes
         run: |
-          python3 -m zipfile -l dist/*.whl
-          python3 -m zipfile -l dist/*.whl | grep -q "licenses/LICENSE"
-      - name: Import and run the installed wheel outside the source tree
+          mkdir -p out/dist-report
+          python3 scripts/check_dist.py dist/*.whl dist/*.tar.gz | tee out/dist-report/check.txt
+          python3 -m zipfile -l dist/*.whl > out/dist-report/wheel.txt
+          tar -tzf dist/*.tar.gz > out/dist-report/sdist.txt
+          grep -q "licenses/LICENSE" out/dist-report/wheel.txt
+      - name: Smoke-test the CLI and seven MCP tools from the installed wheel
         run: |
           wheel="$(realpath dist/*.whl)"
+          script="$(realpath scripts/smoke_dist.py)"
+          report="$(realpath out/dist-report)/smoke.txt"
           cd "$RUNNER_TEMP"
-          uv run --isolated --no-project --with "$wheel" transitlens --help
-          uv run --isolated --no-project --with "$wheel" python -c "from geoquery_mcp.server import create_server; create_server('.')"
+          uv run --isolated --no-project --with "$wheel" python "$script" | tee "$report"
+      - name: Upload distribution report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distribution-report
+          path: out/dist-report/
+          if-no-files-found: error

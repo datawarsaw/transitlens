@@ -1,0 +1,110 @@
+name: Stage WDS after CI or weekly Pages
+on:
+  workflow_run:
+    workflows: [CI, Weekly HSL Demo]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_version:
+        description: Worker version ID to restore (recovery only)
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wds-transitlens
+  cancel-in-progress: false
+jobs:
+  prepare:
+    # No page_build trigger: a GITHUB_TOKEN push or build never raises it. The stage step waits for Pages.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      main: ${{ steps.stage.outputs.main }}
+      pages: ${{ steps.stage.outputs.pages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Require current main and successful push CI for this SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          test "$sha" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          test success = "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&head_sha=$sha&per_page=1" --jq '.workflow_runs[0].conclusion')"
+      - name: Wait for Pages and stage the assets
+        id: stage
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/gh-pages
+          python3 scripts/stage_wds.py stage --wait 900 | tee manifest.json
+          echo "main=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "pages=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: wds-${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}
+          path: |
+            out/wds
+            manifest.json
+          if-no-files-found: warn
+
+  publish:
+    # WDS_ENABLED stays unset until the owner accepts the candidate. The production
+    # environment holds the Cloudflare credentials and the required reviewers.
+    needs: prepare
+    if: vars.WDS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.main }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wds-${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}
+      - name: Recheck main, CI and gh-pages after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_SHA: ${{ needs.prepare.outputs.main }}
+          PAGES_SHA: ${{ needs.prepare.outputs.pages }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$MAIN_SHA"
+          test "$MAIN_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          test success = "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&head_sha=$MAIN_SHA&per_page=1" --jq '.workflow_runs[0].conclusion')"
+          test "$PAGES_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/gh-pages" --jq .sha)"
+      - name: Deploy, verify and roll back on failure
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WDS_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.WDS_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: python3 scripts/stage_wds.py publish --assets out/wds
+
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore the recorded Worker version
+        env:
+          VERSION: ${{ inputs.rollback_version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WDS_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.WDS_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: python3 scripts/stage_wds.py rollback "$VERSION"
