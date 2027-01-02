@@ -2,20 +2,26 @@
 
 import base64
 import hashlib
+import html
 import json
 import re
 import unittest
 from pathlib import Path
 
 OFFLINE = Path(__file__).resolve().parent / "offline"
-SHA256 = "ae902c423a5c549da43b3838c7df1bd80f5a4093a820dfe3bca716b7cedcbd7c"
+SHA256 = "a473e7bb672d2036ed485db30c32e80392cb378aec54e4337ff3b4cee7e2efa0"
 
 
 class OfflinePageTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.raw = (OFFLINE / "index.html").read_bytes()
-        cls.page = cls.raw.decode("utf-8")
+        # The bundled PDF.js worker is checked separately: it contains unused loading code, which the page's policy blocks.
+        page = cls.raw.decode("utf-8")
+        found = re.findall(r'<script type="text/plain" id="pdf-worker">(.*?)</script>', page, re.DOTALL)
+        assert len(found) == 1
+        cls.worker = found[0]
+        cls.page = page.replace(cls.worker, "")
 
     def test_is_the_reviewed_build(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(), SHA256)
@@ -31,12 +37,28 @@ class OfflinePageTest(unittest.TestCase):
         self.assertEqual(len(icons), 1)
         page = self.page.replace(icons[0], "")
         self.assertEqual(re.findall(r"<(?:link|img|iframe|object|embed|base)\b|<script[^>]*\ssrc|@import|\burl\(", page), [])
-        self.assertIn("connect-src 'none'", page)
+        self.assertIn("connect-src 'none'; worker-src blob:;", page)
 
     def test_includes_the_sax_license(self):
         text = (OFFLINE / "LICENSE-sax.md").read_text(encoding="utf-8").strip()
         self.assertIn("Blue Oak Model License", text)
         self.assertIn(text, self.page)
+
+    def test_includes_the_pdf_reader_licenses(self):
+        text = (OFFLINE / "LICENSE-pdfjs.txt").read_text(encoding="utf-8").strip()
+        for name in ("PDF.js (pdfjs-dist) 6.5.438", "Apache License", "Denis Pushkarev"):
+            self.assertIn(name, text)
+        self.assertIn(text, html.unescape(self.page))
+
+    def test_pdf_reader_is_the_pinned_version(self):
+        package = json.loads((OFFLINE / "pdf" / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(package["devDependencies"], {"esbuild": "0.28.2", "pdfjs-dist": "6.5.438"})
+        self.assertIn('"6.5.438"', self.worker)
+        self.assertNotIn("<!--", self.worker)
+
+    def test_pdf_sources_are_embedded_unchanged(self):
+        for name in ("pdf-table.js", "pdf-import.js", "pdf-import.css"):
+            self.assertIn((OFFLINE / "pdf" / name).read_text(encoding="utf-8").strip(), self.page, name)
 
     def test_embedded_downloads_match_their_hashes(self):
         samples = json.loads(re.search(r"^const data=(\{.*\});?$", self.page, re.MULTILINE).group(1))
