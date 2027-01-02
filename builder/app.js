@@ -637,6 +637,7 @@
     state.validateSubView = state.issues.length > 0 ? 'issues' : 'passed';
     state.exportSubView = 'review';
     state.errorBanner = null;
+    resetComparison();
   }
 
   async function runValidation({ targetSubView = null } = {}) {
@@ -680,6 +681,7 @@
     const originalVal = getCellValue(state.originalWorkbook, sheet, rowIdx, colIdx);
     const cleanVal = String(newValue);
 
+    invalidateComparison();
     setCellValue(state.workbook, sheet, rowIdx, colIdx, cleanVal);
     const key = changeKey(sheet, cellRef);
     if (cleanVal === originalVal) {
@@ -711,6 +713,7 @@
     if (!state.originalWorkbook || state.busy || !(await confirmDiscard())) return;
     state.workbook = cloneWorkbook(state.originalWorkbook);
     state.changes.clear();
+    invalidateComparison();
     await runValidation({ targetSubView: 'editor' });
   }
 
@@ -815,6 +818,7 @@
     state.showChangesPanel = false;
     state.lastDownload = null;
     elFileInput.value = '';
+    resetComparison();
     render();
   }
 
@@ -874,7 +878,7 @@
     if (!state.workbook || !state.summary) {
       elSummaryBar.appendChild(
         el('span', {
-          text: 'Upload a local .xlsx timetable or start with a sample workbook. All processing runs locally in memory.',
+          text: 'Upload a local .xlsx timetable or start with a sample workbook. All processing runs on this computer.',
         })
       );
       return;
@@ -994,7 +998,7 @@
       el('h2', { className: 'dropzone-title', text: 'Drop an .xlsx workbook here or browse your files' }),
       el('p', {
         className: 'dropzone-desc',
-        text: '5 required sheets: Agency, Stops, Routes, Service dates, and Times. Trips and Calendar are optional. Processed in memory without saving to disk.',
+        text: '5 required sheets: Agency, Stops, Routes, Service dates, and Times. Trips and Calendar are optional. Processed on this computer only.',
       }),
       el('div', { className: 'dropzone-actions' }, [
         el('button', {
@@ -1176,7 +1180,7 @@
       ),
       el('div', {
         className: 'sidebar-note',
-        text: 'Localhost only (127.0.0.1). Uploaded workbooks stay strictly in memory and are never written to disk.',
+        text: 'Localhost only (127.0.0.1). Workbooks stay in memory, except that an optional comparison uses local temporary files and deletes them when it ends.',
       }),
     ];
     elSidebar.replaceChildren(...sidebarChildren);
@@ -2217,6 +2221,304 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Optional comparison with a previous version (step 04)
+  // ---------------------------------------------------------------------------
+  // Independent of state.busy, so a slow or failed comparison never blocks the export.
+  const elCompare = document.getElementById('compare-panel');
+  const elCompareForm = document.getElementById('compare-form');
+  const elCompareFile = document.getElementById('compare-file');
+  const elCompareDate = document.getElementById('compare-date');
+  const elCompareSubmit = document.getElementById('compare-submit');
+  const elCompareClear = document.getElementById('compare-clear');
+  const elCompareStatus = document.getElementById('compare-status');
+  const elCompareError = document.getElementById('compare-error');
+  const elCompareResults = document.getElementById('compare-results');
+  const MAX_COMPARE_ROWS = 50;
+
+  let compareRequest = null; // AbortController of the running comparison
+  let compareDateChosen = false; // false while the date is only our suggestion
+
+  function setCompareFieldError(input, message) {
+    const error = document.getElementById(`${input.id}-error`);
+    error.textContent = message || '';
+    error.hidden = !message;
+    input.setAttribute('aria-invalid', String(Boolean(message)));
+    input.setAttribute('aria-describedby', `${message ? `${input.id}-error ` : ''}${input.id}-hint`);
+  }
+
+  function setCompareError(message) {
+    elCompareError.textContent = message || '';
+    elCompareError.hidden = !message;
+  }
+
+  // Drops the result and any running request. Call it whenever an input of the comparison changes.
+  function invalidateComparison() {
+    const hadResult = Boolean(compareRequest) || elCompareResults.hasChildNodes();
+    if (compareRequest) compareRequest.abort();
+    compareRequest = null;
+    elCompareSubmit.textContent = 'Compare';
+    elCompareSubmit.removeAttribute('aria-disabled');
+    elCompareResults.replaceChildren();
+    setCompareError('');
+    elCompareStatus.textContent = hadResult ? 'The inputs changed. Compare again to see current results.' : '';
+  }
+
+  function resetComparison() {
+    invalidateComparison();
+    elCompareStatus.textContent = '';
+    elCompareForm.reset();
+    compareDateChosen = false;
+    setCompareFieldError(elCompareFile, '');
+    setCompareFieldError(elCompareDate, '');
+    renderCompare();
+  }
+
+  // First date on which a service with trips runs, as YYYY-MM-DD. Removed dates are skipped.
+  function suggestedCompareDate() {
+    const withTrips = new Set((state.summary.services || []).filter((s) => s.tripCount > 0).map((s) => s.id));
+    const added = [];
+    const removed = new Set();
+    for (const [id, raw, type] of (state.workbook['Service dates'] || []).slice(1)) {
+      if (type === '2') removed.add(`${id}/${raw}`);
+      else if (withTrips.has(id)) added.push(raw);
+    }
+    let first = added.sort()[0] || '';
+    for (const service of state.summary.services || []) {
+      const match = /^(\d{4})(\d{2})(\d{2})$/.exec(service.startDate || '');
+      if (!service.weekdays || !match || !withTrips.has(service.id)) continue;
+      const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      for (;;) {
+        const raw = day.toISOString().slice(0, 10).replaceAll('-', '');
+        if (raw > service.endDate || (first && raw >= first)) break;
+        if (service.weekdays[(day.getUTCDay() + 6) % 7] && !removed.has(`${service.id}/${raw}`)) {
+          first = raw;
+          break;
+        }
+        day.setUTCDate(day.getUTCDate() + 1);
+      }
+    }
+    return /^\d{8}$/.test(first) ? `${first.slice(0, 4)}-${first.slice(4, 6)}-${first.slice(6)}` : '';
+  }
+
+  function renderCompare() {
+    elCompare.hidden = !(state.step === 4 && state.exportSubView === 'review' && state.valid && state.workbook);
+    if (elCompare.hidden) return;
+    if (!compareDateChosen) elCompareDate.value = suggestedCompareDate();
+    document.getElementById('compare-file-hint').textContent =
+      `GTFS .zip or valid Builder .xlsx, up to ${formatBytes(state.serverHealth.maxUploadBytes)}.`;
+    document.getElementById('compare-date-hint').textContent = `This workbook: ${serviceLabel(state.summary)}.`;
+    elCompareClear.hidden = !(elCompareFile.files.length || compareDateChosen);
+  }
+
+  function compareFileProblem(file) {
+    const max = state.serverHealth.maxUploadBytes;
+    if (!file) return 'Choose a previous GTFS .zip or Builder .xlsx.';
+    if (!/\.(zip|xlsx)$/i.test(file.name)) return 'Choose a .zip or .xlsx file.';
+    if (file.size === 0) return 'This file is empty. Choose another file.';
+    if (file.size > max) return `This file is over the ${formatBytes(max)} limit. Choose a smaller file.`;
+    return '';
+  }
+
+  function readBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.onerror = () => reject(new Error('The previous version could not be read. Choose the file again.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function formatDelta(delta) {
+    if (delta === 0) return '0';
+    return `${delta > 0 ? '+' : '\u2212'}${Math.abs(delta).toLocaleString('en-GB')}`;
+  }
+
+  // rows: [{ label, before, after, delta }]; label is a list of cell texts.
+  function compareTable(caption, headers, rows) {
+    const body = el('tbody');
+    const show = (count) =>
+      body.replaceChildren(
+        ...rows.slice(0, count).map((row) =>
+          el('tr', {}, [
+            ...row.label.map((text, i) => el(i === 0 ? 'th' : 'td', i === 0 ? { scope: 'row', text } : { text })),
+            el('td', { className: 'num', text: row.before.toLocaleString('en-GB') }),
+            el('td', { className: 'num', text: row.after.toLocaleString('en-GB') }),
+            el('td', {
+              className: `num compare-delta${row.delta > 0 ? ' is-up' : row.delta < 0 ? ' is-down' : ''}`,
+              text: formatDelta(row.delta),
+            }),
+          ])
+        )
+      );
+    show(MAX_COMPARE_ROWS);
+    const wrap = el('div', { className: 'light-table-wrap' }, [
+      el('table', { className: 'light-table compare-table' }, [
+        el('caption', { className: 'sr-only', text: caption }),
+        el('thead', {}, el('tr', {}, [
+          ...headers.map((text) => el('th', { scope: 'col', text })),
+          ...['Before', 'After', 'Change'].map((text) => el('th', { scope: 'col', className: 'num', text })),
+        ])),
+        body,
+      ]),
+    ]);
+    if (rows.length <= MAX_COMPARE_ROWS) return [wrap];
+    const more = el('button', {
+      type: 'button',
+      className: 'btn btn-secondary btn-sm compare-more',
+      text: `Show all ${rows.length.toLocaleString('en-GB')} rows`,
+      onClick: () => {
+        show(rows.length);
+        const firstNew = body.rows[MAX_COMPARE_ROWS].cells[0];
+        firstNew.tabIndex = -1;
+        more.remove();
+        firstNew.focus();
+      },
+    });
+    return [wrap, more];
+  }
+
+  function compareChanges(kind, changes, sheet, nameHeader) {
+    const names = new Map((state.workbook[sheet] || []).slice(1).map((row) => [row[0], row[1]]));
+    const rows = [...changes]
+      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || (a.id < b.id ? -1 : 1))
+      .map((c) => ({ ...c, label: [c.id, names.has(c.id) ? names.get(c.id) || '—' : 'Not in this workbook'] }));
+    const title = `${kind} with a different number of departures (${rows.length.toLocaleString('en-GB')})`;
+    return [
+      el('h3', { className: 'compare-subtitle', text: title }),
+      ...(rows.length
+        ? compareTable(title, [`${kind.slice(0, -1)} ID`, nameHeader], rows)
+        : [el('p', { className: 'check-desc', text: 'None.' })]),
+    ];
+  }
+
+  function showComparison(data, baselineName) {
+    const day = formatServiceDate(data.date.replaceAll('-', ''));
+    const metrics = [['Trips', 'trips'], ['Departures', 'departures'], ['Stops served', 'stops'], ['Routes running', 'routes']];
+    const rows = metrics.map(([name, key]) => ({
+      label: [name],
+      before: data.before[key],
+      after: data.after[key],
+      delta: data.delta[key],
+    }));
+    const changed = rows.some((row) => row.delta !== 0) || data.routes.length > 0 || data.stops.length > 0;
+    const noService = data.before.departures === 0 && data.after.departures === 0;
+    let oneSided = '';
+    if (!noService && data.before.departures === 0) oneSided = baselineName;
+    if (!noService && data.after.departures === 0) oneSided = state.filename;
+    let status = `Service counts compared for ${day}: trips ${formatDelta(data.delta.trips)}, departures ${formatDelta(data.delta.departures)}.`;
+    if (noService) status = `Neither version has departures on ${day}. Choose another date.`;
+    else if (oneSided) status = `Warning: ${oneSided} has no departures on ${day}.`;
+    else if (!changed) status = `No change in service counts on ${day}. Times may still differ.`;
+
+    elCompareResults.replaceChildren(
+      ...(noService
+        ? []
+        : [
+            el('h3', { className: 'compare-subtitle', text: `Service counts on ${day}` }),
+            el('p', { className: 'check-desc compare-files', text: `Before: ${baselineName}. After: ${state.filename}${state.changes.size > 0 ? ', with your current edits' : ''}.` }),
+            oneSided
+              ? el('p', {
+                  className: 'warnings-box compare-files',
+                  text: `${oneSided} has no departures on this date, so the other version's service appears entirely as a change. The date may be outside its service period. Try a date that both versions cover.`,
+                })
+              : null,
+            ...compareTable(`Service counts on ${day}`, ['Measure'], rows),
+            ...(changed
+              ? [
+                  ...compareChanges('Routes', data.routes, 'Routes', 'Short name'),
+                  ...compareChanges('Stops', data.stops, 'Stops', 'Name'),
+                ]
+              : []),
+            el('p', {
+              className: 'compare-hint',
+              text: 'Service counts only. Departures are stop times, including the last stop of each trip. These results do not show whether times, stop order or other details are the same.',
+            }),
+          ].filter(Boolean))
+    );
+    elCompareStatus.textContent = status;
+  }
+
+  async function runComparison() {
+    if (compareRequest || !state.workbook || !state.valid) return;
+    const file = elCompareFile.files[0];
+    const date = elCompareDate.value;
+    const fileProblem = compareFileProblem(file);
+    const dateProblem = date ? '' : 'Choose a valid service date.';
+    invalidateComparison();
+    setCompareFieldError(elCompareFile, fileProblem);
+    setCompareFieldError(elCompareDate, dateProblem);
+    if (fileProblem || dateProblem) {
+      elCompareStatus.textContent = '';
+      (fileProblem ? elCompareFile : elCompareDate).focus();
+      return;
+    }
+
+    const request = new AbortController();
+    compareRequest = request;
+    // aria-disabled instead of disabled: the button keeps keyboard focus.
+    elCompareSubmit.setAttribute('aria-disabled', 'true');
+    elCompareSubmit.textContent = 'Comparing…';
+    elCompareStatus.textContent = 'Comparing versions…';
+    let failure = '';
+    try {
+      const baselineBase64 = await readBase64(file);
+      if (compareRequest !== request) return;
+      const res = await fetch('/api/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workbook: state.workbook, baselineBase64, baselineName: file.name, date }),
+        signal: request.signal,
+      }).catch(() => {
+        throw new Error('The local server did not respond. Check that it is still running, then try again.');
+      });
+      const data = await res.json().catch(() => null);
+      if (compareRequest !== request) return;
+      if (!res.ok || !data) {
+        throw new Error((data && data.error) || `The comparison failed (HTTP ${res.status}).`);
+      }
+      showComparison(data, file.name);
+    } catch (err) {
+      failure = err.message || 'The comparison failed.';
+    } finally {
+      // An aborted request was already cleaned up by invalidateComparison().
+      if (compareRequest === request) {
+        compareRequest = null;
+        elCompareSubmit.textContent = 'Compare';
+        elCompareSubmit.removeAttribute('aria-disabled');
+        if (failure) {
+          elCompareResults.replaceChildren();
+          elCompareStatus.textContent = '';
+          setCompareError(failure);
+        }
+      }
+    }
+  }
+
+  elCompareForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    runComparison();
+  });
+
+  elCompareFile.addEventListener('change', () => {
+    invalidateComparison();
+    const file = elCompareFile.files[0];
+    setCompareFieldError(elCompareFile, file ? compareFileProblem(file) : '');
+    renderCompare();
+  });
+
+  elCompareDate.addEventListener('input', () => {
+    compareDateChosen = true;
+    invalidateComparison();
+    setCompareFieldError(elCompareDate, '');
+    renderCompare();
+  });
+
+  elCompareClear.addEventListener('click', () => {
+    resetComparison();
+    elCompareFile.focus();
+  });
+
+  // ---------------------------------------------------------------------------
   // Master render & event bindings
   // ---------------------------------------------------------------------------
   // Panels are rebuilt on every render, so keyboard focus is put back by hand.
@@ -2284,6 +2586,7 @@
     } else if (state.step === 4) {
       renderStep4();
     }
+    renderCompare();
     restoreFocus();
   }
 

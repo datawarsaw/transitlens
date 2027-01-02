@@ -221,3 +221,26 @@ def test_cli_diff_invalid_time_window_returns_clean_error(tmp_path: Path, capsys
     assert rc == 1
     assert captured.err.startswith("Error: ")
     assert "Traceback" not in captured.err
+
+
+def test_quoted_text_does_not_shift_or_alter_columns(tmp_path: Path) -> None:
+    """Doubled quotes, commas and line breaks before an ID column once moved or broke the values."""
+    plain = base_synthetic_feed()
+    for number, text in enumerate(('"Via ""Old"", then north"', '"""Old"" town"', '"Two\nlines"', "a;b|c", "it's #1")):
+        feed = dict(plain)
+        header, *rows = plain["trips.txt"].splitlines()
+        feed["trips.txt"] = "\n".join([f"trip_headsign,{header}", *(f"{text},{row}" for row in rows)]) + "\n"
+        feed["stops.txt"] = plain["stops.txt"].replace("Central Station", text)
+        folder = tmp_path / f"100%s it's {number}"
+        folder.mkdir()
+        report = compare_feeds(
+            write_gtfs_zip(folder / "a.zip", plain),
+            write_gtfs_zip(folder / "b.zip", feed),
+            DiffConfig(service_date="2026-02-04"),
+        )
+        assert report.summary.trips_a == report.summary.trips_b > 0
+        assert report.summary.departures_a == report.summary.departures_b > 0
+        assert report.summary.routes_unchanged == 2
+        stop = next(record for record in report.stops if record.stop_id == "S1")
+        assert stop.stop_name == next(csv.reader(text.splitlines(keepends=True), strict=True))[0]
+        assert (stop.stop_lat_b, stop.stop_lon_b) == (60.1719, 24.9414)

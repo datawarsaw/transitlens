@@ -74,6 +74,28 @@ Different content gets a different name. The same workbook name and content alwa
 
 Edits exist only in the open browser tab and are lost when it closes. Only downloading the corrected workbook marks them as saved; downloading the ZIP does not. With unsaved edits, the app asks before you reset, load another workbook, or revert all edits, and the browser asks before a reload or close. Nothing is recovered after a crash.
 
+## Compare Service Counts (Optional)
+
+The **Export ZIP** step can compare the current workbook, including your edits, with a previous version. Choose a GTFS `.zip` or a valid Builder `.xlsx` as the previous version, choose one service date, and select **Compare**.
+
+The result shows the previous count, the current count and the change for trips, departures, stops served and routes running on that date. It then lists each route and stop whose number of departures changed.
+
+- **Only service counts are compared.** A retimed trip may show no change, so "no change" does not mean that the timetables are identical. Times, stop order and other details are not reported.
+- **A departure is one stop time.** Every stop that a trip serves counts, including its last stop. Skipped stops do not count.
+- **Frequency-based trips are expanded.** If the previous GTFS ZIP has `frequencies.txt`, each repeated run counts as a trip, whatever `exact_times` says. The original trip is not counted as well.
+- **One version may have no service on the date.** The app then shows a warning, because all service in the other version appears as a change. The suggested date is the first one on which the current workbook runs trips; removed dates are skipped. It may be outside the previous version's service period.
+- **Routes and stops are matched by ID.** Renumbering an ID can show as service removed from one ID and added to another.
+- **Results never go stale.** Editing a cell, or choosing another file or date, clears the result. Loading another workbook also clears the chosen file and date.
+- **Export does not depend on it.** Both downloads work without a comparison, and while one is running or after one fails.
+
+The comparison uses the TransitLens diff engine from this checkout, which needs more packages than the rest of the Builder:
+
+```powershell
+python -m pip install -r builder\requirements-impact.txt
+```
+
+From a full checkout, `uv sync --locked --extra builder` installs everything the Builder and the comparison need, so no separate step is required. If they are missing, only the comparison is unavailable and the app shows this command.
+
 ## Limits
 
 The import screen shows these limits:
@@ -86,12 +108,14 @@ The import screen shows these limits:
 | Cells in total | 150,000 |
 | Characters per cell | 4,096 |
 
+A previous version chosen for a comparison may be up to 8 MiB. As a GTFS ZIP it may hold up to 200 files and expand to no more than 128 MiB. One comparison runs at a time and stops after 60 seconds.
+
 A workbook must also expand to no more than 24 MiB, and its text must fit in a 10 MiB JSON request. The editor draws every row of a sheet, so sheets near these limits may be slow. It changes cell values only: add or remove sheets, columns and rows in Excel, then import again.
 
 ## Local Security & Privacy Guarantees
 
 - **Localhost only**: Binds only to `127.0.0.1` and validates the `Host` header.
-- **No disk persistence of uploads**: Uploaded `.xlsx` files, in-memory cell edits, and generated files are held only in memory by the server. Your browser saves the files you choose to download. Original `.xlsx` files on disk are never modified.
+- **No lasting copies of your data**: Uploaded `.xlsx` files, cell edits, and generated files are held only in memory by the server, except during a comparison. A comparison writes both versions to local temporary files and deletes them when it ends. If the server is killed during a comparison, these files can remain in the system temporary folder. Your browser saves the files you choose to download. Original `.xlsx` files on disk are never modified.
 - **Whitelisted static files**: Only `/`, `/index.html`, `/styles.css`, `/app.js`, `/Demo.xlsx`, `/Example.xlsx`, and `/Network.xlsx` are served. Source files (`server.py`, `engine.py`, tests) return `404`.
 - **Cross-origin rejection**: Non-local `Origin` headers, cross-site `Sec-Fetch-Site` API requests, and `OPTIONS` preflight requests are rejected with `403 Forbidden`.
 - **Request size limits**: `.xlsx` uploads are capped at 8 MiB and JSON API payloads at 10 MiB (`413 Payload Too Large` when exceeded). A rejected request body is discarded without being kept, up to 20 MiB or about 1 second.
