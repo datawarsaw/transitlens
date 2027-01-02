@@ -62,7 +62,7 @@ What to know:
 
 ## Update an existing feed
 
-Open and check the new timetable from Excel or PDF first. Its stop IDs must be those of the feed; [match the stops](#stop-matching) if they are not. Then select **Update an existing GTFS feed** next to the validation results and choose the GTFS ZIP.
+Open and check the new timetable from Excel or PDF first. Its stop IDs must be those of the feed; [match the stops](#stop-matching) if they are not. Stops that are really new can be [added](#new-stops). Then select **Update an existing GTFS feed** next to the validation results and choose the GTFS ZIP.
 
 **What is compared.** The page compares departures of the same line with the same stops in the same order, date by date. It uses the weekdays, added dates and removed dates of both sides.
 
@@ -77,6 +77,8 @@ Open and check the new timetable from Excel or PDF first. Its stop IDs must be t
 
 **Dates.** By default only the dates on which the timetable itself runs are changed. You can add the dates on which the feed has exactly the same trips of the line. Dates outside the period of the feed cannot be updated.
 
+**Before and after.** The timetable view has one column for each departure and shows both times where they differ. The map shows new and dropped segments, new stops, and stops with new times. Dotted lines are straight connectors, not roads. A new stop that is reached by one has a dotted ring and a caption at every zoom level, because the line can be shorter than the marker; the same facts are listed as text below it. Switch between all proposed changes and only what is approved, which is what will be saved. **Look at one date** limits both views. The map has no background, because the page has no network access.
+
 **Approval.** Nothing is approved in advance. **Approve all** covers changed and new departures, never removals. Removing departures needs an approval for each one and a final confirmation. If the timetable, the dates, the line or a decision changes, approvals of everything that looks different are dropped.
 
 **What is written.** You get a new ZIP; the original is not changed.
@@ -84,18 +86,30 @@ Open and check the new timetable from Excel or PDF first. Its stop IDs must be t
 - Files without changes are copied byte for byte, including files that are not part of GTFS. In changed files, all other rows keep their exact text.
 - Services are shared between lines, so existing calendar rows never change. If a trip changes on all of its dates, it is edited in place. If it changes on some dates, only this trip gets its own service, such as `ARKI_u1`. New IDs end in `_u1`, `_u2` and so on.
 - A new departure copies an existing trip with the same stops: route shape, headsign and other columns, but not the vehicle block.
-- Stops that the timetable does not list move with their neighbours. If the neighbours move by different amounts, the time in between is estimated, and the page says so.
+- Stops that the timetable does not list move with their neighbours. These times are estimates: the page and the report mark each of them, and `timepoint` is set to `0` if the feed has that column.
 - Before saving, the page reads the new ZIP again and checks every service day of the line. If anything differs from the approved changes, nothing is saved.
 
-**Not supported, and never applied:**
+### New stops
 
-- New stops, new stop orders, and lines with other stops than in the feed.
+A stop whose ID is not in the feed is listed under **New stops**. Nothing uses it until you confirm it, and it is written only together with an approved departure that serves it.
+
+- **Refused:** temporary IDs such as `TMP01`, IDs that differ from an existing one only in zeros at the start or in capital letters, missing positions, times that would run backwards, and positions that need more than 150 km/h. A stop within 100 m of an existing one gets a warning.
+- **Arrival and departure** are the time in the timetable. Within the same minute, seconds may move so that time does not run backwards.
+- **Place on the line.** The new stop goes between its neighbours in the timetable. If the feed has more stops there, the shortest way decides. If two places are almost equally short, you must choose.
+- **Route shape.** Up to 50 m from the route, the shape stays. Otherwise the trip gets a copy, such as `R5_u1`, with a straight line to the stop and back. **It does not follow roads**, so correct it before you publish. Old shapes always stay, even if no trip uses them any more.
+- **Other columns** of `stops.txt`, such as `zone_id`, are empty for a new stop. The page and the report list them.
+- Only the compared trips get the stop. Add the other direction with its own timetable.
+
+### Not supported, and never applied
+
+- Existing stops of the feed that the line does not serve yet, removed stops, and new stop orders.
+- New stops in a trip that `translations.txt` refers to, or whose shape cannot be read.
 - Trips that repeat by `frequencies.txt`.
 - Removing a trip that another file refers to, such as `transfers.txt`, or changing it on only some of its dates.
 - A departure after midnight that the feed writes in another way, such as `24:10` in the feed and `00:10` in the timetable. Neither side is changed until the timetable uses the same way.
 - Feeds with repeated IDs, invalid times or rows with a wrong number of columns.
 
-`feed_info.txt` is not changed, so update its version and dates yourself. Run a full GTFS validator before you publish the feed. **Save change report** gives a JSON file with every approved and rejected change.
+`feed_info.txt` is not changed, so update its version and dates yourself. Run a full GTFS validator before you publish the feed. **Save change report** gives a JSON file. For approved changes, trips, services, shapes, dates and stop times are read from the finished ZIP. It also lists what was not approved, new stops, estimates, and the SHA-256 of both feeds.
 
 ## Map editor and route shapes
 
@@ -134,4 +148,4 @@ The PDF import, the stop matching and the feed update are built from [pdf/](pdf)
 uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offline-qa
 ```
 
-This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.
+This drives the page in Chrome with the network switched off: it fixes and exports a sample, maps a synthetic Polish workbook that does not follow the template, exports it, and compares the result with the Python engine. It does the same with a synthetic Finnish PDF from `make_pdf_samples.py` and matches stops to a synthetic feed from `make_gtfs_sample.py`. It updates a second synthetic feed and compares the result with the original in separate Python code. In a third feed it adds a new stop, and compares the ZIP with the change report. It also edits the Network sample on the map, routes it along the synthetic roads and checks the exported shapes. Add `--url` to test a hosted copy and `--validator-jar` to run the MobilityData GTFS Validator. `make_carrier_sample.py` writes the Polish workbook.

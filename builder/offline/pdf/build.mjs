@@ -39,7 +39,7 @@ const match = [
   MATCH_END,
 ].join('\n');
 const UPDATE_START = '<!-- feed-update:start (built by builder/offline/pdf/build.mjs) -->', UPDATE_END = '<!-- feed-update:end -->';
-const more = ['update-core.js', 'update-feed.js', 'update-ui.js'].map((name) => read(`../update/${name}`).trim());
+const more = ['update-core.js', 'update-feed.js', 'update-view.js', 'update-ui.js'].map((name) => read(`../update/${name}`).trim());
 for (const code of more) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
 const update = [
   UPDATE_START,
@@ -47,6 +47,7 @@ const update = [
   `<script id="update-core">\n${more[0]}\n</script>`, // Also read as text for the worker.
   `<script type="text/plain" id="update-worker">\n${more[1]}\n</script>`,
   `<script>\n${more[2]}\n</script>`,
+  `<script>\n${more[3]}\n</script>`,
   UPDATE_END,
 ].join('\n');
 function place(text, start, end, content) {

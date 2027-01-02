@@ -27,3 +27,57 @@
 .update-counts b{display:block;font-size:22px;line-height:1.2}
 .update-counts span{font-size:12.5px;color:#496162}
 @media(max-width:820px){#update-review{padding:14px}#update-review .pdf-foot .pdf-actions{width:100%}#update-review .pdf-foot .pdf-actions button{flex:1 1 130px}}
+#update-review #update-compare{display:block;margin-top:18px}
+#update-review h4{font-size:14px;margin:14px 0 6px}
+#update-review .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
+#update-review .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#update-review .update-hint{font-size:12.5px;color:#496162}
+#update-review .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
+#update-review .update-differs td{background:#eaf1f8}
+.update-grid{position:relative;max-height:70vh}
+#update-review .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
+#update-review .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
+#update-review .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
+#update-review .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
+#update-review .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
+#update-review .update-grid thead b{font-size:15px}
+#update-review .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
+#update-review .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
+#update-review .update-grid thead th:first-child{left:0;z-index:2}
+#update-review .update-grid tbody th small{display:block;font-weight:400;color:#496162}
+#update-review .update-grid tbody th .match-tag{margin-left:6px}
+#update-review .update-grid tr.new :is(th,td){background:#edf6ef}
+#update-review .update-grid del{color:#8c2f1b}
+#update-review .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
+#update-review .update-grid td.new ins{color:#17613b}
+#update-review .update-grid td.changed{background:#eaf1f8}
+#update-review .update-grid td.gone{background:#faeeea}
+#update-review .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
+#update-review .update-grid .none{color:#59676a}
+.update-map{display:block;width:100%;height:auto;background:#f7f8f3;border:1px solid #deded3;border-radius:10px}
+.update-map.key{display:inline-block;width:24px;height:16px;border:0;background:none;vertical-align:-3px;margin-right:6px}
+.update-map .seg{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.update-map .seg.kept{stroke:#6d7f80;stroke-width:3}
+.update-map .seg.retimed{stroke:#1d5c9e;stroke-width:4}
+.update-map .seg.dropped{stroke:#cf6a52;stroke-width:10;stroke-dasharray:3 13}
+.update-map .seg.new{stroke:#1b7a4b;stroke-width:4.5}
+.update-map .seg:not(.dropped) .straight{stroke-dasharray:.1 8}
+.update-map .seg.link{stroke:#192f32}
+.update-map .ring{fill:none;stroke:#192f32;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 5.93}
+.update-map .ring.under{stroke:#f7f8f3;stroke-width:6;stroke-dasharray:none}
+.update-map .lead{fill:none;stroke:#192f32;stroke-width:1.2}
+.update-map text.note{font-size:12px;fill:#192f32}
+.update-map .stop{stroke-width:2.5}
+.update-map .stop.kept{fill:#fff;stroke:#4c5f60}
+.update-map .stop.retimed{fill:#fff;stroke:#1d5c9e}
+.update-map .stop.new{fill:#1b7a4b;stroke:#fff}
+.update-map .stop.dropped{fill:#fff;stroke:#a8371f}
+.update-map text{font:600 13px "Segoe UI",Arial,sans-serif;fill:#192f32;paint-order:stroke;stroke:#f7f8f3;stroke-width:4px;stroke-linejoin:round}
+.update-map text.new{fill:#17613b}
+.update-map .scale{fill:none;stroke:#3f5557;stroke-width:1.5}
+.update-map text.scale{fill:#3f5557;stroke:none;font-size:12px}
+#update-review .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
+#update-review .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
+#update-review button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
+#update-review :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
+#update-review .match-tag{white-space:nowrap}

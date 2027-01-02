@@ -12,7 +12,8 @@ match the Python engine. Writes the downloads, screenshots and ``manifest.json``
 It also imports a synthetic Finnish PDF timetable, resolves every open question, adds details
 and exports it, and checks that scans and other unsupported PDFs are refused. Stops of a PDF and of
 a workbook are matched to a synthetic GTFS feed. A second synthetic feed is updated with a workbook,
-and the result is compared with the original by separate Python code for every service day.
+and the result is compared with the original by separate Python code for every service day. A third
+feed gets a new stop; the ZIP, the change report and the before and after views must agree.
 
 Uses synthetic files only. Any failed check exits non-zero.
 """
@@ -81,6 +82,14 @@ UPDATE_BOOK = {
 # First departure times of line 5 towards Äijälä, worked out by hand.
 UPDATE_BEFORE = ["06:00", "07:00", "08:00", "10:00", "12:00", "12:10", "23:50"]
 UPDATE_AFTER = ["06:05", "07:00", "08:00", "09:00", "12:05", "12:10", "23:50"]
+# The same timetable with a new stop between Koulu and Äijälä, 200 m beside the road.
+NEW_STOP = ["0310", "Uusi ranta", "61.725", "23.130"]
+NEW_STOP_TIMES = ["06:17", "07:12", "08:12", "09:16", "12:17", "24:02"]
+NEW_STOP_BOOK = {
+    **UPDATE_BOOK,
+    "Stops": [*UPDATE_BOOK["Stops"][:3], NEW_STOP, UPDATE_BOOK["Stops"][3]],
+    "Times": [*UPDATE_BOOK["Times"][:3], [*NEW_STOP[:2], *NEW_STOP_TIMES], UPDATE_BOOK["Times"][3]],
+}
 PDF_REFUSALS = {
     "scan": "This page has no text, only pictures or drawings",
     "minutes": "This page lists minutes under each hour",
@@ -106,6 +115,21 @@ LAYOUT_PROBLEMS = """() => {
     bottom = r.bottom;
   }
   return found;
+}"""
+# What a person can see of a straight way to a new stop: dots outside every marker, the ring and the caption.
+CONNECTOR = """() => {
+  const map = document.querySelector('.update-mapbox svg.update-map'), at = e => e.getBoundingClientRect(), frame = at(map);
+  const hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5;
+  const markers = [...map.querySelectorAll('.stop')], texts = [...map.querySelectorAll('text')], scale = map.viewBox.baseVal.width / frame.width;
+  let dots = 0;
+  for (const line of map.querySelectorAll('.straight')) for (let d = 0; d <= line.getTotalLength(); d += 8.1) {
+    const p = line.getPointAtLength(d), x = frame.left + p.x / scale, y = frame.top + p.y / scale;
+    if (x > frame.left && x < frame.right && y > frame.top && y < frame.bottom && !markers.some(m => { const r = at(m); return Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2) < r.width / 2 + 2; })) dots++;
+  }
+  const rings = [...map.querySelectorAll('.ring:not(.under)')], stop = at(map.querySelector('.stop.new')), notes = texts.filter(t => t.textContent.includes('straight line, not a road'));
+  return { dots, rings: rings.length, ring: rings.length ? at(rings[0]).width - stop.width : 0, notes: notes.length,
+    bad: texts.filter((a, i) => at(a).left < frame.left || at(a).right > frame.right || at(a).top < frame.top || at(a).bottom > frame.bottom
+      || texts.slice(i + 1).some(b => hit(at(a), at(b))) || [...markers, ...rings].some(m => hit(at(a), at(m)))).map(t => t.textContent) };
 }"""
 FOCUS_NAME = "() => { const e = document.activeElement; return (e.id + ' ' + e.textContent).trim(); }"
 FOCUS_VISIBLE = """() => {
@@ -938,6 +962,182 @@ def feed_update(page: Page, engine, out: Path) -> dict[str, bytes]:
     return {"updated": result, "updated-all": whole}
 
 
+def new_stops(page: Page, out: Path) -> dict[str, bytes]:
+    folder = out / "new-stops"
+    folder.mkdir()
+    sample = load_module(OFFLINE / "make_gtfs_sample.py")
+    source, base = sample.shaped_files(), folder / "liikenne.zip"
+    base.write_bytes(sample.feed(source))
+    review, notice, write = page.locator("#update-review"), page.locator("#notice"), page.locator('[data-key="write"]')
+
+    def open_book(name: str, change: dict) -> None:
+        book = Workbook()
+        book.remove(book.active)
+        for sheet_name, rows in {**NEW_STOP_BOOK, **change}.items():
+            sheet = book.create_sheet(sheet_name)
+            for row in rows:
+                sheet.append(row)
+        book.save(folder / name)
+        import_workbook(page, folder / name)
+        page.locator("#update-open").click()
+        page.locator("#update-file").set_input_files(base)
+        expect(page.locator("#update-new")).to_be_visible()
+
+    # An ID that lost its zeros in Excel must not become a second stop.
+    def renamed(rows):
+        return [["301", *row[1:]] if row[0] == "0310" else row for row in rows]
+
+    open_book("nollat.xlsx", {"Stops": renamed(NEW_STOP_BOOK["Stops"]), "Times": renamed(NEW_STOP_BOOK["Times"])})
+    card = page.locator(".match-card[data-new]")
+    expect(card).to_contain_text("The feed has the ID 0301 (Satamatie), which differs only in zeros")
+    expect(card.locator("input")).to_have_count(0)
+    page.get_by_role("button", name="Back to the timetable").click()
+
+    # Nothing uses the stop until it is confirmed.
+    open_book("uusi-pysakki.xlsx", {})
+    expect(notice).to_contain_text("0 changed, 0 new, 0 only in the feed, 0 unchanged, 6 unclear")
+    expect(write).to_be_disabled()
+    expect(page.locator("#update-compare")).to_contain_text("All departures need a decision first")
+    confirm = page.locator('[data-key="new 0310"]')
+    confirm.focus()
+    page.keyboard.press("Space")
+    expect(confirm).to_be_focused()
+    expect(notice).to_contain_text("4 changed, 1 new, 3 only in the feed, 0 unchanged, 1 unclear")
+    expect(page.locator(".match-card[data-kind] .match-tag.yes")).to_have_count(0)
+    expect(page.locator('.match-card[data-trip="arki-480"]')).to_contain_text("Other files refer to this trip")
+
+    # Both versions in the timetable and on the map, first as proposed and then as approved.
+    compare, grid = page.locator("#update-compare"), page.locator(".update-grid")
+    row = grid.locator('tr[data-stop="0310"]')
+    expect(row.locator("th")).to_contain_text("New stop")
+    expect(row.locator("td").first).to_contain_text("New: 06:17")
+    expect(grid.locator('tr[data-stop="0301"] td').first).to_contain_text("Before: 06:00 After: 06:05")
+    expect(grid.locator('tr[data-stop="0302"] td').first).to_contain_text("estimate")
+    expect(compare.locator('.update-map [data-stop="0310"].new')).to_have_count(1)
+    expect(compare.locator('.seg.new[data-from="0303"][data-to="0310"]')).to_have_count(1)
+    expect(compare.locator('.seg.new[data-from="0310"][data-to="0304"]')).to_have_count(1)
+    expect(compare).to_contain_text("New segments: Koulu, piha → Uusi ranta; Uusi ranta → Äijälä")
+    # The way to the stop is a straight connector and must look different from the shape of the feed.
+    connector = compare.locator('.seg.new[data-from="0303"] .straight')
+    expect(connector).to_have_count(1)
+    # Out and back is one line. Drawn twice, the dots of one could fill the gaps of the other.
+    expect(compare.locator(".seg[data-from] .straight")).to_have_count(1)
+    solid = compare.locator('.seg.new[data-from="0303"] polyline:not(.straight)')
+    dash = [part.evaluate("e => getComputedStyle(e).strokeDasharray") for part in (connector, solid)]
+    check(dash[0] != "none" and dash[1] == "none", f"The connector looks like a road: {dash}")
+    expect(compare.locator(".update-key")).to_contain_text("Straight line, not a road")
+    expect(compare.locator(".update-facts")).to_contain_text("Straight line, not a road: Koulu, piha → Uusi ranta; Uusi ranta → Äijälä")
+    page.locator('[data-key="map near"]').click()
+    expect(page.locator('[data-key="map near"]')).to_be_focused()
+    compare.screenshot(path=out / "compare.png")
+    page.locator('[data-key="view approved"]').check()
+    expect(row).to_have_count(0)
+    expect(compare).to_contain_text("The route and the times stay as they are")
+    page.locator('[data-key="approve all"]').click()
+    expect(row.locator("td").first).to_contain_text("06:17")
+    expect(grid.locator("thead th", has_text="08:00")).to_contain_text("cannot be applied")
+    step_layout(page, "new stop", "#update-review")
+    small = page.evaluate("""() => [...document.querySelectorAll('#update-review :is(button, select, summary, label)')]
+      .filter(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.height < 24; }).map(e => e.textContent)""")
+    check(not small, f"Controls are too small to touch: {small}")
+
+    # Taking the confirmation back drops the approvals that needed the stop.
+    confirm.uncheck()
+    expect(notice).to_contain_text("4 approvals were removed because the comparison changed")
+    expect(write).to_be_disabled()
+    confirm.check()
+    page.locator('[data-key="approve all"]').click()
+    result = download(page, "Save updated GTFS", out / "new-stop.zip")
+    expect(page.locator("#update-done")).to_contain_text("Added to stops.txt: Uusi ranta [0310]")
+    review.screenshot(path=out / "new-stop.png")
+    log = json.loads(download(page, "Save change report", out / "new-stop-report.json"))
+
+    # A detour of 75 m is shorter than its marker on the whole route. It must still not pass for a road.
+    page.get_by_role("button", name="Back to the timetable").click()
+    short = [["0310", "Uusi ranta", "61.7252", "23.1276"] if r[0] == "0310" else r for r in NEW_STOP_BOOK["Stops"]]
+    open_book("lyhyt.xlsx", {"Stops": short})
+    page.locator('[data-key="new 0310"]').check()
+    size = page.viewport_size
+    for width in (1280, 390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        for zoom, dots in (("whole", 0), ("near", 0), ("stop 0310", 5)):
+            page.locator(f'[data-key="map {zoom}"]').click()
+            page.locator(".update-mapbox").screenshot(path=out / f"one-detour-{width}-{zoom.replace(' ', '-')}.png")
+            seen = page.evaluate(CONNECTOR)
+            check(seen["rings"] == 1 and seen["ring"] >= 8 and seen["notes"] == 1 and not seen["bad"], f"{width}px, {zoom}: {seen}")
+            check(seen["dots"] >= dots, f"{width}px, {zoom}: only {seen['dots']} dots of the straight line are visible")
+    page.set_viewport_size(size)
+
+    # Two detours far apart: both are marked on the whole route, and each has its own zoom, also by keyboard.
+    page.get_by_role("button", name="Back to the timetable").click()
+    second = ["0311", "Toinen ranta", "61.7053", "23.1070"]
+    times = [second[0], second[1], "06:07", "07:02", "08:02", "09:02", "12:07", "23:52"]
+    open_book("kaksi.xlsx", {"Stops": [short[0], second, *short[1:]],
+                             "Times": [*NEW_STOP_BOOK["Times"][:2], times, *NEW_STOP_BOOK["Times"][2:]]})
+    for stop in ("0310", "0311"):
+        page.locator(f'[data-key="new {stop}"]').check()
+    for width in (1280, 390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.locator('[data-key="map whole"]').click()
+        page.locator(".update-mapbox").screenshot(path=out / f"two-detours-{width}-whole.png")
+        seen = page.evaluate(CONNECTOR)
+        check(seen["rings"] == seen["notes"] == 2 and not seen["bad"], f"{width}px, two detours: {seen}")
+        for stop in ("0310", "0311"):
+            zoom = page.locator(f'[data-key="map stop {stop}"]')
+            zoom.focus()
+            page.keyboard.press("Enter")
+            expect(zoom).to_be_focused()
+            expect(zoom).to_have_attribute("aria-pressed", "true")
+            page.locator(".update-mapbox").screenshot(path=out / f"two-detours-{width}-stop-{stop}.png")
+            seen = page.evaluate(CONNECTOR)
+            check(seen["dots"] >= 5 and seen["rings"] == seen["notes"] == 1 and not seen["bad"], f"{width}px, {stop}: {seen}")
+            expect(page.locator(f'.update-map .stop.new[data-stop="{stop}"]')).to_have_count(1)
+            box = zoom.bounding_box()
+            check(box["height"] >= 24 and box["x"] >= 0 and box["x"] + box["width"] <= width, f"{width}px: the zoom button is {box}")
+    page.set_viewport_size(size)
+
+    # The ZIP and the report, read without any code of the page.
+    with zipfile.ZipFile(io.BytesIO(result)) as archive:
+        content = {name: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    check(content["stops.txt"] == source["stops.txt"] + "0310,Uusi ranta,61.725,23.130,\n", f"stops.txt: {content['stops.txt']}")
+    check(content["shapes.txt"].startswith(source["shapes.txt"]), "An old shape changed")
+    for name in ("agency.txt", "routes.txt", "transfers.txt", "feed_info.txt", "oma_tieto.txt"):
+        check(content[name] == source[name], f"{name} changed")
+    files = tables(result)
+
+    def records(name):
+        return [dict(zip(files[name][0], line)) for line in files[name][1:]]
+
+    trips, points = {t["trip_id"]: t for t in records("trips.txt")}, defaultdict(list)
+    for p in records("shapes.txt"):
+        points[p["shape_id"]].append((float(p["shape_pt_lat"]), float(p["shape_pt_lon"])))
+    check(sorted(points) == ["R5", "R5_u1"], f"Shapes: {sorted(points)}")
+    rest = iter(points["R5_u1"])
+    check(all(p in rest for p in points["R5"]) and (61.725, 23.13) in points["R5_u1"], "The new shape lost a point or misses the stop")
+    before, after = service_runs(base.read_bytes()), service_runs(result)
+    changed = sorted(d for d in before.keys() | after.keys() if before[d] != after[d])
+    check(changed == [datetime.date(2027, 1, 7), datetime.date(2027, 1, 9)], f"Changed dates: {changed}")
+    for date in changed:
+        served = sorted(next(x[2][:5] for x in run[3] if x[1] == "0310") for run in after[date] if any(x[1] == "0310" for x in run[3]))
+        check(served == ["06:17", "07:12", "09:16", "24:02"], f"{date}: the new stop is served at {served}")
+        others = [Counter({k: n for k, n in runs[date].items() if k[0] != "L5" or k[2] != "0"}) for runs in (before, after)]
+        check(others[0] == others[1], f"{date}: another line or direction changed")
+    times = defaultdict(list)
+    for t in records("stop_times.txt"):
+        times[t["trip_id"]].append((int(t["stop_sequence"]), t["stop_id"], t["arrival_time"], t["departure_time"]))
+    check([a["type"] for a in log["approved"]] == ["changed"] * 3 + ["added"], f"Report: {log['approved']}")
+    for a in log["approved"]:
+        written = a["written"]
+        check((written["service_id"], written["shape_id"]) == tuple(trips[written["trip_id"]][k] for k in ("service_id", "shape_id")), str(written))
+        check([(s["stop_id"], s["after"]["arrival"], s["after"]["departure"]) for s in a["stop_times"]] == [t[1:] for t in sorted(times[written["trip_id"]])], f"Report times differ from the ZIP: {written}")
+        check(a["dates"] == ["20270107", "20270109"], f"Report dates: {a['dates']}")
+    check(log["updated_feed_sha256"] == sha256(result) and log["feed_sha256"] == sha256(base.read_bytes()), "Report hashes")
+    check([s["stop_id"] for s in log["new_stops"]] == ["0310"] and log["estimated_times"] == 2, f"Report: {log['new_stops']}, {log['estimated_times']}")
+    page.get_by_role("button", name="Back to the timetable").click()
+    print("PASS new stop: confirmed by hand, shown before and after, and the report equals the ZIP")
+    return {"new-stop": result}
+
+
 def rejected_file(page: Page, out: Path) -> None:
     bad = out / "not-a-workbook.xlsx"
     bad.write_bytes(b"This is not an Excel workbook.")
@@ -1001,6 +1201,7 @@ def main() -> int:
                 feeds[label].update(pdf_import(page, engine, folder))
                 feeds[label].update(stop_matching(page, engine, folder))
                 feeds[label].update(feed_update(page, engine, folder))
+                feeds[label].update(new_stops(page, folder))
                 problems[:] = [p for p in problems if "https://example.com/" not in p]  # The blocked test request above.
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)

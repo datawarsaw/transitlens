@@ -99,6 +99,16 @@ def update_files() -> dict[str, str]:
     }
 
 
+def shaped_files() -> dict[str, str]:
+    """The feed for updates, with a route shape for line 5 towards Äijälä. It bends once between Koulu and Äijälä."""
+    content = update_files()
+    header, *trips = content["trips.txt"].splitlines()
+    content["trips.txt"] = "\n".join([header + ",shape_id", *(t + (",R5" if t.startswith("L5,") and ",0," in t else ",") for t in trips)]) + "\n"
+    points = ("61.70,23.10", "61.71,23.11", "61.72,23.12", "61.725,23.1262", "61.73,23.13")
+    content["shapes.txt"] = "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n" + "".join(f"R5,{p},{i}\n" for i, p in enumerate(points, 1))
+    return content
+
+
 def update_feed() -> bytes:
     return feed(update_files())
 

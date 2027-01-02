@@ -67,25 +67,29 @@ window.FeedUpdater = (function () {
       const service = row ? row[2] : (b.Calendar || b['Service dates'])[1][0];
       return { key: name, line: line(row ? row[1] : b.Routes[1][0]), days: UpdateCore.sorted(active.get(service) || []), cells: b.Times.slice(1).map((r) => (r[c + 2] === '-' ? null : seconds(r[c + 2]))) };
     });
-    return { text: JSON.stringify(b), title: baseName, lines, trips, stops: b.Times.slice(1).map((r) => r[0]), names: new Map(b.Stops.slice(1).map((r) => [r[0], { name: r[1], lat: +r[2], lon: +r[3] }])) };
+    return { text: JSON.stringify(b), title: baseName, lines, trips, stops: b.Times.slice(1).map((r) => r[0]), names: new Map(b.Stops.slice(1).map((r) => [r[0], { name: r[1], lat: +r[2], lon: +r[3], text: [r[2].trim(), r[3].trim()] }])) };
   }
-  // The same ID is not enough: a feed can use it for another place.
+  // The same ID is not enough: a feed can use it for another place. An ID that the feed does not have may be a new stop.
   function mapStops() {
     const by = new Map(M.feed.stops.map((s, i) => [s.id, i])), out = new Map(), wrong = [];
+    M.fresh = []; M.adds = new Set(); M.choices = {};
     for (const [id, s] of M.book.names) {
       const i = by.get(id), f = M.feed.stops[i];
-      if (!f || f.type !== '0') { wrong.push(id + ' ' + s.name); continue; }
+      if (!f) { M.fresh.push({ id, name: s.name, lat: s.text[0], lon: s.text[1], type: '0', stop: M.feed.stops.length + M.fresh.length }); continue; }
+      if (f.type !== '0') { wrong.push(id + ' ' + s.name); continue; }
       const same = StopMatch.baseKey(f.name) === StopMatch.baseKey(s.name) || (f.lat && StopMatch.distance(s, f) <= 150);
       if (same) out.set(id, i); else wrong.push(id + ' ' + s.name + ' (in the feed: ' + f.name + ')');
     }
     M.wrong = wrong;
+    M.all = [...M.feed.stops, ...M.fresh];
+    for (const s of M.fresh) Object.assign(s, UpdateCore.checkStop(s, M.feed.stops));
     return out;
   }
 
   /* ---------- flow ---------- */
   function start() {
     if (validate(current).some((p) => !p.w)) { statusText('Correct the blocking errors in the timetable first. Then update the feed.'); return; }
-    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
+    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', view: 'proposed', zoom: 'whole', opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
     show(true);
   }
   function leave() { stop('stopped'); M = null; render(); }
@@ -118,15 +122,16 @@ window.FeedUpdater = (function () {
     if (!chosen.length) { statusText('Choose the line in the feed.'); return; }
     const got = await ask({ action: 'load', routes: chosen });
     if (M !== mine) return;
-    M.data = { ...got, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])), weekly: new Set(got.weekly) };
+    M.data = { ...got, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])), weekly: new Set(got.weekly), shapes: new Map(got.shapes) };
     compare();
   }
   function compare() {
+    const added = new Map(M.fresh.filter((s) => M.adds.has(s.id)).map((s) => [s.id, s.stop]));
     const updates = M.book.trips.filter((t) => M.lines[t.line] >= 0).map((t) => {
-      const rows = M.book.stops.map((id, i) => ({ id, stop: M.stops.has(id) ? M.stops.get(id) : -1, time: t.cells[i] })), served = rows.filter((r) => r.time !== null);
+      const rows = M.book.stops.map((id, i) => ({ id, stop: M.stops.get(id) ?? added.get(id) ?? -1, fresh: added.has(id), time: t.cells[i] })), served = rows.filter((r) => r.time !== null);
       return { key: t.key, route: M.lines[t.line], days: t.days, rows, exact: served.some((r) => r.time % 60), unknown: [...new Set(served.filter((r) => r.stop < 0).map((r) => r.id + ' ' + M.book.names.get(r.id).name))] };
     });
-    M.result = UpdateCore.compare(updates, M.data.trips, { days: M.data.days, range: M.feed.range, more: M.more, links: M.links });
+    M.result = UpdateCore.compare(updates, M.data.trips, { days: M.data.days, range: M.feed.range, more: M.more, links: M.links, stops: M.all, shapes: M.data.shapes, choices: M.choices });
     // An approval survives only if the user would see exactly the same content again.
     const before = M.approved.size;
     for (const [id, stamp] of M.approved) { const it = M.result.items.find((x) => x.id === id); if (!it || UpdateCore.stamp(it) !== stamp) M.approved.delete(id); }
@@ -153,26 +158,25 @@ window.FeedUpdater = (function () {
     }, 'The feed was not updated.');
   }
   function report() {
-    const d = M.done, routes = M.feed.routes, ids = (it) => (it.trip ? it.trip.id : null);
-    const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: ids(it), based_on: it.like ? it.like.id : null, dates: it.days.map(UpdateCore.fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
-    const data = { feed: M.feed.name, feed_bytes: M.feed.size, timetable: M.book.title, updated_feed: d.name, dates: M.result.scope.map(UpdateCore.fromDay), approved: d.items.map(row), not_approved: M.result.items.filter((i) => i.kind !== 'same' && !d.items.includes(i)).map(row), unchanged: M.result.items.filter((i) => i.kind === 'same').map((i) => ids(i)), not_compared: M.result.outside.map((o) => o.trip.id), new_trips: d.added, new_services: d.services, files: d.files, check: d.check };
-    saveAs(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
+    const d = M.done, log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: M.book.title, updated: d.name, result: M.result, items: d.items, done: d, routes: M.feed.routes, stops: M.all });
+    saveAs(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
   }
 
   /* ---------- items ---------- */
   const names = { conflict: 'Needs a decision', changed: 'Changed times', added: 'New departures', missing: 'Only in the feed', same: 'Unchanged' };
-  const ends = (t) => { const s = M.feed.stops; return s[t.stops[0]].name + ' → ' + s[t.stops[t.stops.length - 1]].name; };
+  const ends = (t) => { const s = M.all; return s[t.stops[0]].name + ' → ' + s[t.stops[t.stops.length - 1]].name; };
   const tripText = (id) => { const t = M.data.trips.find((x) => x.id === id); return hm(UpdateCore.refTime(t, 0, false)) + ' ' + ends(t) + ' (trip ' + t.id + ')'; };
   function title(it) {
     const base = it.trip || it.like, now = it.trip && hm(UpdateCore.refTime(it.trip, 0, false)), next = it.next && hm(it.next.dep[0] ?? it.next.arr[0]);
-    if (it.kind === 'conflict') return hm(it.update.times[0]) + ' · ' + it.update.key + ' in the timetable';
-    return (it.kind === 'changed' ? (now === next ? now + ' · later stops change' : now + ' → ' + next) : it.kind === 'added' ? next + ' · new' : now) + ' · ' + ends(base);
+    if (it.kind === 'conflict') return hm(it.update.first) + ' · ' + it.update.key + ' in the timetable';
+    return (it.kind === 'changed' ? (now !== next ? now + ' → ' + next : it.next.put.length ? now + ' · new stop ' + it.next.added.map((s) => s.name).join(', ') : now + ' · later stops change') : it.kind === 'added' ? next + ' · new' : now) + ' · ' + ends(it.next || base);
   }
   function timesTable(it) {
-    const base = it.trip || it.like, s = M.feed.stops, listed = new Set(it.at || []);
+    const [{ cells }] = UpdateCore.grid([it], () => true).columns, from = it.next ? it.next.from : null, listed = new Set(it.at || []);
+    const about = (c, j) => (c.fresh ? ' · new stop' : it.next && !listed.has(from[j]) ? ' · not in the timetable' : '');
     return h('details', null, h('summary', null, 'Stops and times'), h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Stops and times' }, h('table', null,
       h('thead', null, h('tr', null, ['Stop', it.trip && 'Now', it.next && 'New'].filter(Boolean).map((t) => h('th', { scope: 'col' }, t)))),
-      h('tbody', null, base.stops.map((i, j) => h('tr', null, h('td', null, s[i].name + ' [' + s[i].id + ']' + (it.next && !listed.has(j) ? ' · not in the timetable' : '')), it.trip && h('td', null, hm(it.trip.dep[j] ?? it.trip.arr[j])), it.next && h('td', null, hm(it.next.dep[j] ?? it.next.arr[j]))))))));
+      h('tbody', null, cells.map((c, j) => h('tr', { class: c.state === 'changed' || c.fresh ? 'update-differs' : null }, h('td', null, M.all[c.stop].name + ' [' + M.all[c.stop].id + ']' + about(c, j)), it.trip && h('td', null, hm(c.before)), it.next && h('td', null, hm(c.after), c.estimated && h('small', null, ' estimate'))))))));
   }
   function card(it) {
     const ok = M.approved.has(it.id), free = !it.blocked && it.kind !== 'conflict' && it.kind !== 'same', u = it.update;
@@ -195,12 +199,45 @@ window.FeedUpdater = (function () {
       free && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: ok, 'data-key': 'approve ' + it.id, onchange: (e) => { if (e.target.checked) M.approved.set(it.id, UpdateCore.stamp(it)); else M.approved.delete(it.id); M.done = null; if (it.kind === 'missing') M.remove = false; show(); } }), verb + ' on ' + many(it.days.length, 'date')));
   }
 
+  /* ---------- new stops ---------- */
+  function newStops() {
+    if (!M.fresh.length) return null;
+    return [h('h3', { id: 'update-new' }, 'New stops'), h('p', null, 'The feed does not have these stops of the timetable. Confirm a stop only if it is really new; otherwise go back and match it. A confirmed stop is written only together with an approved departure that uses it.'),
+      h('ul', { class: 'match-list' }, M.fresh.map((s) => {
+        const on = M.adds.has(s.id), put = on && M.result ? M.result.items.flatMap((i) => (i.next ? i.next.put.filter((p) => p.stop === s.stop) : [])) : [], places = new Map(put.flatMap((p) => p.options.map((o) => [o.after, o]))), clear = put.every((p) => p.clear), used = new Set(put.map((p) => p.after));
+        const extra = (o) => (o.extra === null ? '' : ' (' + (o.extra >= 0 ? '+' : '') + o.extra.toLocaleString('en-GB') + ' m)');
+        return h('li', { class: 'match-card', 'data-new': s.id }, h('div', { class: 'match-head' }, h('b', null, s.name + ' [' + s.id + ']'), h('span', { class: 'match-tag ' + (on ? 'yes' : 'open') }, on ? 'Confirmed' : s.problems.length ? 'Cannot be added' : 'Not confirmed')),
+          h('p', null, 'Position: ' + (s.lat || '–') + ', ' + (s.lon || '–')), s.warnings.map((w) => h('p', { class: 'match-note' }, w)),
+          s.problems.length > 0 && h('p', { class: 'match-note' }, h('b', null, 'Cannot be added. '), s.problems.join(' ')),
+          put.length > 0 && places.size > 1 && h('div', { class: 'pdf-form' }, h('label', null, 'Place on the line for ' + s.name, h('select', { 'data-key': 'place ' + s.id, onchange: (e) => { if (e.target.value === '') delete M.choices[s.stop]; else M.choices[s.stop] = +e.target.value; compare(); show(); } },
+            h('option', { value: '', selected: M.choices[s.stop] === undefined }, clear || M.choices[s.stop] !== undefined ? 'Shortest way' + (M.choices[s.stop] === undefined && used.size === 1 && !used.has(-1) ? ': after ' + M.all[[...used][0]].name : '') : 'Not clear – please choose'),
+            [...places].map(([after, o]) => h('option', { value: String(after), selected: M.choices[s.stop] === after }, (after < 0 ? 'Before the first stop' : 'After ' + M.all[after].name) + extra(o)))))),
+          !s.problems.length && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: on, 'data-key': 'new ' + s.id, onchange: (e) => { if (e.target.checked) M.adds.add(s.id); else { M.adds.delete(s.id); delete M.choices[s.stop]; } if (M.data) compare(); show(); } }), 'Yes, ' + s.name + ' is a new stop at this position'));
+      }))];
+  }
+
+  /* ---------- before and after ---------- */
+  function comparison(items) {
+    const saved = M.view === 'approved', use = (it) => (saved ? M.approved.get(it.id) === UpdateCore.stamp(it) : it.kind !== 'conflict' && !it.blocked), list = items.filter((i) => i.kind !== 'conflict').sort((a, b) => begin(a) - begin(b)), conflicts = items.length - list.length;
+    const radio = (value, text) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'view', checked: M.view === value, 'data-key': 'view ' + value, onchange: () => { M.view = value; show(); } }), text);
+    const head = (it, on) => [hm(it.next && on ? it.next.dep[0] ?? it.next.arr[0] : begin(it)), it.kind === 'same' ? 'Unchanged' : (it.kind === 'changed' ? 'Changed' : it.kind === 'added' ? 'New' : on ? 'Removed' : 'Only in the feed') + (it.blocked ? ' · cannot be applied' : M.approved.has(it.id) ? ' · approved' : ' · not approved'), (it.trip ? it.trip.id : it.update.key) + ' · ' + many(it.days.length, 'date')];
+    const route = UpdateCore.route(list, use, { stops: M.all, shapes: M.data.shapes });
+    if (!list.length) return h('section', { id: 'update-compare', 'aria-labelledby': 'update-compare-title' }, h('h3', { id: 'update-compare-title' }, 'Before and after'), h('p', { class: 'update-empty' }, 'There is nothing to compare yet. ' + (conflicts ? 'All departures need a decision first.' : 'No departures run on this date.')));
+    return h('section', { id: 'update-compare', 'aria-labelledby': 'update-compare-title' }, h('h3', { id: 'update-compare-title' }, 'Before and after' + (M.date === '' ? '' : ' on ' + dateText(+M.date))),
+      h('fieldset', { class: 'update-view' }, h('legend', null, 'What to compare with the feed'), radio('proposed', 'All proposed changes'), radio('approved', 'Only what is approved, as it will be saved')),
+      h('h4', null, 'Timetable'), UpdateView.timetable({ h, hm, grid: UpdateCore.grid(list, use), stops: M.all, isNew: (i) => i >= M.feed.stops.length, head, label: 'Timetable before and after' }),
+      h('p', { class: 'update-hint' }, 'Struck times are in the feed now. “estimate” marks a time that neither the timetable nor the feed gives; it is calculated from the neighbouring stops.' + (saved ? '' : ' Departures that are only in the feed are shown as removed here, but they stay unless you approve removing them.')),
+      conflicts > 0 && h('p', null, many(conflicts, 'departure') + ' that ' + (conflicts > 1 ? 'need' : 'needs') + ' a decision ' + (conflicts > 1 ? 'are' : 'is') + ' not shown here.'),
+      h('h4', null, 'Route'), UpdateView.map({ h, route, stops: M.all, zoom: M.zoom, setZoom: (zoom) => { M.zoom = zoom; show(); }, width: app.clientWidth - (innerWidth > 820 ? 46 : 30), many, btn }));
+  }
+  const begin = (it) => (it.trip ? UpdateCore.refTime(it.trip, 0, false) : it.next.dep[0] ?? it.next.arr[0]);
+
   /* ---------- one date ---------- */
   function dayTable() {
     const d = +M.date, rows = M.result.items.filter((i) => i.days.includes(d)).map((it) => {
       const ok = M.approved.has(it.id), now = it.trip ? UpdateCore.refTime(it.trip, 0, false) : null, next = it.next ? it.next.dep[0] ?? it.next.arr[0] : null;
       const after = it.kind === 'missing' ? (ok ? null : now) : it.kind === 'changed' ? (ok ? next : now) : it.kind === 'added' ? (ok ? next : null) : it.kind === 'same' ? now : null;
-      return { it, ok, now, after, key: now ?? next ?? it.update.times[0] };
+      return { it, ok, now, after, key: now ?? next ?? it.update.first };
     }).sort((a, b) => a.key - b.key), left = M.result.outside.filter((o) => o.days.includes(d)).length;
     return h('div', null, h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Departures on ' + dateText(d) }, h('table', null,
       h('thead', null, h('tr', null, ['In the feed now', 'After the update', 'Line', 'Trip', 'State'].map((t) => h('th', { scope: 'col' }, t)))),
@@ -231,7 +268,7 @@ window.FeedUpdater = (function () {
     const lines = h('div', { class: 'pdf-form' }, book.lines.map((l, n) => h('label', null, 'Line in the feed for line ' + (l.short || l.id),
       h('select', { 'data-key': 'line ' + n, onchange: (e) => { M.lines[n] = +e.target.value; M.links = {}; step(loadLines, 'The line was not loaded.'); } }, h('option', { value: '-1', selected: M.lines[n] < 0 }, 'Not chosen'), order.map((i) => h('option', { value: String(i), selected: M.lines[n] === i }, lineText(feed.routes[i])))))));
     const head = [h('div', { class: 'pdf-box' }, h('p', null, feed.name + ' · ' + many(feed.routes.length, 'line') + ' · service from ' + dateText(feed.range[0]) + ' to ' + dateText(feed.range[1]))), lines,
-      M.wrong.length > 0 && h('div', { class: 'pdf-box must' }, h('p', null, 'These stops of the timetable are not the same in the feed: ' + M.wrong.slice(0, 8).join('; ') + (M.wrong.length > 8 ? '…' : '') + '. Go back and match the stops to this feed first.'))];
+      M.wrong.length > 0 && h('div', { class: 'pdf-box must' }, h('p', null, 'These stops of the timetable are not the same in the feed: ' + M.wrong.slice(0, 8).join('; ') + (M.wrong.length > 8 ? '…' : '') + '. Go back and match the stops to this feed first.')), newStops()];
     if (!r) return [...head, h('div', { class: 'pdf-box must' }, h('p', null, 'Choose the line in the feed. The number alone was not found or not clear.'))];
     const items = r.items, ok = approvedItems(), removed = ok.filter((i) => i.kind === 'missing'), easy = items.filter((i) => (i.kind === 'changed' || i.kind === 'added') && !i.blocked), count = (k) => items.filter((i) => i.kind === k);
     const worst = Math.max(0, ...r.scope.map((d) => { const all = items.filter((i) => i.trip && i.days.includes(d)).length, off = removed.filter((i) => i.days.includes(d)).length; return all ? off / all : 0; }));
@@ -246,6 +283,7 @@ window.FeedUpdater = (function () {
       h('div', { class: 'update-counts' }, Object.keys(names).map((k) => h('div', null, h('b', null, String(count(k).length)), h('span', null, names[k]))), h('div', null, h('b', null, String(r.outside.length)), h('span', null, 'Not compared'))),
       r.scope.length > 0 && h('div', { class: 'pdf-form' }, h('label', null, 'Look at one date', h('select', { 'data-key': 'date', onchange: (e) => { M.date = e.target.value; show(); } }, h('option', { value: '', selected: M.date === '' }, 'All dates'), r.scope.map((d) => h('option', { value: String(d), selected: M.date === String(d) }, dateText(d)))))),
       M.date !== '' && r.scope.includes(+M.date) && dayTable(),
+      items.length > 0 && comparison(shown),
       easy.length > 1 && h('div', { class: 'pdf-actions' }, btn('Approve all ' + easy.length + ' changed and new departures', () => { for (const i of easy) M.approved.set(i.id, UpdateCore.stamp(i)); M.done = null; show(); }, { 'data-key': 'approve all' }), ok.length > 0 && btn('Clear all approvals', () => { M.approved.clear(); M.remove = false; M.done = null; show(); }, { 'data-key': 'clear' })),
       Object.keys(names).map((k) => { const l = shown.filter((i) => i.kind === k); return l.length > 0 && h('details', { 'data-group': k, open: M.opened.has(k), ontoggle: (e) => { if (!M) return; if (e.target.open) M.opened.add(k); else M.opened.delete(k); } }, h('summary', null, names[k] + ': ' + l.length), h('ul', { class: 'match-list' }, l.slice(0, SHOWN).map(card)), l.length > SHOWN && h('p', null, 'Only the first ' + SHOWN + ' are shown. Choose one date to see fewer.')); }),
       r.outside.length > 0 && h('details', { 'data-group': 'outside' }, h('summary', null, 'Not compared: ' + r.outside.length), h('p', null, 'These trips of the line do not have the stops of this timetable, for example the other direction or another variant. They stay as they are.'), h('ul', null, r.outside.slice(0, 100).map((o) => h('li', null, hm(UpdateCore.refTime(o.trip, 0, false)) + ' ' + ends(o.trip) + ' (trip ' + o.trip.id + ')' + (o.why === 'loop' ? ' – its stops fit the timetable in more than one way' : o.why === 'untimed' ? ' – the feed has no times at these stops' : ''))))),
@@ -259,6 +297,8 @@ window.FeedUpdater = (function () {
     const d = M.done, f = (n) => d.files.find((x) => x.name === n);
     return h('div', { class: 'pdf-box done', role: 'status', id: 'update-done' }, h('p', null, h('b', null, 'Saved ' + d.name + '.')),
       h('ul', null, h('li', null, 'The new file was read again: on all ' + d.check.days + ' service days, the lines contain exactly the approved changes.'), h('li', null, many(d.check.untouched, 'file') + ' copied without any change. In trips.txt, ' + f('trips.txt').kept.toLocaleString('en-GB') + ' other rows kept their exact text.'),
+        d.stops.length > 0 && h('li', null, 'Added to stops.txt: ' + d.stops.map((s) => s.name + ' [' + s.id + ']').join(', ') + '. Existing stops were not changed.' + (d.stops[0].empty.length ? ' These columns are empty for new stops: ' + d.stops[0].empty.join(', ') + '.' : '')),
+        d.shapes.length > 0 && h('li', null, many(d.shapes.length, 'new route shape') + ' with straight lines to new stops: ' + d.shapes.map((s) => s.id).join(', ') + '. Old shapes were not changed.'),
         d.services.length > 0 ? h('li', null, many(d.services.length, 'new service') + ' for trips that change only on some dates: ' + d.services.map((s) => s.id).join(', ') + '. Existing services were not changed.') : h('li', null, 'The calendar files were not changed.'),
         d.cleared.length > 0 && h('li', null, 'The vehicle block was removed from ' + d.cleared.join(', ') + ', because the new times overlap another trip of the same vehicle.')),
       h('p', null, 'Run a full GTFS validator before you publish the feed.'), h('div', { class: 'pdf-actions' }, btn('Save again', () => saveAs(d.blob, d.name)), btn('Save change report', report)));

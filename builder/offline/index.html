@@ -10260,6 +10260,60 @@ window.StopMatcher = (function () {
 .update-counts b{display:block;font-size:22px;line-height:1.2}
 .update-counts span{font-size:12.5px;color:#496162}
 @media(max-width:820px){#update-review{padding:14px}#update-review .pdf-foot .pdf-actions{width:100%}#update-review .pdf-foot .pdf-actions button{flex:1 1 130px}}
+#update-review #update-compare{display:block;margin-top:18px}
+#update-review h4{font-size:14px;margin:14px 0 6px}
+#update-review .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
+#update-review .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#update-review .update-hint{font-size:12.5px;color:#496162}
+#update-review .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
+#update-review .update-differs td{background:#eaf1f8}
+.update-grid{position:relative;max-height:70vh}
+#update-review .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
+#update-review .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
+#update-review .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
+#update-review .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
+#update-review .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
+#update-review .update-grid thead b{font-size:15px}
+#update-review .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
+#update-review .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
+#update-review .update-grid thead th:first-child{left:0;z-index:2}
+#update-review .update-grid tbody th small{display:block;font-weight:400;color:#496162}
+#update-review .update-grid tbody th .match-tag{margin-left:6px}
+#update-review .update-grid tr.new :is(th,td){background:#edf6ef}
+#update-review .update-grid del{color:#8c2f1b}
+#update-review .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
+#update-review .update-grid td.new ins{color:#17613b}
+#update-review .update-grid td.changed{background:#eaf1f8}
+#update-review .update-grid td.gone{background:#faeeea}
+#update-review .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
+#update-review .update-grid .none{color:#59676a}
+.update-map{display:block;width:100%;height:auto;background:#f7f8f3;border:1px solid #deded3;border-radius:10px}
+.update-map.key{display:inline-block;width:24px;height:16px;border:0;background:none;vertical-align:-3px;margin-right:6px}
+.update-map .seg{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.update-map .seg.kept{stroke:#6d7f80;stroke-width:3}
+.update-map .seg.retimed{stroke:#1d5c9e;stroke-width:4}
+.update-map .seg.dropped{stroke:#cf6a52;stroke-width:10;stroke-dasharray:3 13}
+.update-map .seg.new{stroke:#1b7a4b;stroke-width:4.5}
+.update-map .seg:not(.dropped) .straight{stroke-dasharray:.1 8}
+.update-map .seg.link{stroke:#192f32}
+.update-map .ring{fill:none;stroke:#192f32;stroke-width:3;stroke-linecap:round;stroke-dasharray:.1 5.93}
+.update-map .ring.under{stroke:#f7f8f3;stroke-width:6;stroke-dasharray:none}
+.update-map .lead{fill:none;stroke:#192f32;stroke-width:1.2}
+.update-map text.note{font-size:12px;fill:#192f32}
+.update-map .stop{stroke-width:2.5}
+.update-map .stop.kept{fill:#fff;stroke:#4c5f60}
+.update-map .stop.retimed{fill:#fff;stroke:#1d5c9e}
+.update-map .stop.new{fill:#1b7a4b;stroke:#fff}
+.update-map .stop.dropped{fill:#fff;stroke:#a8371f}
+.update-map text{font:600 13px "Segoe UI",Arial,sans-serif;fill:#192f32;paint-order:stroke;stroke:#f7f8f3;stroke-width:4px;stroke-linejoin:round}
+.update-map text.new{fill:#17613b}
+.update-map .scale{fill:none;stroke:#3f5557;stroke-width:1.5}
+.update-map text.scale{fill:#3f5557;stroke:none;font-size:12px}
+#update-review .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
+#update-review .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
+#update-review button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
+#update-review :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
+#update-review .match-tag{white-space:nowrap}
 </style>
 <script id="update-core">
 /* UpdateCore: compares a reviewed timetable with the trips of a GTFS feed, date by date, and plans the approved changes.
@@ -10270,7 +10324,10 @@ window.StopMatcher = (function () {
      the same trips of the line on them.
    - Trips with other stops, for example the other direction, are "not compared" and never count as removed.
    - An unclear pair is a conflict for the user. A trip that is only in the feed is reported, and is removed only if approved.
-   - Services are never edited, because other lines share them. A trip that changes on some of its dates gets its own service. */
+   - Services are never edited, because other lines share them. A trip that changes on some of its dates gets its own service.
+   - A stop that the feed does not have is added only after the user has confirmed it, and only to approved departures.
+   - Existing shapes are never edited. A trip that leaves its shape for a new stop gets a copy with a detour.
+   - A time that neither the timetable nor the feed states is an estimate, and is marked as one everywhere. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.UpdateCore = factory();
@@ -10278,6 +10335,7 @@ window.StopMatcher = (function () {
   'use strict';
 
   const MAX_SHIFT = 20 * 60, DAY = 86400;
+  const METRE = 111320, NEAR = 50, CLEAR = 100, FASTEST = 150; // metres per degree, metres, metres, km/h
 
   /* ---------- dates ---------- */
   function toDay(text) {
@@ -10346,8 +10404,8 @@ window.StopMatcher = (function () {
   const costOf = (shifts) => Math.max(...shifts.map(Math.abs));
   // Moves a whole trip. Stops that the timetable does not list move with their neighbours.
   function move(trip, at, shifts) {
-    const arr = [], dep = [];
-    let k = 0, estimated = 0;
+    const arr = [], dep = [], est = [];
+    let k = 0;
     for (let j = 0; j < trip.stops.length; j++) {
       while (k < at.length && at[k] < j) k++;
       const put = (t) => {
@@ -10359,21 +10417,188 @@ window.StopMatcher = (function () {
         return t + Math.round(shifts[k - 1] + (shifts[k] - shifts[k - 1]) * part);
       };
       arr.push(put(trip.arr[j])); dep.push(put(trip.dep[j]));
-      if (k > 0 && k < at.length && at[k] !== j && shifts[k - 1] !== shifts[k]) estimated++;
+      est.push(at[k] !== j && (arr[j] !== trip.arr[j] || dep[j] !== trip.dep[j]));
     }
-    let last = 0, ok = true;
-    for (let j = 0; j < arr.length; j++) for (const t of [arr[j], dep[j]]) if (t !== null) { if (t < last) ok = false; last = t; }
-    return { arr, dep, estimated, ok };
+    return { arr, dep, est, estimated: est.filter(Boolean).length, ok: forward(arr, dep) };
+  }
+  function forward(arr, dep) {
+    let last = 0;
+    for (let j = 0; j < arr.length; j++) for (const t of [arr[j], dep[j]]) if (t !== null) { if (t < last) return false; last = t; }
+    return true;
   }
   const span = (t) => { const all = [...t.arr, ...t.dep].filter((x) => x !== null); return [Math.min(...all), Math.max(...all)]; };
 
+  /* ---------- positions ---------- */
+  const placed = (s) => Boolean(s) && Boolean(s.lat) && Boolean(s.lon);
+  const metres = (a, b) => Math.hypot((a.lat - b.lat) * METRE, (a.lon - b.lon) * METRE * Math.cos((+a.lat + +b.lat) * Math.PI / 360));
+  const coordinate = (text, max) => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) && Math.abs(+text) <= max;
+  // Is this a stop that may be added to the feed? stops: all stops of the feed.
+  function checkStop(stop, stops) {
+    const problems = [], warnings = [], plain = (id) => id.toLowerCase().replace(/^0+(?=.)/, '');
+    if (!stop.id || stop.id !== stop.id.trim() || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(stop.id)) problems.push('The stop ID is empty or contains spaces or signs that cannot be seen.');
+    else if (/^TMP\d+$/i.test(stop.id)) problems.push('The ID ' + stop.id + ' is temporary. Give the stop its real ID in the timetable.');
+    else {
+      const twin = stops.find((s) => s.id === stop.id) || stops.find((s) => plain(s.id) === plain(stop.id));
+      if (twin) problems.push(twin.id === stop.id ? 'The ID ' + stop.id + ' is already used in the feed.' : 'The feed has the ID ' + twin.id + ' (' + twin.name + '), which differs only in zeros at the start or in capital letters. Match the stop, or give it another ID.');
+    }
+    if (!stop.name.trim()) problems.push('The stop has no name.');
+    if (!coordinate(stop.lat, 90) || !coordinate(stop.lon, 180) || (+stop.lat === 0 && +stop.lon === 0)) problems.push('The stop has no valid position.');
+    else {
+      const near = stops.filter((s) => s.type === '0' && placed(s)).map((s) => [metres(s, stop), s]).filter(([d]) => d <= CLEAR).sort((a, b) => a[0] - b[0]).slice(0, 3);
+      if (near.length) warnings.push('The feed already has a stop close to this position: ' + near.map(([d, s]) => s.id + ' ' + s.name + ' (' + Math.round(d) + ' m)').join(', ') + '. Check that this is not the same stop.');
+    }
+    return { problems, warnings };
+  }
+  const mix = (a, b, t) => (t <= 0 ? [+a.lat, +a.lon] : t >= 1 ? [+b.lat, +b.lon] : [+a.lat + (b.lat - a.lat) * t, +a.lon + (b.lon - a.lon) * t]);
+  const foot = (points) => {
+    const wide = Math.cos(points[0].lat * Math.PI / 180) * METRE, x = points.map((p) => (p.lon - points[0].lon) * wide), y = points.map((p) => (p.lat - points[0].lat) * METRE);
+    // The nearest place on segment k, not before min and not after max: [share of the segment, squared distance].
+    return (k, s, min = 0, max = 1) => {
+      const sx = (s.lon - points[0].lon) * wide - x[k], sy = (s.lat - points[0].lat) * METRE - y[k], dx = x[k + 1] - x[k], dy = y[k + 1] - y[k], long = dx * dx + dy * dy;
+      const t = Math.min(max, Math.max(min, long ? (sx * dx + sy * dy) / long : 0));
+      return [t, (dx * t - sx) ** 2 + (dy * t - sy) ** 2];
+    };
+  };
+  // Finds the stops of a trip along its shape, in order, with the smallest total distance: [{k: segment, t: share of it}].
+  // A shape may pass a place twice, so the nearest point alone is not enough.
+  function along(points, stops) {
+    if (!points || points.length < 2 || stops.length * points.length > 4e6 || !stops.every(placed)) return null;
+    const near = foot(points), steps = [];
+    let last = null;
+    for (const s of stops) {
+      const now = [];
+      let low = last ? Infinity : 0, lowAt = -1;
+      for (let k = 0; k < points.length - 1; k++) {
+        const [t, d] = near(k, s);
+        let best = { cost: low + d, t, prev: lowAt };
+        if (last) { const [t2, d2] = near(k, s, last[k].t); if (last[k].cost + d2 < best.cost) best = { cost: last[k].cost + d2, t: t2, prev: k }; if (last[k].cost < low) { low = last[k].cost; lowAt = k; } }
+        now.push(best);
+      }
+      steps.push(now); last = now;
+    }
+    let k = 0;
+    last.forEach((x, i) => { if (x.cost < last[k].cost) k = i; });
+    const out = [];
+    for (let i = steps.length - 1; i >= 0; i--) { out.unshift({ k, t: steps[i][k].t }); k = steps[i][k].prev; }
+    return out;
+  }
+  // The part of a shape between two places on it.
+  function cut(points, a, b) {
+    const out = [mix(points[a.k], points[a.k + 1], a.t)];
+    for (let k = a.k + 1; k <= b.k; k++) out.push(mix(points[k], points[k], 0));
+    out.push(mix(points[b.k], points[b.k + 1], b.t));
+    return out.filter((p, i) => !i || p[0] !== out[i - 1][0] || p[1] !== out[i - 1][1]);
+  }
+  // list: [{place, fresh}] in the new order. New stops up to NEAR metres from the shape do not change it. For others, the shape
+  // goes straight to the stop and back to where it left, so every old point stays. There are no roads here to follow.
+  function reshape(from, points, list) {
+    const at = along(points, list.filter((x) => !x.fresh).map((x) => x.place));
+    if (!at) return null;
+    const near = foot(points), n = points.length, dist = points.map((p) => (/^\d+(?:\.\d+)?$/.test(p.dist || '') ? +p.dist : NaN)), measured = dist.every((d, i) => d >= (i ? dist[i - 1] : 0)) && dist[n - 1] > dist[0];
+    const long = points.reduce((sum, p, i) => sum + (i ? metres(points[i - 1], p) : 0), 0), unit = measured && long ? (dist[n - 1] - dist[0]) / long : 0; // Distance units for one metre.
+    const digits = unit ? Math.min(6, Math.max(0, Math.ceil(-Math.log10(unit)), ...points.map((p) => (p.dist.split('.')[1] || '').length))) : 0, text = (d) => (unit ? d.toFixed(digits) : '');
+    const edits = [], next = list.map(() => 0);
+    let b = 0, low = { k: 0, t: 0 };
+    list.forEach(({ place, fresh }, i) => {
+      if (!fresh) { low = at[b++]; return; }
+      const high = b < at.length ? at[b] : { k: n - 2, t: 1 };
+      let best = null;
+      for (let k = low.k; k <= high.k; k++) { const [t, d] = near(k, place, k === low.k ? low.t : 0, k === high.k ? Math.max(high.t, k === low.k ? low.t : 0) : 1); if (!best || d < best.d) best = { k, t, d }; }
+      const far = Math.sqrt(best.d), before = edits.at(-1);
+      const how = far <= NEAR && !(before && before.how === 'last') ? 'near' : b === 0 && edits.every((e) => e.how === 'first') ? 'first' : b === at.length ? 'last' : 'side';
+      if (how === 'near' || how === 'side') low = { k: best.k, t: best.t };
+      edits.push({ i, place, how, far, k: best.k, t: best.t });
+    });
+    const straight = [], link = (a, b) => straight.push([a, b].map((p) => ({ lat: +p.lat, lon: +p.lon }))); // Lines to new stops. They are not roads.
+    const out = [], put = (lat, lon, d) => out.push({ lat: String(lat), lon: String(lon), dist: text(d) }), ahead = edits.filter((e) => e.how === 'first'), tail = edits.filter((e) => e.how === 'last'), inside = edits.filter((e) => e.how === 'near' || e.how === 'side');
+    const point = (p) => ({ lat: p[0], lon: p[1] }), short = (x) => String(+x.toFixed(6));
+    let gain = 0, run = dist[0];
+    ahead.forEach((e, i) => { put(e.place.lat, e.place.lon, run); next[e.i] = run; const to = i + 1 < ahead.length ? ahead[i + 1].place : points[0], step = metres(e.place, to) * unit; link(e.place, to); e.gain = step; run += step; e.long = step; });
+    gain = run - dist[0];
+    for (let p = 0; p < n; p++) {
+      put(points[p].lat, points[p].lon, dist[p] + gain);
+      for (const e of inside) {
+        if (e.k !== p) continue;
+        const place = point(mix(points[p], points[p + 1], e.t)), base = dist[p] + (dist[p + 1] - dist[p]) * e.t;
+        if (e.how === 'near') { next[e.i] = base + gain; continue; }
+        const way = metres(place, e.place), start = metres(place, points[p]) < 1, end = !start && metres(place, points[p + 1]) < 1, [lat, lon] = start ? [points[p].lat, points[p].lon] : end ? [points[p + 1].lat, points[p + 1].lon] : [short(place.lat), short(place.lon)];
+        const prev = out.at(-1), leave = start ? dist[p] : end ? dist[p + 1] : base;
+        if (prev.lat !== lat || prev.lon !== lon) put(lat, lon, leave + gain);
+        next[e.i] = leave + gain + way * unit;
+        put(e.place.lat, e.place.lon, next[e.i]); link({ lat, lon }, e.place);
+        e.gain = 2 * way * unit; gain += e.gain;
+        if (!end) put(lat, lon, leave + gain);
+      }
+    }
+    run = dist[n - 1] + gain;
+    tail.forEach((e, i) => { const back = i ? tail[i - 1].place : points[n - 1]; link(back, e.place); run += metres(back, e.place) * unit; put(e.place.lat, e.place.lon, run); next[e.i] = run; });
+    // For stop_times.txt: the distance at new stops, and what old stops have to add.
+    const distance = list.map((x, i) => (x.fresh ? { at: text(next[i]) } : { add: edits.reduce((sum, e) => sum + (e.i < i && e.gain ? e.gain : 0), 0), digits }));
+    const away = edits.filter((e) => e.how !== 'near');
+    return { distance, shape: away.length ? { key: 'new ' + JSON.stringify([from, edits.map((e) => [e.how, e.k, +e.t.toFixed(6), e.place.lat, e.place.lon])]), from, points: out, straight } : null, far: Math.max(0, ...away.map((e) => e.far)) };
+  }
+
+  /* ---------- new stops in a trip ---------- */
+  // Puts the new stops between the listed neighbours of the timetable. If the feed has more stops there, the shortest way decides,
+  // but only if it is clearly the shortest. Otherwise the user chooses the stop before it.
+  function insert(it, base, { stops, shapes, choices }) {
+    const n = it.next, u = it.update, stop = (s) => stops[s] || { name: '?', lat: '', lon: '' }, name = (s) => stop(s).name, block = (text) => { it.blocked = it.blocked || text; };
+    for (const k of ['stops', 'from', 'arr', 'dep', 'est']) n[k] = [...n[k]];
+    let least = 0;
+    for (const f of u.fresh) {
+      const lo = Math.max(least, f.rank ? n.from.indexOf(it.at[f.rank - 1]) + 1 : 0), hi = f.rank < it.at.length ? n.from.indexOf(it.at[f.rank]) : n.stops.length, last = u.exact ? f.time : Math.floor(f.time / 60) * 60 + 59;
+      const before = (s) => { for (let j = s - 1; j >= 0; j--) if (n.dep[j] !== null || n.arr[j] !== null) return n.dep[j] ?? n.arr[j]; return 0; };
+      const after = (s) => { for (let j = s; j < n.stops.length; j++) if (n.dep[j] !== null || n.arr[j] !== null) return n.arr[j] ?? n.dep[j]; return Infinity; };
+      const options = [];
+      for (let s = lo; s <= hi; s++) {
+        const a = s > 0 ? stop(n.stops[s - 1]) : null, b = s < n.stops.length ? stop(n.stops[s]) : null, me = stop(f.stop);
+        const extra = [a, b].some((x) => x && !placed(x)) ? NaN : (a ? metres(a, me) : 0) + (b ? metres(me, b) : 0) - (a && b ? metres(a, b) : 0);
+        options.push({ slot: s, after: s > 0 ? n.stops[s - 1] : -1, before: s < n.stops.length ? n.stops[s] : -1, extra: Number.isNaN(extra) ? null : Math.round(extra), fits: before(s) <= last && after(s) >= f.time });
+      }
+      const ranked = options.filter((o) => o.extra !== null).sort((a, b) => a.extra - b.extra || a.slot - b.slot), wish = options.find((o) => o.after === choices[f.stop]), best = ranked[0] || options[0], rival = ranked.slice(1).find((o) => o.fits);
+      const clear = options.length === 1 || Boolean(wish) || (ranked.length === options.length && best.fits && (!rival || rival.extra - best.extra >= CLEAR)), use = wish || best;
+      if (!clear) block('The place of the new stop ' + name(f.stop) + ' is not clear, because the feed has more stops there. Choose the stop before it under New stops.');
+      // A timetable in whole minutes allows any second of that minute.
+      const time = u.exact ? f.time : Math.min(last, Math.max(f.time, before(use.slot)));
+      n.stops.splice(use.slot, 0, f.stop); n.from.splice(use.slot, 0, -1); n.arr.splice(use.slot, 0, time); n.dep.splice(use.slot, 0, time); n.est.splice(use.slot, 0, false);
+      n.put.push({ stop: f.stop, after: use.after, before: use.before, options, clear });
+      if (!n.added.some((s) => s.stop === f.stop)) n.added.push({ stop: f.stop, id: stop(f.stop).id, name: name(f.stop), lat: stop(f.stop).lat, lon: stop(f.stop).lon });
+      least = use.slot + 1;
+      it.notes.push(use.after < 0 ? 'The trip now starts at ' + name(f.stop) + ', the new stop, at ' + hours(time) + '. The headsign and the boarding rules are copied, so check them.'
+        : use.before < 0 ? 'The trip now ends at ' + name(f.stop) + ', the new stop, at ' + hours(time) + '. The headsign and the boarding rules are copied, so check them.'
+          : 'Adds the new stop ' + name(f.stop) + ' between ' + name(use.after) + ' and ' + name(use.before) + ' at ' + hours(time) + '.');
+    }
+    n.ok = forward(n.arr, n.dep);
+    if (!n.ok) block('With the new stop, times would run backwards between stops.');
+    n.stops.forEach((s, j) => {
+      if (n.from[j] >= 0) return;
+      for (const [a, b] of [[j - 1, j], [j, j + 1]]) {
+        if (a < 0 || b >= n.stops.length || !placed(stop(n.stops[a])) || !placed(stop(n.stops[b]))) continue;
+        const start = n.dep[a] ?? n.arr[a], end = n.arr[b] ?? n.dep[b], way = metres(stop(n.stops[a]), stop(n.stops[b]));
+        if (start !== null && end !== null && way / (Math.max(0, end - start) + 60) * 3.6 > FASTEST) block('From ' + name(n.stops[a]) + ' to ' + name(n.stops[b]) + ' it is ' + (way / 1000).toFixed(1) + ' km in ' + Math.round((end - start) / 60) + ' minutes, which is more than ' + FASTEST + ' km/h. Check the position and the times of the new stop.');
+      }
+    });
+    if (base.refs.some((r) => r.startsWith('translations.txt'))) block('translations.txt refers to this trip and may count its stops, so no stop can be added to it.');
+    if (!base.shape) { it.notes.push('The feed has no route shape for this trip.'); return; }
+    const made = reshape(base.shape, shapes.get(base.shape), n.stops.map((s, j) => ({ place: stop(s), fresh: n.from[j] < 0 })));
+    if (!made) { block('The route shape ' + base.shape + ' of this trip cannot be read or compared with its stops, so no stop can be added.'); return; }
+    n.along = made.distance; n.shape = made.shape;
+    it.notes.push(made.shape ? 'The trip gets a new route shape: a copy of ' + base.shape + ' with a straight line to the new stop, up to ' + Math.round(made.far) + ' m away. It does not follow roads. The old shape stays.' : 'The new stop is at most ' + NEAR + ' m from the route, so the route shape stays as it is.');
+  }
+
   /* ---------- comparison ---------- */
-  /* updates: [{key, route, days, rows: [{stop, time}], exact, unknown: [names of stops that are not in the feed]}]
+  /* updates: [{key, route, days, rows: [{stop, time, fresh}], exact, unknown: [names of stops that are not in the feed]}]
+     fresh marks a confirmed new stop. Its position in options.stops comes after all stops of the feed.
      trips: [{id, route, service, stops, arr, dep, headsign, direction, shape, block, refs: [text], frequency}]
-     options: {days: service -> Set, range: [first, last], more: boolean, links: {update key: {to: id} or {like: id}}} */
-  function compare(updates, trips, { days, range, more = false, links = {} }) {
+     options: {days: service -> Set, range: [first, last], more: boolean, links: {update key: {to: id} or {like: id}},
+     stops: [{id, name, lat, lon}], shapes: id -> [{lat, lon, dist}], choices: {new stop: the stop before it, or -1}} */
+  function compare(updates, trips, { days, range, more = false, links = {}, stops = [], shapes = new Map(), choices = {} }) {
     const items = new Map(), outside = new Map(), extra = new Set(), beyond = new Set(), scope = new Set();
-    for (const u of updates) u.times = u.rows.filter((r) => r.time !== null).map((r) => r.time);
+    for (const u of updates) {
+      u.base = u.rows.filter((r) => !r.fresh); u.fresh = []; u.times = [];
+      for (const r of u.rows) if (r.time !== null) { if (r.fresh) u.fresh.push({ stop: r.stop, time: r.time, rank: u.times.length }); else u.times.push(r.time); }
+      u.first = (u.rows.find((r) => r.time !== null) || { time: 0 }).time;
+    }
     const byRoute = new Map();
     for (const u of updates) byRoute.set(u.route, [...(byRoute.get(u.route) || []), u]);
 
@@ -10391,7 +10616,7 @@ window.StopMatcher = (function () {
       const groups = new Map();
       for (const d of sorted(wanted.keys())) { scope.add(d); const k = wantKey(d) + '\r' + feedKey(d); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
 
-      const fits = new Map(), fitOf = (u, t) => { const k = u.key + '\n' + t.id; if (!fits.has(k)) fits.set(k, fit(u.rows, t.stops)); return fits.get(k); };
+      const fits = new Map(), fitOf = (u, t) => { const k = u.key + '\n' + t.id; if (!fits.has(k)) fits.set(k, u.fresh.length && u.times.length < 2 ? null : fit(u.base, t.stops)); return fits.get(k); };
       const add = (kind, u, t, on, rest) => {
         const id = [kind, u ? u.key : '', t ? t.id : '', rest && rest.reason || ''].join('|');
         if (!items.has(id)) items.set(id, { id, kind, route, update: u, trip: t, days: [], notes: [], blocked: '', ...rest });
@@ -10405,7 +10630,7 @@ window.StopMatcher = (function () {
           else { if (!outside.has(t)) outside.set(t, { trip: t, days: [], why: f.includes('many') ? 'loop' : f.some(Array.isArray) ? 'untimed' : 'stops' }); outside.get(t).days.push(...on); }
         }
         const cost = (u, t) => { const a = fitOf(u, t); return Array.isArray(a) && timed(t, a) ? costOf(shiftsOf(u, t, a)) : Infinity; };
-        const pair = (u, t) => { openU.delete(u); openF.delete(t); const a = fitOf(u, t), s = shiftsOf(u, t, a); add(costOf(s) ? 'changed' : 'same', u, t, on, { at: a, shifts: s }); };
+        const pair = (u, t) => { openU.delete(u); openF.delete(t); const a = fitOf(u, t), s = shiftsOf(u, t, a); add(costOf(s) || u.fresh.length ? 'changed' : 'same', u, t, on, { at: a, shifts: s }); };
         // 1. The user's own decisions, 2. equal times, 3. clear pairs.
         for (const u of U) { const l = links[u.key]; if (l && l.to) { const t = [...openF].find((x) => x.id === l.to); if (t && cost(u, t) < Infinity) pair(u, t); } }
         for (const u of U) { if (!openU.has(u) || links[u.key]) continue; const t = [...openF].find((x) => cost(u, x) === 0); if (t) pair(u, t); }
@@ -10419,7 +10644,7 @@ window.StopMatcher = (function () {
         for (const [u, t] of clear) pair(u, t);
         for (const u of openU) {
           const l = links[u.key], options = near.get(u).filter(([, t]) => openF.has(t)).map(([, t]) => t.id);
-          if (u.unknown.length) { add('conflict', u, null, on, { reason: 'stops', options: [], blocked: 'These stops are not in the feed: ' + u.unknown.join(', ') + '. Match the stops first.' }); continue; }
+          if (u.unknown.length) { add('conflict', u, null, on, { reason: 'stops', options: [], blocked: 'These stops are not in the feed: ' + u.unknown.join(', ') + '. Match the stops, or confirm them as new stops first.' }); continue; }
           const other = own.find((t) => { const a = fitOf(u, t); return Array.isArray(a) && timed(t, a) && [DAY, -DAY].some((by) => costOf(shiftsOf({ ...u, times: u.times.map((x) => x + by) }, t, a)) <= 300 && on.some((d) => days.get(t.service).has(d) || days.get(t.service).has(d - by / DAY))); });
           if (other) { add('conflict', u, null, on, { reason: 'midnight', options: [], blocked: 'This looks like trip ' + other.id + ', which the feed counts as ' + hours(refTime(other, 0, false)) + '. Times after midnight belong to the day on which the service started. If it is the same departure, write its times in the same way in the timetable, then compare again.' }); twins.add(other); continue; }
           if (options.length && !l) { add('conflict', u, null, on, { reason: 'pair ' + options.join(), options }); continue; }
@@ -10447,9 +10672,13 @@ window.StopMatcher = (function () {
       const t = it.trip;
       if (it.kind === 'changed' || it.kind === 'added') {
         const base = t || it.like;
-        it.next = move(base, it.at, it.shifts);
-        if (it.next.estimated) it.notes.push(it.next.estimated === 1 ? 'One stop that the timetable does not list is moved in proportion to its neighbours.' : it.next.estimated + ' stops that the timetable does not list are moved in proportion to their neighbours.');
-        if (!it.next.ok) it.blocked = 'The new times would run backwards between stops.';
+        it.next = { ...move(base, it.at, it.shifts), stops: base.stops, from: base.stops.map((_, j) => j), put: [], added: [], shape: null, along: null };
+        // Nothing states the time of an unlisted stop in a new departure, even if it equals the copied one.
+        if (it.kind === 'added') it.next.est = base.stops.map((_, j) => !it.at.includes(j) && (it.next.arr[j] !== null || it.next.dep[j] !== null));
+        if (it.update.fresh.length) insert(it, base, { stops, shapes, choices });
+        it.next.estimated = it.next.est.filter(Boolean).length;
+        if (it.next.estimated) it.notes.push(it.next.estimated === 1 ? 'The timetable does not list one of the stops. Its new time is an estimate from the neighbouring stops.' : 'The timetable does not list ' + it.next.estimated + ' of the stops. Their new times are estimates from the neighbouring stops.');
+        if (!it.next.ok) it.blocked = it.blocked || 'The new times would run backwards between stops.';
         if (it.kind === 'added') it.notes.push('Copies the stops, route shape and other details of trip ' + base.id + '.');
       }
       if ((it.kind === 'changed' || it.kind === 'missing') && !it.blocked) {
@@ -10462,17 +10691,17 @@ window.StopMatcher = (function () {
         else if (t.refs.length) it.notes.push('Other files refer to this trip (' + t.refs.join(', ') + '). Check them after the update.');
       }
     }
-    const order = { conflict: 0, changed: 1, added: 2, missing: 3, same: 4 }, start = (it) => (it.update ? it.update.times[0] : refTime(it.trip, 0, false));
+    const order = { conflict: 0, changed: 1, added: 2, missing: 3, same: 4 }, start = (it) => (it.update ? it.update.first : refTime(it.trip, 0, false));
     list.sort((a, b) => order[a.kind] - order[b.kind] || start(a) - start(b) || (a.id < b.id ? -1 : 1));
     return { items: list, outside: [...outside.values()], scope: sorted(scope), more: sorted(extra), beyond: sorted(beyond) };
   }
   // Changes if anything that the user saw changes. An approval counts only for exactly this content.
-  const stamp = (it) => JSON.stringify([it.id, it.days, it.next ? [it.next.arr, it.next.dep] : null, it.trip ? [it.trip.service, it.trip.arr, it.trip.dep] : null, it.like ? it.like.id : null, it.blocked, it.notes]);
+  const stamp = (it) => JSON.stringify([it.id, it.days, it.next ? [it.next.arr, it.next.dep, it.next.stops, it.next.est, it.next.added, it.next.shape && it.next.shape.key] : null, it.trip ? [it.trip.service, it.trip.arr, it.trip.dep] : null, it.like ? it.like.id : null, it.blocked, it.notes]);
 
   /* ---------- plan ---------- */
   // Approved items -> what happens to each trip, new trips and new services.
   function plan(approved, { days, weekly, mates = [] }) {
-    const touched = new Map(), services = [], made = new Map(), result = { trips: {}, added: [], services, expect: {}, cleared: [] };
+    const touched = new Map(), services = [], made = new Map(), result = { trips: {}, added: [], services, expect: {}, cleared: [], stops: [], shapes: [] };
     const problem = approved.find((it) => it.blocked || !['changed', 'added', 'missing'].includes(it.kind));
     if (problem) throw Error('An item that cannot be applied was approved.');
     // The same set of days always gives the same service. Existing rows are never changed.
@@ -10488,12 +10717,18 @@ window.StopMatcher = (function () {
       }
       return made.get(key);
     }
+    const version = (it) => {
+      const { arr, dep, est, put, stops, from, along, shape, added } = it.next;
+      for (const s of added) if (!result.stops.some((x) => x.stop === s.stop)) result.stops.push(s);
+      if (shape && !result.shapes.some((x) => x.key === shape.key)) result.shapes.push(shape);
+      return { item: it.id, arr, dep, est, ...(put.length ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
+    };
     for (const it of approved) {
       if (it.kind === 'added') continue;
       if (!touched.has(it.trip)) touched.set(it.trip, { taken: new Set(), variants: [] });
       const r = touched.get(it.trip);
       for (const d of it.days) { if (r.taken.has(d) || !days.get(it.trip.service).has(d)) throw Error('Two approved changes overlap.'); r.taken.add(d); }
-      if (it.kind === 'changed') r.variants.push({ days: new Set(it.days), arr: it.next.arr, dep: it.next.dep });
+      if (it.kind === 'changed') r.variants.push({ days: new Set(it.days), ...version(it) });
     }
     const running = []; // Every new or moved run, for the vehicle check.
     for (const [t, r] of touched) {
@@ -10501,15 +10736,15 @@ window.StopMatcher = (function () {
       const keep = new Set([...days.get(t.service)].filter((d) => !r.taken.has(d)));
       const variants = r.variants.sort((a, b) => b.days.size - a.days.size);
       if (keep.size) result.trips[t.id] = { service: serviceFor(t.service, keep) };
-      else if (variants.length) { const v = variants.shift(); result.trips[t.id] = { service: serviceFor(t.service, v.days), arr: v.arr, dep: v.dep }; running.push({ at: result.trips[t.id], trip: t, id: t.id, days: v.days, span: span(v) }); } else result.trips[t.id] = { drop: true };
-      for (const v of variants) { const n = { like: t.id, service: serviceFor(t.service, v.days), arr: v.arr, dep: v.dep }; result.added.push(n); running.push({ at: n, trip: t, id: '', days: v.days, span: span(v) }); }
+      else if (variants.length) { const v = variants.shift(); result.trips[t.id] = { ...v, days: undefined, service: serviceFor(t.service, v.days) }; running.push({ at: result.trips[t.id], trip: t, id: t.id, days: v.days, span: span(v) }); } else result.trips[t.id] = { drop: true };
+      for (const v of variants) { const n = { ...v, days: undefined, like: t.id, service: serviceFor(t.service, v.days) }; result.added.push(n); running.push({ at: n, trip: t, id: '', days: v.days, span: span(v) }); }
       if (keep.size) running.push({ at: null, trip: t, id: t.id, days: keep, span: span(t) });
     }
     for (const it of approved) {
       if (it.kind !== 'added') continue;
       result.expect[it.like.id] = proof(it.like);
       // A new trip has no vehicle block, because nobody has planned a vehicle for it.
-      result.added.push({ like: it.like.id, service: serviceFor(it.like.service, new Set(it.days)), arr: it.next.arr, dep: it.next.dep, noBlock: true, fresh: true });
+      result.added.push({ ...version(it), like: it.like.id, service: serviceFor(it.like.service, new Set(it.days)), noBlock: true, fresh: true });
     }
     // A moved trip must not overlap another trip of the same vehicle block.
     const still = mates.filter((m) => !result.trips[m.id]).map((m) => ({ id: m.id, block: m.block, days: days.get(m.service), span: m.span }));
@@ -10518,6 +10753,7 @@ window.StopMatcher = (function () {
       const others = [...still.filter((m) => m.block === a.trip.block), ...running.filter((b) => b !== a && b.trip.block === a.trip.block && !(b.at && b.at.noBlock))];
       if (others.some((b) => a.span[0] < b.span[1] && b.span[0] < a.span[1] && [...a.days].some((d) => b.days.has(d)))) { a.at.noBlock = true; result.cleared.push(a.trip.id); }
     }
+    result.stops.sort((a, b) => a.stop - b.stop);
     return result;
   }
   const proof = (t) => JSON.stringify([t.route, t.service, t.stops, t.arr, t.dep]);
@@ -10530,7 +10766,7 @@ window.StopMatcher = (function () {
       for (const t of feed.trips) for (const d of feed.days.get(t.service) || []) { if (!out.has(d)) out.set(d, new Map()); const m = out.get(d), k = signature(t); m.set(k, (m.get(k) || 0) + 1); }
       return out;
     };
-    const signature = (t, times = t) => JSON.stringify([t.route, t.stops, times.arr, times.dep, t.headsign, t.direction, t.shape]);
+    const signature = (t, times = t) => JSON.stringify([t.route, times.stops || t.stops, times.arr, times.dep, t.headsign, t.direction, times !== t && times.shape ? times.shape.key : t.shape]);
     const want = runs(before), have = runs(after);
     const change = (d, k, by) => { if (!want.has(d)) want.set(d, new Map()); const m = want.get(d), n = (m.get(k) || 0) + by; if (n) m.set(k, n); else m.delete(k); };
     for (const it of approved) for (const d of it.days) {
@@ -10545,7 +10781,106 @@ window.StopMatcher = (function () {
     return { days: want.size, wrong: sorted(wrong) };
   }
 
-  return Object.freeze({ toDay, fromDay, weekday, serviceDays, fit, move, shiftsOf, compare, stamp, plan, proof, verify, span, sorted, refTime, MAX_SHIFT });
+  /* ---------- before and after ---------- */
+  // use(item) says whether the change of an item counts. Without it, "after" is what the feed has now.
+  function versions(items, use) {
+    const out = [];
+    for (const it of items) {
+      if (it.kind === 'conflict') continue;
+      const on = it.kind !== 'same' && use(it);
+      if (it.kind === 'added' && !on) continue;
+      out.push({ item: it, on, before: it.trip, after: it.kind === 'missing' && on ? null : on ? it.next : it.trip });
+    }
+    return out;
+  }
+  // The rows of one departure in both versions. New stops have no "before", removed departures have no "after".
+  function lined({ before, after, on, item }) {
+    const plain = before && { stops: before.stops, from: before.stops.map((_, j) => j) }, order = after && after.from ? after : plain;
+    return order.stops.map((stop, j) => {
+      const b = before && order.from[j] >= 0 ? order.from[j] : -1, at = (t, i) => ({ arr: t.arr[i], dep: t.dep[i] }), old = b >= 0 ? at(before, b) : null, now = after ? at(after, j) : null, last = j === order.stops.length - 1;
+      const time = (x) => (x ? (last ? x.arr ?? x.dep : x.dep ?? x.arr) : null);
+      return { stop, old, now, before: time(old), after: time(now), fresh: order.from[j] < 0, state: !now ? 'removed' : !old ? 'new' : old.arr !== now.arr || old.dep !== now.dep ? 'changed' : 'same', estimated: Boolean(on && now && item.next && item.next.est[j]) };
+    });
+  }
+  // One column for each departure and one row for each stop. Departures with other stops in between share the rows they can.
+  function grid(items, use) {
+    const rows = [], columns = versions(items, use).map((v) => {
+      const cells = new Map();
+      let p = -1;
+      for (const c of lined(v)) {
+        let at = rows.findIndex((r, i) => i > p && r.stop === c.stop);
+        if (at < 0) { at = p + 1; rows.splice(at, 0, { stop: c.stop }); }
+        cells.set(rows[at], c); p = at;
+      }
+      return { item: v.item, on: v.on, cells };
+    });
+    return { stops: rows.map((r) => r.stop), columns: columns.map((c) => ({ ...c, cells: rows.map((r) => c.cells.get(r) || null) })) };
+  }
+  // Segments and stops for the map. A segment is dropped only if no shown departure uses it any more.
+  function route(items, use, { stops, shapes }) {
+    const segments = new Map(), seen = new Map(), known = new Map();
+    const legs = (list, shape, points) => {
+      const key = shape + '\n' + list.join();
+      if (!known.has(key)) { const at = along(points, list.map((s) => stops[s])); known.set(key, list.slice(1).map((s, i) => (at ? cut(points, at[i], at[i + 1]) : /* no shape */ [list[i], s].filter((x) => placed(stops[x])).map((x) => [+stops[x].lat, +stops[x].lon])))); }
+      return known.get(key);
+    };
+    // Which parts of a line are only straight connectors: all of it without a shape, or the way to a new stop.
+    const links = (line, points, lines) => line.slice(1).map((p, i) => !points || lines.some((l) => { const near = foot(l); return [line[i], p].every(([lat, lon]) => near(0, { lat, lon })[1] < 1); }));
+    const walk = (list, shape, points, side, lines = []) => {
+      const routed = points && along(points, list.map((s) => stops[s])) ? points : null;
+      legs(list, shape, points).forEach((line, i) => {
+        const key = list[i] + '|' + list[i + 1];
+        if (!segments.has(key)) segments.set(key, { from: list[i], to: list[i + 1], points: line, straight: links(line, routed, lines), before: false, after: false, retimed: false });
+        const s = segments.get(key);
+        s[side] = true; if (side === 'after') { s.points = line; s.straight = links(line, routed, lines); }
+      });
+      for (const s of list) { if (!seen.has(s)) seen.set(s, { stop: s, before: false, after: false, retimed: false }); seen.get(s)[side] = true; }
+    };
+    for (const v of versions(items, use)) {
+      const t = v.item.trip || v.item.like;
+      if (v.before) walk(v.before.stops, v.before.shape, shapes.get(v.before.shape), 'before');
+      if (v.after) { const made = v.after !== v.before && v.after.shape; walk(v.after.stops, made ? made.key : t.shape, made ? made.points : shapes.get(t.shape), 'after', made ? made.straight : []); }
+      const cells = lined(v);
+      cells.forEach((c, j) => {
+        if (c.state === 'changed') seen.get(c.stop).retimed = true;
+        const p = cells[j - 1];
+        if (p && p.old && p.now && c.old && c.now && c.before !== null && p.before !== null && c.before - p.before !== c.after - p.after) segments.get(p.stop + '|' + c.stop).retimed = true;
+      });
+    }
+    const state = (x) => (!x.before ? 'new' : !x.after ? 'dropped' : 'kept');
+    return { segments: [...segments.values()].map(({ from, to, points, straight, retimed, ...x }) => ({ from, to, points, straight, retimed, state: state(x) })), stops: [...seen.values()].map((x) => ({ stop: x.stop, state: state(x) === 'kept' && x.retimed ? 'retimed' : state(x) })) };
+  }
+
+  /* ---------- report ---------- */
+  // "after", trips, services, shapes and dates of approved changes come from the finished ZIP (done.applied), not from the plan.
+  function report({ feed, timetable, updated, result, items, done, routes, stops }) {
+    const hm = (t) => (t === null || t === undefined ? '–' : hours(t)), full = (t) => (t === null ? '' : hours(t) + ':' + String(t % 60).padStart(2, '0')), id = (s) => stops[s].id;
+    const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: it.trip ? it.trip.id : null, based_on: it.like ? it.like.id : null, dates: it.days.map(fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
+    const names = new Map(stops.map((s) => [s.id, s.name]));
+    let estimated = 0;
+    const applied = (it) => {
+      const w = done.applied.find((a) => a.item === it.id), gone = it.kind === 'missing';
+      const written = { trip_id: w.trip, service_id: w.service, shape_id: w.shape, other_dates: w.rest.map(fromDay) };
+      const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c, j) => {
+        const now = gone ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = gone ? id(c.stop) : w.stops[j];
+        if (c.estimated) estimated++;
+        return { stop_id: stop, stop_name: names.get(stop), before: c.old && { arrival: full(c.old.arr), departure: full(c.old.dep) }, after: now, change: gone ? 'removed' : c.fresh ? 'new stop' : it.kind === 'added' ? 'new departure' : c.state === 'changed' ? 'new time' : 'unchanged', estimated: c.estimated };
+      });
+      const pairs = (list) => list.slice(1).map((s, i) => [list[i], s]), old = it.trip ? pairs(it.trip.stops.map(id)) : [], now = gone ? [] : pairs(w.stops), without = (a, b) => a.filter((x) => !b.some((y) => y.join('\n') === x.join('\n')));
+      return { ...row(it), dates: gone ? it.days.map(fromDay) : w.days.map(fromDay), after: gone ? null : w.dep.map(hm), written, segments: { new: without(now, old), dropped: without(old, now) }, stop_times: times };
+    };
+    const approved = items.map(applied);
+    return {
+      feed: feed.name, feed_bytes: feed.bytes, feed_sha256: done.source, timetable, updated_feed: updated, updated_feed_bytes: done.blob.size, updated_feed_sha256: done.sha256, dates: result.scope.map(fromDay),
+      estimated_times: estimated, estimate_note: 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
+      new_stops: done.stops.map((s) => ({ stop_id: s.id, stop_name: s.name, stop_lat: s.lat, stop_lon: s.lon, empty_columns: s.empty })),
+      new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: 'Straight lines to the new stops. They do not follow roads.' })),
+      approved, not_approved: result.items.filter((i) => i.kind !== 'same' && !items.includes(i)).map((i) => ({ ...row(i), blocked: i.blocked || null })), unchanged: result.items.filter((i) => i.kind === 'same').map((i) => i.trip.id), not_compared: result.outside.map((o) => o.trip.id),
+      new_trips: done.added, new_services: done.services, files: done.files, check: done.check,
+    };
+  }
+
+  return Object.freeze({ checkStop, metres, along, cut, grid, route, report, toDay, fromDay, weekday, serviceDays, fit, move, shiftsOf, compare, stamp, plan, proof, verify, span, sorted, refTime, MAX_SHIFT });
 }));
 </script>
 <script type="text/plain" id="update-worker">
@@ -10569,7 +10904,7 @@ window.StopMatcher = (function () {
 
   const { directory, readEntry, table, clean, fail } = FeedReader;
   const KNOWN = new Set(['agency.txt', 'stops.txt', 'routes.txt', 'trips.txt', 'stop_times.txt', 'calendar.txt', 'calendar_dates.txt', 'shapes.txt', 'fare_attributes.txt', 'fare_rules.txt', 'levels.txt', 'pathways.txt', 'feed_info.txt']);
-  const LIMIT = { trips: 20000, mates: 100000, times: 1500000, span: 3700, other: 300 * 1048576, output: 4000 * 1048576 };
+  const LIMIT = { trips: 20000, mates: 100000, times: 1500000, span: 3700, points: 1000000, other: 300 * 1048576, output: 4000 * 1048576 };
   const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const seconds = (s) => { const m = /^\s*(\d{1,3}):([0-5]\d):([0-5]\d)\s*$/.exec(s); return m ? m[1] * 3600 + m[2] * 60 + +m[3] : null; };
   const pad = (n) => String(n).padStart(2, '0');
@@ -10653,8 +10988,25 @@ window.StopMatcher = (function () {
         await read(name, [...cols, ...record], [], (r) => { for (const id of new Set(r)) if (trips.has(id)) count.set(id, (count.get(id) || 0) + 1); });
         for (const [id, n] of count) if (name === 'frequencies.txt') trips.get(id).frequency = true; else trips.get(id).refs.push(name + ': ' + n);
       }
-      loaded = { trips, mates, all, routes: chosen };
-      return { trips: [...trips.values()].map(({ seq, ...t }) => t), days: [...days].map(([id, set]) => [id, Core.sorted(set)]), weekly: [...weekly], mates: [...[...mates.values()].filter((m) => m.span[0] < Infinity), ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, span: Core.span(t) }))] };
+      const shapes = await readShapes(new Set([...trips.values()].map((t) => t.shape).filter(Boolean)));
+      loaded = { trips, mates, all, routes: chosen, shapes };
+      return { shapes: [...shapes], trips: [...trips.values()].map(({ seq, ...t }) => t), days: [...days].map(([id, set]) => [id, Core.sorted(set)]), weekly: [...weekly], mates: [...[...mates.values()].filter((m) => m.span[0] < Infinity), ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, span: Core.span(t) }))] };
+    }
+    // The shapes of these trips, as text. Only the map and new stops need them, so a damaged shapes.txt is no reason to stop.
+    async function readShapes(wanted) {
+      const out = new Map();
+      let count = 0;
+      if (!wanted.size || !at('shapes.txt')) return out;
+      try {
+        await read('shapes.txt', ['shape_id', 'shape_pt_lat', 'shape_pt_lon', 'shape_pt_sequence'], ['shape_dist_traveled'], ([id, lat, lon, order, dist]) => {
+          if (!wanted.has(id)) return;
+          if (++count > LIMIT.points || !/^\s*\d+\s*$/.test(order) || [lat, lon].some((x) => !/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*$/.test(x))) fail('shapes.txt cannot be used.');
+          if (!out.has(id)) out.set(id, []);
+          out.get(id).push({ lat: lat.trim(), lon: lon.trim(), dist: dist.trim(), order: +order });
+        }, wanted);
+      } catch (e) { if (!e.shown) throw e; return new Map(); }
+      for (const [id, l] of out) out.set(id, l.sort((a, b) => a.order - b.order).map(({ order, ...p }) => p));
+      return out;
     }
     async function firstRow(entry, name) {
       let row = null;
@@ -10683,7 +11035,8 @@ window.StopMatcher = (function () {
     }
     const join = (cells) => cells.map(({ v, q }) => (q || /[",\r\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v)).join(',');
 
-    // edit(cells, columns) returns true to keep the row text, null to drop it, or changed cells. extra() returns new rows.
+    // edit(cells, columns) returns true to keep the row text, null to drop it, changed cells, or {before, cells, after} with new
+    // rows around it. extra() returns new rows for the end. stats.same says that all old text is there, unchanged and first.
     async function rewrite(entry, name, key, wanted, edit, extra, tell) {
       const packer = new CompressionStream('deflate-raw'), writer = packer.writable.getWriter(), encoder = new TextEncoder(), parts = [];
       let crc = 0xffffffff, size = 0, packed = 0;
@@ -10710,7 +11063,10 @@ window.StopMatcher = (function () {
         if (done === true) { stats.kept++; return record; }
         if (done === null) { stats.dropped++; return ''; }
         stats.changed++;
-        return join(done) + (/(\r?\n)$/.exec(record) || [''])[0];
+        const end = (/(\r?\n)$/.exec(record) || [''])[0];
+        if (!done.cells) return join(done) + end;
+        stats.added += done.before.length + done.after.length;
+        return [...done.before, done.cells, ...done.after].map(join).join(end || eol) + end;
       }
       const sink = {
         push(text) {
@@ -10729,6 +11085,7 @@ window.StopMatcher = (function () {
         },
         end() {
           if (rest) { put(handle(rest)); ended = false; }
+          stats.same = ~crc >>> 0 === entry.crc && size === entry.size;
           const rows = extra ? extra(columns, style) : [];
           if (rows.length && !ended) put(eol);
           for (const r of rows) { put(join(r) + eol); stats.added++; }
@@ -10755,6 +11112,10 @@ window.StopMatcher = (function () {
 
       // New IDs are built from the original ones and never repeat an existing ID.
       const unique = (base, taken) => { for (let n = 1; ; n++) { const id = base + '_u' + n; if (!taken.has(id)) { taken.add(id); return id; } } };
+      const fresh = plan.stops || [], drawn = plan.shapes || [], count = summary.stops.length;
+      for (const s of fresh) { const { problems } = Core.checkStop(s, summary.stops); if (problems.length || fresh.some((x) => x !== s && x.id === s.id)) fail('The new stop ' + s.id + ' cannot be added. ' + problems.join(' ')); }
+      const place = new Map(fresh.map((s, i) => [s.stop, count + i])), positions = (list) => list.map((i) => (i < count ? i : place.get(i))), stopId = (i) => (i < count ? summary.stops[i].id : fresh[place.get(i) - count].id);
+      const shapeIds = new Map(), usedShapes = new Set();
       const service = new Map(), serviceId = (k) => service.get(k) || k;
       for (const s of plan.services) service.set(s.key, unique(s.from, names));
       const added = plan.added.map((a) => ({ ...a, id: unique(a.like, all), service: serviceId(a.service) })), edits = new Map(Object.entries(plan.trips));
@@ -10762,32 +11123,66 @@ window.StopMatcher = (function () {
       for (const a of added) copies.set(a.like, [...(copies.get(a.like) || []), a]);
       const wanted = new Set([...edits.keys(), ...copies.keys()]), files = new Map(), later = [];
       const set = (cells, columns, name, v) => { if (columns[name] !== undefined && cells[columns[name]]) cells[columns[name]] = { ...cells[columns[name]], v }; };
-      const copy = (cells) => cells.map((c) => ({ ...c }));
+      const copy = (cells) => cells.map((c) => ({ ...c })), blank = (style, columns, values) => { const n = style.map((c) => ({ v: '', q: c.q })); for (const [k, v] of Object.entries(values)) if (columns[k] !== undefined) n[columns[k]].v = v; return n; };
+      let empty = [];
+
+      if (fresh.length) files.set('stops.txt', await rewrite(at('stops.txt'), 'stops.txt', 'stop_id', new Set(), () => true, (col, style) => {
+        const rows = fresh.map((s) => blank(style, col, { stop_id: s.id, stop_name: clean(s.name), stop_lat: s.lat, stop_lon: s.lon }));
+        empty = Object.keys(col).filter((c) => !['stop_id', 'stop_name', 'stop_lat', 'stop_lon'].includes(c));
+        return rows;
+      }, tell));
+      if (drawn.length) {
+        await read('shapes.txt', ['shape_id'], [], ([id]) => usedShapes.add(id));
+        for (const s of drawn) shapeIds.set(s.key, unique(s.from, usedShapes));
+        files.set('shapes.txt', await rewrite(at('shapes.txt'), 'shapes.txt', 'shape_id', new Set(), () => true, (col, style) => drawn.flatMap((s) => s.points.map((p, i) => blank(style, col, { shape_id: shapeIds.get(s.key), shape_pt_lat: p.lat, shape_pt_lon: p.lon, shape_pt_sequence: String(i + 1), shape_dist_traveled: p.dist }))), tell));
+      }
 
       if (wanted.size) {
         files.set('trips.txt', await rewrite(at('trips.txt'), 'trips.txt', 'trip_id', wanted, (cells, col) => {
           const id = cells[col.trip_id].v, e = edits.get(id);
-          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.noBlock) set(n, col, 'block_id', ''); later.push(n); }
+          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.noBlock) set(n, col, 'block_id', ''); if (a.shape) set(n, col, 'shape_id', shapeIds.get(a.shape)); later.push(n); }
           if (!e) return true;
           if (e.drop) return null;
           const next = serviceId(e.service);
-          if (next === cells[col.service_id].v && !(e.noBlock && col.block_id !== undefined && cells[col.block_id].v)) return true;
-          set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', '');
+          if (next === cells[col.service_id].v && !e.shape && !(e.noBlock && col.block_id !== undefined && cells[col.block_id].v)) return true;
+          set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', ''); if (e.shape) set(cells, col, 'shape_id', shapeIds.get(e.shape));
           return cells;
         }, () => later.splice(0), tell));
-        const place = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
+        const spot = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
         files.set('stop_times.txt', await rewrite(at('stop_times.txt'), 'stop_times.txt', 'trip_id', wanted, (cells, col) => {
-          const id = cells[col.trip_id].v, e = edits.get(id), i = place.get(id).get(+cells[col.stop_sequence].v);
-          const time = (c, t) => { if (t.arr[i] !== null) set(c, col, 'arrival_time', clock(t.arr[i])); if (t.dep[i] !== null) set(c, col, 'departure_time', clock(t.dep[i])); };
-          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); time(n, a); rows.get(a.id).push([i, n]); }
+          const id = cells[col.trip_id].v, e = edits.get(id), i = spot.get(id).get(+cells[col.stop_sequence].v);
+          for (const a of copies.get(id) || []) for (const [j, n] of versionRows(cells, col, trips.get(id), a, i)) { set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); rows.get(a.id).push([j, n]); }
           if (!e) return true;
           if (e.drop) return null;
           const next = serviceId(e.service), other = col.service_id !== undefined && cells[col.service_id].v !== next;
           if (!e.arr && !other) return true;
-          if (e.arr) time(cells, e);
-          set(cells, col, 'service_id', next);
-          return cells;
+          if (!e.arr) { set(cells, col, 'service_id', next); return cells; }
+          const list = versionRows(cells, col, trips.get(id), e, i), own = list.findIndex(([j]) => !e.from || e.from[j] === i);
+          for (const [, n] of list) set(n, col, 'service_id', next);
+          return { before: list.slice(0, own).map((r) => r[1]), cells: list[own][1], after: list.slice(own + 1).map((r) => r[1]) };
         }, () => [...rows.values()].flatMap((l) => l.sort((a, b) => a[0] - b[0]).map((r) => r[1])), tell));
+      }
+      // One old row in its new version, with the rows of new stops that follow it. New stops at the start come before the first row.
+      function versionRows(cells, col, trip, v, i) {
+        const row = copy(cells), order = v.from || trip.stops.map((_, k) => k), at = order.indexOf(i), out = [[at, row]];
+        const time = (c, j) => { if (v.arr[j] !== null) set(c, col, 'arrival_time', clock(v.arr[j])); if (v.dep[j] !== null) set(c, col, 'departure_time', clock(v.dep[j])); if (v.est[j]) set(c, col, 'timepoint', '0'); };
+        time(row, at);
+        if (!v.from) return out;
+        // Numbers stay as they are where there is room; otherwise the following ones move up.
+        const numbers = [], start = Math.max(0, trip.seq[0] - order.findIndex((k) => k >= 0));
+        for (const k of order) numbers.push(Math.max(k >= 0 ? trip.seq[k] : 0, numbers.length ? numbers.at(-1) + 1 : start));
+        if (numbers[at] !== trip.seq[i]) set(row, col, 'stop_sequence', String(numbers[at]));
+        const far = v.along && v.along[at], old = col.shape_dist_traveled !== undefined && cells[col.shape_dist_traveled].v.trim();
+        if (far && far.add && /^\d+(?:\.\d+)?$/.test(old)) set(row, col, 'shape_dist_traveled', (+old + far.add).toFixed(Math.max(far.digits, (old.split('.')[1] || '').length)));
+        const add = (j) => {
+          const n = blank(cells, col, { trip_id: trip.id, stop_id: stopId(v.stops[j]), stop_sequence: String(numbers[j]), timepoint: '1', shape_dist_traveled: v.along ? v.along[j].at : '' });
+          // The bus still shows the sign of the stop before.
+          if (col.stop_headsign !== undefined) n[col.stop_headsign].v = cells[col.stop_headsign].v;
+          time(n, j); out.push([j, n]);
+        };
+        for (let j = at + 1; j < order.length && order[j] < 0; j++) add(j);
+        if (order.slice(0, at).every((k) => k < 0)) for (let j = 0; j < at; j++) add(j);
+        return out.sort((a, b) => a[0] - b[0]);
       }
       // New services. "minus" copies a weekly service with its exceptions and takes days out; otherwise the days are listed.
       const minus = new Map();
@@ -10813,10 +11208,21 @@ window.StopMatcher = (function () {
 
       tell('Writing the ZIP');
       const blob = await assemble(files);
-      const check = await verify(blob, files, approved, added, tell);
-      return { blob, check, files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
+      const seen = approved.map((it) => (it.next ? { ...it, next: { ...it.next, stops: positions(it.next.stops) } } : it));
+      const { check, got } = await verify(blob, files, seen, added, shapeIds, tell);
+      // What the finished ZIP really contains for each approved change.
+      const running = new Map(got.days), applied = approved.map((it) => {
+        const now = it.kind === 'missing' ? null : added.find((a) => a.item === it.id) || { id: it.trip.id }, t = now && got.trips.find((x) => x.id === now.id), old = it.trip && (!now || now.id !== it.trip.id) && got.trips.find((x) => x.id === it.trip.id);
+        return { item: it.id, trip: t ? t.id : null, service: t ? t.service : null, shape: t ? t.shape : null, days: t ? running.get(t.service) : [], stops: t ? t.stops.map((i) => got.stops[i].id) : [], arr: t ? t.arr : [], dep: t ? t.dep : [], rest: old ? running.get(old.service) : [] };
+      });
+      return { blob, check, applied, source: await hash(file), sha256: await hash(blob), stops: fresh.map(({ id, name, lat, lon }) => ({ id, name: clean(name), lat, lon, empty })), shapes: drawn.map((s) => ({ id: shapeIds.get(s.key), from: s.from })), files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
     }
 
+    // Pages without a secure address have no crypto.subtle. The report then has no hash.
+    async function hash(blob) {
+      if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
     async function assemble(files) {
       const parts = [], central = [], list = [...entries], utf8 = new TextEncoder();
       for (const name of files.keys()) if (!at(name)) list.push({ name: top + name, created: true, time: at('trips.txt').time });
@@ -10838,7 +11244,7 @@ window.StopMatcher = (function () {
       return new Blob([...parts, ...central, end], { type: 'application/zip' });
     }
 
-    async function verify(blob, files, approved, added, tell) {
+    async function verify(blob, files, approved, added, shapeIds, tell) {
       tell('Checking the updated feed');
       const wrong = (what) => fail('The check of the updated feed failed (' + what + '), so nothing was saved. Please report this.');
       const now = new Map((await directory(blob)).map((e) => [e.name, e]));
@@ -10849,13 +11255,22 @@ window.StopMatcher = (function () {
       }
       const before = { trips: [...loaded.trips.values()], days };
       const copyOf = await open(blob, 'updated.zip', () => {}), got = await copyOf.load(loaded.routes, tell);
-      const result = Core.verify(approved, before, { trips: got.trips, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])) });
+      for (const name of ['stops.txt', 'shapes.txt', 'calendar.txt', 'calendar_dates.txt']) if (files.has(name) && at(name) && !files.get(name).stats.same) wrong(name + ' lost or changed old rows');
+      // Old stops are the same, and only stops of approved departures are new.
+      const stopText = (s) => JSON.stringify([s.id, clean(s.name), s.lat, s.lon]), stops = copyOf.summary.stops, allowed = new Set(approved.flatMap((it) => (it.next ? it.next.added.map(stopText) : [])));
+      if (JSON.stringify(stops.slice(0, summary.stops.length)) !== JSON.stringify(summary.stops)) wrong('old stops');
+      const extra = stops.slice(summary.stops.length).map(stopText);
+      if (extra.length !== allowed.size || extra.some((s) => !allowed.has(s))) wrong('new stops');
+      const shapes = new Map(got.shapes), keys = new Map([...shapeIds].map(([key, id]) => [id, key]));
+      for (const [id, points] of loaded.shapes) if (shapes.has(id) && JSON.stringify(shapes.get(id)) !== JSON.stringify(points)) wrong('shape ' + id);
+      for (const it of approved) if (it.next && it.next.shape && JSON.stringify(shapes.get(shapeIds.get(it.next.shape.key))) !== JSON.stringify(it.next.shape.points)) wrong('a new route shape');
+      const result = Core.verify(approved, before, { trips: got.trips.map((t) => ({ ...t, shape: keys.get(t.shape) || t.shape })), days: new Map(got.days.map(([id, l]) => [id, new Set(l)])) });
       if (result.wrong.length) wrong('service on ' + Core.fromDay(result.wrong[0]));
       // Services that existed before must run on the same days as before.
       const after = new Map(got.days);
       for (const [id, set] of days) if (JSON.stringify(after.get(id)) !== JSON.stringify(Core.sorted(set))) wrong('service ' + id);
       if (got.trips.length !== before.trips.length + added.length - approvedDrops(files)) wrong('number of trips');
-      return { days: result.days, trips: got.trips.length, untouched: entries.length - [...files.keys()].filter((n) => at(n)).length };
+      return { check: { days: result.days, trips: got.trips.length, untouched: entries.length - [...files.keys()].filter((n) => at(n)).length }, got: { trips: got.trips, days: got.days, stops } };
     }
     const approvedDrops = (files) => (files.has('trips.txt') ? files.get('trips.txt').stats.dropped : 0);
 
@@ -10864,6 +11279,139 @@ window.StopMatcher = (function () {
 
   return Object.freeze({ open, seconds, clock });
 }));
+</script>
+<script>
+/* Before and after: a timetable with both versions in each cell, and a map of the route. Everything shown comes from UpdateCore.
+   There is no background map, because the page has no network access. The same facts are listed as text below the map. */
+window.UpdateView = (function () {
+  'use strict';
+
+  const COLUMNS = 60, RING = 16, NOTE = 'straight line, not a road';
+  function s(tag, props, ...kids) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(props || {})) n.setAttribute(k, v);
+    n.append(...kids);
+    return n;
+  }
+  const quiet = (h, text) => h('span', { class: 'update-quiet' }, text);
+
+  /* ---------- timetable ---------- */
+  function cell(h, hm, c) {
+    if (!c) return h('td', { class: 'none' }, quiet(h, 'Does not stop'), h('span', { 'aria-hidden': 'true' }, '·'));
+    const now = [hm(c.after), c.estimated && h('small', null, ' estimate')];
+    if (c.state === 'same') return h('td', null, hm(c.after));
+    if (c.state === 'removed') return h('td', { class: 'gone' }, h('del', null, quiet(h, 'Removed: '), hm(c.before)));
+    if (c.state === 'new') return h('td', { class: 'new' }, h('ins', null, quiet(h, 'New: '), now));
+    // Equal minutes with other seconds are still a change.
+    return h('td', { class: 'changed' }, h('del', null, quiet(h, 'Before: '), hm(c.before)), ' ', h('ins', null, quiet(h, 'After: '), now));
+  }
+  // head(item, on) gives the texts above a column.
+  function timetable({ h, hm, grid, stops, isNew, head, label }) {
+    const columns = grid.columns.slice(0, COLUMNS);
+    if (!columns.length) return h('p', { class: 'update-empty' }, 'No departures to show. Departures that need a decision are listed below.');
+    const used = grid.stops.map((stop, i) => [stop, i]).filter(([, i]) => columns.some((c) => c.cells[i]));
+    return h('div', null, h('div', { class: 'pdf-scroll update-grid', tabindex: '0', role: 'group', 'aria-label': label }, h('table', null,
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Stop'), columns.map((c) => { const [title, state, more] = head(c.item, c.on); return h('th', { scope: 'col', 'data-state': c.on ? c.item.kind : 'same', 'data-column': c.item.id }, h('b', null, title), h('span', null, state), h('small', null, more)); }))),
+      h('tbody', null, used.map(([stop, i]) => h('tr', { class: isNew(stop) ? 'new' : null, 'data-stop': stops[stop].id }, h('th', { scope: 'row' }, stops[stop].name, isNew(stop) && h('span', { class: 'match-tag yes' }, 'New stop'), h('small', null, stops[stop].id)), columns.map((c) => cell(h, hm, c.cells[i]))))))),
+    grid.columns.length > COLUMNS && h('p', null, 'Only the first ' + COLUMNS + ' of ' + grid.columns.length + ' departures are shown. Choose one date to see fewer.'));
+  }
+
+  /* ---------- map ---------- */
+  const round = (x) => Math.round(x * 10) / 10;
+  // zoom: 'whole', 'near' for the changed part, or the position of a new stop, to see the straight way to it.
+  // Widths of the texts on the map, in the fonts of update-ui.css.
+  const pen = document.createElement('canvas').getContext('2d'), long = (text, size) => { pen.font = `600 ${size}px "Segoe UI",Arial,sans-serif`; return pen.measureText(text).width + 4; };
+  function picture(all) {
+    const { route, stops, zoom, direct, width, label, extra = 0 } = all;
+    const near = zoom !== 'whole', edges = direct.flatMap((x) => x.points.slice(1).map((p, i) => [x.points[i], p]).filter((_, i) => x.straight[i]));
+    const changed = route.segments.filter((x) => x.state !== 'kept'), fresh = route.stops.filter((x) => x.state === 'new');
+    const one = typeof zoom === 'number', box = one ? direct.flatMap((x) => (x.to === zoom && x.straight.at(-1) ? x.points.slice(-2) : x.from === zoom && x.straight[0] ? x.points.slice(0, 2) : [])) : (near && (changed.length || fresh.length) ? changed : route.segments).flatMap((x) => x.points), least = one ? 0.0006 : 0.002;
+    for (const x of one ? fresh.filter((x) => x.stop === zoom) : near ? fresh : route.stops) if (stops[x.stop].lat) box.push([+stops[x.stop].lat, +stops[x.stop].lon]);
+    if (!box.length) return null;
+    const W = Math.max(260, Math.min(1100, Math.round(width))), H = Math.round(Math.min(470, W * 0.8)) + extra, pad = 34;
+    const lat = box.map((p) => p[0]), lon = box.map((p) => p[1]), low = lat.reduce((a, b) => Math.min(a, b)), high = lat.reduce((a, b) => Math.max(a, b)), west = lon.reduce((a, b) => Math.min(a, b)), east = lon.reduce((a, b) => Math.max(a, b));
+    const shrink = Math.cos((low + high) / 2 * Math.PI / 180), scale = Math.min((W - 2 * pad) / Math.max((east - west) * shrink, least), (H - 2 * pad) / Math.max(high - low, least));
+    const at = ([a, b]) => [round(W / 2 + (b - (west + east) / 2) * shrink * scale), round(H / 2 - (a - (low + high) / 2) * scale)];
+    // Straight connectors are dotted, so that they cannot be taken for a road. The way back is not drawn again: two dotted lines can look solid.
+    const drawn = new Set(), line = (x, kind) => {
+      const runs = [];
+      x.straight.forEach((straight, i) => { if (!runs.length || runs.at(-1).straight !== straight) runs.push({ straight, points: [x.points[i]] }); runs.at(-1).points.push(x.points[i + 1]); });
+      return s('g', { class: 'seg ' + kind, 'data-from': stops[x.from].id, 'data-to': stops[x.to].id }, ...runs.map((r) => ({ straight: r.straight, points: r.points.map((p) => at(p).join()) })).filter((r) => { if (!r.straight || kind === 'dropped') return true; const key = [r.points, [...r.points].reverse()].map((l) => l.join(' ')).sort()[0], first = !drawn.has(key); drawn.add(key); return first; }).map((r) => s('polyline', { points: r.points.join(' '), ...(r.straight ? { class: 'straight' } : {}) })));
+    };
+    const pick = (state) => route.segments.filter((x) => x.state === state && x.points.length > 1);
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label, class: 'update-map' });
+    svg.append(...pick('dropped').map((x) => line(x, 'dropped')), ...pick('kept').map((x) => line(x, x.retimed ? 'kept retimed' : 'kept')), ...pick('new').map((x) => line(x, 'new')));
+    const order = { kept: 0, retimed: 1, dropped: 2, new: 3 }, shown = route.stops.filter((x) => stops[x.stop].lat).map((x) => ({ ...x, at: at([+stops[x.stop].lat, +stops[x.stop].lon]) })).filter((x) => x.at[0] > 0 && x.at[0] < W && x.at[1] > 0 && x.at[1] < H).sort((a, b) => order[a.state] - order[b.state]);
+    for (const x of shown) {
+      const [cx, cy] = x.at, g = s('g', { class: 'stop ' + x.state, 'data-stop': stops[x.stop].id }, s('title', {}, stops[x.stop].name + ' [' + stops[x.stop].id + ']'));
+      // The form differs too, so the map does not depend on colours.
+      if (x.state === 'new') g.append(s('rect', { x: cx - 8, y: cy - 8, width: 16, height: 16, transform: `rotate(45 ${cx} ${cy})` }), s('path', { d: `M${cx - 4} ${cy}h8M${cx} ${cy - 4}v8` }));
+      else if (x.state === 'dropped') g.append(s('circle', { cx, cy, r: 6 }), s('path', { d: `M${cx - 3} ${cy - 3}l6 6M${cx + 3} ${cy - 3}l-6 6` }));
+      else g.append(s('circle', { cx, cy, r: x.state === 'retimed' ? 6 : 4.5 }));
+      svg.append(g);
+    }
+    // On a large map the straight way can be shorter than the marker. The ring and the caption do not depend on the scale.
+    const linked = new Set(direct.flatMap((x) => [x.from, x.to])), ringed = shown.filter((x) => x.state === 'new' && linked.has(x.stop)), room = [];
+    for (const x of ringed) { svg.append(s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring under' }), s('circle', { cx: x.at[0], cy: x.at[1], r: RING, class: 'ring' })); room.push([x.at[0] - RING - 4, x.at[1] - RING - 4, x.at[0] + RING + 4, x.at[1] + RING + 4]); }
+    // Captions must not hide the dots.
+    for (const [p, q] of edges.map((e) => e.map(at))) { const n = Math.min(400, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8)); for (let i = 1; i < n; i++) { const x = p[0] + (q[0] - p[0]) * i / n, y = p[1] + (q[1] - p[1]) * i / n; if (n > 4) room.push([x - 4, y - 4, x + 4, y + 4]); } }
+    // The scale bar has its place too.
+    const metre = scale / 111320, step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].filter((m) => m * metre <= W / 3).pop() || 10;
+    room.push([8, H - 34, Math.max(64, 16 + step * metre), H - 6]);
+    // Names: changed stops and the ends of the line first, and only where there is room. The list below has all of them.
+    const ends = new Set(), beside = new Set(changed.flatMap((x) => [x.from, x.to])), taken = [...shown.map(({ at: [x, y] }) => [x - 12, y - 12, x + 12, y + 12]), ...room];
+    for (const x of route.stops) if (!route.segments.some((g) => g.to === x.stop) || !route.segments.some((g) => g.from === x.stop)) ends.add(x.stop);
+    const free = (a, b, wide, rows) => a > 2 && a + wide < W - 2 && b > 16 && b + 18 * (rows - 1) < H - 8 && !taken.some((t) => a < t[2] && a + wide > t[0] && b - 15 < t[3] && b + 18 * (rows - 1) + 6 > t[1]);
+    const short = (x) => (stops[x.stop].name.length > 28 ? stops[x.stop].name.slice(0, 27) + '…' : stops[x.stop].name);
+    // These captions are always written: beside the stop, else at the nearest free place with a line to the stop, in two or three
+    // rows. If a narrow map has no such place, it gets higher.
+    for (const x of ringed) {
+      const [cx, cy] = x.at;
+      let found = null;
+      for (const note of [[NOTE], NOTE.split(/(?<=,) /)]) {
+        const rows = note.length + 1, down = 18 * (rows - 1) + 6, wide = Math.max(long(short(x), 13), ...note.map((t) => long(t, 12))), places = [];
+        for (const [a, b] of [[cx + RING + 5, cy - 5], [cx - RING - 5 - wide, cy - 5], [cx - wide / 2, cy - RING - down - 5], [cx - wide / 2, cy + RING + 20]]) places.push([a, b, 0]);
+        for (let b = 17; b < H - 8; b += 5) for (let a = 3; a < W - wide - 2; a += 5) places.push([a, b, Math.hypot(Math.max(a - cx, cx - a - wide, 0), Math.max(b - 15 - cy, cy - b - down, 0))]);
+        const place = places.sort((p, q) => p[2] - q[2]).find(([a, b]) => free(a, b, wide, rows));
+        if (place && (!found || place[2] + 20 < found.far)) found = { a: place[0], b: place[1], far: place[2], wide, down, note };
+      }
+      if (!found) { if (extra < 400) return picture({ ...all, extra: extra + 40 }); continue; }
+      const { a, b, far, wide, down, note } = found, end = [Math.max(a, Math.min(a + wide, cx)), Math.max(b - 15, Math.min(b + down, cy))], cut = RING / Math.max(RING, Math.hypot(end[0] - cx, end[1] - cy)); // From the edge of the ring.
+      if (far > RING + 12) svg.append(s('path', { d: `M${round(cx + (end[0] - cx) * cut)} ${round(cy + (end[1] - cy) * cut)}L${round(end[0])} ${round(end[1])}`, class: 'lead' }));
+      taken.push([a, b - 15, a + wide, b + down]);
+      svg.append(s('text', { x: round(a), y: round(b), class: 'new' }, short(x)), s('text', { x: round(a), y: round(b + 18), class: 'note' }, ...note.map((t, i) => s('tspan', { x: round(a), dy: i ? 18 : 0 }, i < note.length - 1 ? t + ' ' : t))));
+    }
+    const rank = (x) => (x.state === 'new' || x.state === 'dropped' ? 0 : beside.has(x.stop) ? 1 : ends.has(x.stop) ? 2 : 3);
+    for (const x of shown.filter((x) => !ringed.includes(x)).sort((a, b) => rank(a) - rank(b))) {
+      const name = short(x), wide = long(name, 13), [cx, cy] = x.at;
+      const place = [[cx + 13, cy + 4], [cx - 13 - wide, cy + 4], [cx - wide / 2, cy - 19], [cx - wide / 2, cy + 28]].find(([a, b]) => free(a, b, wide, 1));
+      if (!place) continue;
+      taken.push([place[0], place[1] - 15, place[0] + wide, place[1] + 6]);
+      svg.append(s('text', { x: round(place[0]), y: round(place[1]), class: x.state }, name));
+    }
+    svg.append(s('path', { d: `M12 ${H - 16}v6h${round(step * metre)}v-6`, class: 'scale' }), s('text', { x: 14, y: H - 18, class: 'scale' }, step < 1000 ? step + ' m' : step / 1000 + ' km'));
+    return svg;
+  }
+  const swatch = (kind) => (kind.startsWith('stop') ? s('svg', { viewBox: '0 0 24 16', class: 'update-map key', 'aria-hidden': 'true' }, s('g', { class: kind }, kind === 'stop ring' ? s('circle', { cx: 12, cy: 8, r: 6.5, class: 'ring' }) : kind === 'stop new' ? s('rect', { x: 6, y: 2, width: 12, height: 12, transform: 'rotate(45 12 8)' }) : s('circle', { cx: 12, cy: 8, r: 5 })))
+    : s('svg', { viewBox: '0 0 24 16', class: 'update-map key', 'aria-hidden': 'true' }, s('g', { class: kind }, s('path', { d: 'M2 8h20', class: kind.includes('link') ? 'straight' : 'line' }))));
+  function map({ h, route, stops, zoom, setZoom, width, many, btn }) {
+    const list = (state) => route.segments.filter((x) => x.state === state), at = (state) => route.stops.filter((x) => x.state === state), name = (i) => stops[i].name, pairs = (l) => l.map((x) => name(x.from) + ' → ' + name(x.to)).join('; ');
+    const added = list('new'), dropped = list('dropped'), slower = route.segments.filter((x) => x.state === 'kept' && x.retimed), lost = route.stops.filter((x) => !stops[x.stop].lat), direct = route.segments.filter((x) => x.state !== 'dropped' && x.straight.some(Boolean));
+    const facts = [[at('new'), 'New stops'], [at('dropped'), 'Stops no longer used'], [at('retimed'), 'Stops with new times']].filter(([l]) => l.length).map(([l, text]) => h('li', null, h('b', null, text + ': '), l.map((x) => name(x.stop)).join('; ')))
+      .concat([[direct, 'Straight line, not a road'], [added, 'New segments'], [dropped, 'Segments no longer used'], [slower, 'Segments with another travel time']].filter(([l]) => l.length).map(([l, text]) => h('li', null, h('b', null, text + ': '), pairs(l))));
+    const text = 'Map of the route. ' + [many(at('new').length, 'new stop'), many(at('retimed').length, 'stop') + ' with new times', many(added.length, 'new segment'), many(dropped.length, 'segment') + ' no longer used', many(direct.length, 'segment') + ' with a straight line that is not a road'].join(', ') + '. Details follow as text.';
+    const fresh = new Set(at('new').map((x) => x.stop)), ways = direct.filter((x) => fresh.has(x.from) || fresh.has(x.to)), detours = [...fresh].filter((i) => ways.some((x) => x.from === i || x.to === i)), view = typeof zoom === 'number' && !detours.includes(zoom) ? 'near' : zoom, svg = picture({ route, stops, zoom: view, direct: ways, width, label: text }), changes = added.length + dropped.length + at('new').length > 0;
+    if (!svg) return h('p', { class: 'update-empty' }, 'There is nothing to show on the map.');
+    const key = [[at('new'), 'stop new', 'New stop'], [at('retimed'), 'stop retimed', 'New times'], [at('kept'), 'stop kept', 'Same times'], [added, 'seg new', 'New segment'], [direct, 'seg new link', 'Straight line, not a road'], [ways, 'stop ring', 'Stop reached by a straight line'], [dropped, 'seg dropped', 'No longer used'], [slower, 'seg kept retimed', 'Other travel time'], [list('kept'), 'seg kept', 'Same segment']].filter(([l]) => l.length);
+    return h('div', { class: 'update-mapbox' }, svg, h('ul', { class: 'update-key' }, key.map(([, kind, label]) => h('li', null, swatch(kind), label))),
+      changes && h('div', { class: 'pdf-actions' }, [['whole', 'Whole route', 'whole'], ['near', 'Changed part', 'near'], ...detours.map((i) => [i, 'Straight line to ' + name(i), 'stop ' + stops[i].id])].map(([value, text, key]) => btn(text, () => setZoom(value), { 'aria-pressed': String(view === value), 'data-key': 'map ' + key }))),
+      facts.length > 0 ? h('ul', { class: 'update-facts' }, facts) : h('p', null, 'The route and the times stay as they are.'),
+      lost.length > 0 && h('p', null, 'Without a position in the feed, so not on the map: ' + lost.map((x) => name(x.stop)).join('; ') + '.'),
+      h('p', { class: 'update-hint' }, 'Solid lines are the route shapes of the feed. Dotted lines are straight: they lead to a new stop, or join stops of a trip without a shape. They are estimates and do not follow roads. There is no background map, because the page works without a network connection.'));
+  }
+
+  return Object.freeze({ timetable, map });
+}());
 </script>
 <script>
 /* Screen for updating an existing GTFS feed with the timetable that is open in the editor.
@@ -10935,25 +11483,29 @@ window.FeedUpdater = (function () {
       const service = row ? row[2] : (b.Calendar || b['Service dates'])[1][0];
       return { key: name, line: line(row ? row[1] : b.Routes[1][0]), days: UpdateCore.sorted(active.get(service) || []), cells: b.Times.slice(1).map((r) => (r[c + 2] === '-' ? null : seconds(r[c + 2]))) };
     });
-    return { text: JSON.stringify(b), title: baseName, lines, trips, stops: b.Times.slice(1).map((r) => r[0]), names: new Map(b.Stops.slice(1).map((r) => [r[0], { name: r[1], lat: +r[2], lon: +r[3] }])) };
+    return { text: JSON.stringify(b), title: baseName, lines, trips, stops: b.Times.slice(1).map((r) => r[0]), names: new Map(b.Stops.slice(1).map((r) => [r[0], { name: r[1], lat: +r[2], lon: +r[3], text: [r[2].trim(), r[3].trim()] }])) };
   }
-  // The same ID is not enough: a feed can use it for another place.
+  // The same ID is not enough: a feed can use it for another place. An ID that the feed does not have may be a new stop.
   function mapStops() {
     const by = new Map(M.feed.stops.map((s, i) => [s.id, i])), out = new Map(), wrong = [];
+    M.fresh = []; M.adds = new Set(); M.choices = {};
     for (const [id, s] of M.book.names) {
       const i = by.get(id), f = M.feed.stops[i];
-      if (!f || f.type !== '0') { wrong.push(id + ' ' + s.name); continue; }
+      if (!f) { M.fresh.push({ id, name: s.name, lat: s.text[0], lon: s.text[1], type: '0', stop: M.feed.stops.length + M.fresh.length }); continue; }
+      if (f.type !== '0') { wrong.push(id + ' ' + s.name); continue; }
       const same = StopMatch.baseKey(f.name) === StopMatch.baseKey(s.name) || (f.lat && StopMatch.distance(s, f) <= 150);
       if (same) out.set(id, i); else wrong.push(id + ' ' + s.name + ' (in the feed: ' + f.name + ')');
     }
     M.wrong = wrong;
+    M.all = [...M.feed.stops, ...M.fresh];
+    for (const s of M.fresh) Object.assign(s, UpdateCore.checkStop(s, M.feed.stops));
     return out;
   }
 
   /* ---------- flow ---------- */
   function start() {
     if (validate(current).some((p) => !p.w)) { statusText('Correct the blocking errors in the timetable first. Then update the feed.'); return; }
-    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
+    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', view: 'proposed', zoom: 'whole', opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
     show(true);
   }
   function leave() { stop('stopped'); M = null; render(); }
@@ -10986,15 +11538,16 @@ window.FeedUpdater = (function () {
     if (!chosen.length) { statusText('Choose the line in the feed.'); return; }
     const got = await ask({ action: 'load', routes: chosen });
     if (M !== mine) return;
-    M.data = { ...got, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])), weekly: new Set(got.weekly) };
+    M.data = { ...got, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])), weekly: new Set(got.weekly), shapes: new Map(got.shapes) };
     compare();
   }
   function compare() {
+    const added = new Map(M.fresh.filter((s) => M.adds.has(s.id)).map((s) => [s.id, s.stop]));
     const updates = M.book.trips.filter((t) => M.lines[t.line] >= 0).map((t) => {
-      const rows = M.book.stops.map((id, i) => ({ id, stop: M.stops.has(id) ? M.stops.get(id) : -1, time: t.cells[i] })), served = rows.filter((r) => r.time !== null);
+      const rows = M.book.stops.map((id, i) => ({ id, stop: M.stops.get(id) ?? added.get(id) ?? -1, fresh: added.has(id), time: t.cells[i] })), served = rows.filter((r) => r.time !== null);
       return { key: t.key, route: M.lines[t.line], days: t.days, rows, exact: served.some((r) => r.time % 60), unknown: [...new Set(served.filter((r) => r.stop < 0).map((r) => r.id + ' ' + M.book.names.get(r.id).name))] };
     });
-    M.result = UpdateCore.compare(updates, M.data.trips, { days: M.data.days, range: M.feed.range, more: M.more, links: M.links });
+    M.result = UpdateCore.compare(updates, M.data.trips, { days: M.data.days, range: M.feed.range, more: M.more, links: M.links, stops: M.all, shapes: M.data.shapes, choices: M.choices });
     // An approval survives only if the user would see exactly the same content again.
     const before = M.approved.size;
     for (const [id, stamp] of M.approved) { const it = M.result.items.find((x) => x.id === id); if (!it || UpdateCore.stamp(it) !== stamp) M.approved.delete(id); }
@@ -11021,26 +11574,25 @@ window.FeedUpdater = (function () {
     }, 'The feed was not updated.');
   }
   function report() {
-    const d = M.done, routes = M.feed.routes, ids = (it) => (it.trip ? it.trip.id : null);
-    const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: ids(it), based_on: it.like ? it.like.id : null, dates: it.days.map(UpdateCore.fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
-    const data = { feed: M.feed.name, feed_bytes: M.feed.size, timetable: M.book.title, updated_feed: d.name, dates: M.result.scope.map(UpdateCore.fromDay), approved: d.items.map(row), not_approved: M.result.items.filter((i) => i.kind !== 'same' && !d.items.includes(i)).map(row), unchanged: M.result.items.filter((i) => i.kind === 'same').map((i) => ids(i)), not_compared: M.result.outside.map((o) => o.trip.id), new_trips: d.added, new_services: d.services, files: d.files, check: d.check };
-    saveAs(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
+    const d = M.done, log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: M.book.title, updated: d.name, result: M.result, items: d.items, done: d, routes: M.feed.routes, stops: M.all });
+    saveAs(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
   }
 
   /* ---------- items ---------- */
   const names = { conflict: 'Needs a decision', changed: 'Changed times', added: 'New departures', missing: 'Only in the feed', same: 'Unchanged' };
-  const ends = (t) => { const s = M.feed.stops; return s[t.stops[0]].name + ' → ' + s[t.stops[t.stops.length - 1]].name; };
+  const ends = (t) => { const s = M.all; return s[t.stops[0]].name + ' → ' + s[t.stops[t.stops.length - 1]].name; };
   const tripText = (id) => { const t = M.data.trips.find((x) => x.id === id); return hm(UpdateCore.refTime(t, 0, false)) + ' ' + ends(t) + ' (trip ' + t.id + ')'; };
   function title(it) {
     const base = it.trip || it.like, now = it.trip && hm(UpdateCore.refTime(it.trip, 0, false)), next = it.next && hm(it.next.dep[0] ?? it.next.arr[0]);
-    if (it.kind === 'conflict') return hm(it.update.times[0]) + ' · ' + it.update.key + ' in the timetable';
-    return (it.kind === 'changed' ? (now === next ? now + ' · later stops change' : now + ' → ' + next) : it.kind === 'added' ? next + ' · new' : now) + ' · ' + ends(base);
+    if (it.kind === 'conflict') return hm(it.update.first) + ' · ' + it.update.key + ' in the timetable';
+    return (it.kind === 'changed' ? (now !== next ? now + ' → ' + next : it.next.put.length ? now + ' · new stop ' + it.next.added.map((s) => s.name).join(', ') : now + ' · later stops change') : it.kind === 'added' ? next + ' · new' : now) + ' · ' + ends(it.next || base);
   }
   function timesTable(it) {
-    const base = it.trip || it.like, s = M.feed.stops, listed = new Set(it.at || []);
+    const [{ cells }] = UpdateCore.grid([it], () => true).columns, from = it.next ? it.next.from : null, listed = new Set(it.at || []);
+    const about = (c, j) => (c.fresh ? ' · new stop' : it.next && !listed.has(from[j]) ? ' · not in the timetable' : '');
     return h('details', null, h('summary', null, 'Stops and times'), h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Stops and times' }, h('table', null,
       h('thead', null, h('tr', null, ['Stop', it.trip && 'Now', it.next && 'New'].filter(Boolean).map((t) => h('th', { scope: 'col' }, t)))),
-      h('tbody', null, base.stops.map((i, j) => h('tr', null, h('td', null, s[i].name + ' [' + s[i].id + ']' + (it.next && !listed.has(j) ? ' · not in the timetable' : '')), it.trip && h('td', null, hm(it.trip.dep[j] ?? it.trip.arr[j])), it.next && h('td', null, hm(it.next.dep[j] ?? it.next.arr[j]))))))));
+      h('tbody', null, cells.map((c, j) => h('tr', { class: c.state === 'changed' || c.fresh ? 'update-differs' : null }, h('td', null, M.all[c.stop].name + ' [' + M.all[c.stop].id + ']' + about(c, j)), it.trip && h('td', null, hm(c.before)), it.next && h('td', null, hm(c.after), c.estimated && h('small', null, ' estimate'))))))));
   }
   function card(it) {
     const ok = M.approved.has(it.id), free = !it.blocked && it.kind !== 'conflict' && it.kind !== 'same', u = it.update;
@@ -11063,12 +11615,45 @@ window.FeedUpdater = (function () {
       free && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: ok, 'data-key': 'approve ' + it.id, onchange: (e) => { if (e.target.checked) M.approved.set(it.id, UpdateCore.stamp(it)); else M.approved.delete(it.id); M.done = null; if (it.kind === 'missing') M.remove = false; show(); } }), verb + ' on ' + many(it.days.length, 'date')));
   }
 
+  /* ---------- new stops ---------- */
+  function newStops() {
+    if (!M.fresh.length) return null;
+    return [h('h3', { id: 'update-new' }, 'New stops'), h('p', null, 'The feed does not have these stops of the timetable. Confirm a stop only if it is really new; otherwise go back and match it. A confirmed stop is written only together with an approved departure that uses it.'),
+      h('ul', { class: 'match-list' }, M.fresh.map((s) => {
+        const on = M.adds.has(s.id), put = on && M.result ? M.result.items.flatMap((i) => (i.next ? i.next.put.filter((p) => p.stop === s.stop) : [])) : [], places = new Map(put.flatMap((p) => p.options.map((o) => [o.after, o]))), clear = put.every((p) => p.clear), used = new Set(put.map((p) => p.after));
+        const extra = (o) => (o.extra === null ? '' : ' (' + (o.extra >= 0 ? '+' : '') + o.extra.toLocaleString('en-GB') + ' m)');
+        return h('li', { class: 'match-card', 'data-new': s.id }, h('div', { class: 'match-head' }, h('b', null, s.name + ' [' + s.id + ']'), h('span', { class: 'match-tag ' + (on ? 'yes' : 'open') }, on ? 'Confirmed' : s.problems.length ? 'Cannot be added' : 'Not confirmed')),
+          h('p', null, 'Position: ' + (s.lat || '–') + ', ' + (s.lon || '–')), s.warnings.map((w) => h('p', { class: 'match-note' }, w)),
+          s.problems.length > 0 && h('p', { class: 'match-note' }, h('b', null, 'Cannot be added. '), s.problems.join(' ')),
+          put.length > 0 && places.size > 1 && h('div', { class: 'pdf-form' }, h('label', null, 'Place on the line for ' + s.name, h('select', { 'data-key': 'place ' + s.id, onchange: (e) => { if (e.target.value === '') delete M.choices[s.stop]; else M.choices[s.stop] = +e.target.value; compare(); show(); } },
+            h('option', { value: '', selected: M.choices[s.stop] === undefined }, clear || M.choices[s.stop] !== undefined ? 'Shortest way' + (M.choices[s.stop] === undefined && used.size === 1 && !used.has(-1) ? ': after ' + M.all[[...used][0]].name : '') : 'Not clear – please choose'),
+            [...places].map(([after, o]) => h('option', { value: String(after), selected: M.choices[s.stop] === after }, (after < 0 ? 'Before the first stop' : 'After ' + M.all[after].name) + extra(o)))))),
+          !s.problems.length && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: on, 'data-key': 'new ' + s.id, onchange: (e) => { if (e.target.checked) M.adds.add(s.id); else { M.adds.delete(s.id); delete M.choices[s.stop]; } if (M.data) compare(); show(); } }), 'Yes, ' + s.name + ' is a new stop at this position'));
+      }))];
+  }
+
+  /* ---------- before and after ---------- */
+  function comparison(items) {
+    const saved = M.view === 'approved', use = (it) => (saved ? M.approved.get(it.id) === UpdateCore.stamp(it) : it.kind !== 'conflict' && !it.blocked), list = items.filter((i) => i.kind !== 'conflict').sort((a, b) => begin(a) - begin(b)), conflicts = items.length - list.length;
+    const radio = (value, text) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'view', checked: M.view === value, 'data-key': 'view ' + value, onchange: () => { M.view = value; show(); } }), text);
+    const head = (it, on) => [hm(it.next && on ? it.next.dep[0] ?? it.next.arr[0] : begin(it)), it.kind === 'same' ? 'Unchanged' : (it.kind === 'changed' ? 'Changed' : it.kind === 'added' ? 'New' : on ? 'Removed' : 'Only in the feed') + (it.blocked ? ' · cannot be applied' : M.approved.has(it.id) ? ' · approved' : ' · not approved'), (it.trip ? it.trip.id : it.update.key) + ' · ' + many(it.days.length, 'date')];
+    const route = UpdateCore.route(list, use, { stops: M.all, shapes: M.data.shapes });
+    if (!list.length) return h('section', { id: 'update-compare', 'aria-labelledby': 'update-compare-title' }, h('h3', { id: 'update-compare-title' }, 'Before and after'), h('p', { class: 'update-empty' }, 'There is nothing to compare yet. ' + (conflicts ? 'All departures need a decision first.' : 'No departures run on this date.')));
+    return h('section', { id: 'update-compare', 'aria-labelledby': 'update-compare-title' }, h('h3', { id: 'update-compare-title' }, 'Before and after' + (M.date === '' ? '' : ' on ' + dateText(+M.date))),
+      h('fieldset', { class: 'update-view' }, h('legend', null, 'What to compare with the feed'), radio('proposed', 'All proposed changes'), radio('approved', 'Only what is approved, as it will be saved')),
+      h('h4', null, 'Timetable'), UpdateView.timetable({ h, hm, grid: UpdateCore.grid(list, use), stops: M.all, isNew: (i) => i >= M.feed.stops.length, head, label: 'Timetable before and after' }),
+      h('p', { class: 'update-hint' }, 'Struck times are in the feed now. “estimate” marks a time that neither the timetable nor the feed gives; it is calculated from the neighbouring stops.' + (saved ? '' : ' Departures that are only in the feed are shown as removed here, but they stay unless you approve removing them.')),
+      conflicts > 0 && h('p', null, many(conflicts, 'departure') + ' that ' + (conflicts > 1 ? 'need' : 'needs') + ' a decision ' + (conflicts > 1 ? 'are' : 'is') + ' not shown here.'),
+      h('h4', null, 'Route'), UpdateView.map({ h, route, stops: M.all, zoom: M.zoom, setZoom: (zoom) => { M.zoom = zoom; show(); }, width: app.clientWidth - (innerWidth > 820 ? 46 : 30), many, btn }));
+  }
+  const begin = (it) => (it.trip ? UpdateCore.refTime(it.trip, 0, false) : it.next.dep[0] ?? it.next.arr[0]);
+
   /* ---------- one date ---------- */
   function dayTable() {
     const d = +M.date, rows = M.result.items.filter((i) => i.days.includes(d)).map((it) => {
       const ok = M.approved.has(it.id), now = it.trip ? UpdateCore.refTime(it.trip, 0, false) : null, next = it.next ? it.next.dep[0] ?? it.next.arr[0] : null;
       const after = it.kind === 'missing' ? (ok ? null : now) : it.kind === 'changed' ? (ok ? next : now) : it.kind === 'added' ? (ok ? next : null) : it.kind === 'same' ? now : null;
-      return { it, ok, now, after, key: now ?? next ?? it.update.times[0] };
+      return { it, ok, now, after, key: now ?? next ?? it.update.first };
     }).sort((a, b) => a.key - b.key), left = M.result.outside.filter((o) => o.days.includes(d)).length;
     return h('div', null, h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Departures on ' + dateText(d) }, h('table', null,
       h('thead', null, h('tr', null, ['In the feed now', 'After the update', 'Line', 'Trip', 'State'].map((t) => h('th', { scope: 'col' }, t)))),
@@ -11099,7 +11684,7 @@ window.FeedUpdater = (function () {
     const lines = h('div', { class: 'pdf-form' }, book.lines.map((l, n) => h('label', null, 'Line in the feed for line ' + (l.short || l.id),
       h('select', { 'data-key': 'line ' + n, onchange: (e) => { M.lines[n] = +e.target.value; M.links = {}; step(loadLines, 'The line was not loaded.'); } }, h('option', { value: '-1', selected: M.lines[n] < 0 }, 'Not chosen'), order.map((i) => h('option', { value: String(i), selected: M.lines[n] === i }, lineText(feed.routes[i])))))));
     const head = [h('div', { class: 'pdf-box' }, h('p', null, feed.name + ' · ' + many(feed.routes.length, 'line') + ' · service from ' + dateText(feed.range[0]) + ' to ' + dateText(feed.range[1]))), lines,
-      M.wrong.length > 0 && h('div', { class: 'pdf-box must' }, h('p', null, 'These stops of the timetable are not the same in the feed: ' + M.wrong.slice(0, 8).join('; ') + (M.wrong.length > 8 ? '…' : '') + '. Go back and match the stops to this feed first.'))];
+      M.wrong.length > 0 && h('div', { class: 'pdf-box must' }, h('p', null, 'These stops of the timetable are not the same in the feed: ' + M.wrong.slice(0, 8).join('; ') + (M.wrong.length > 8 ? '…' : '') + '. Go back and match the stops to this feed first.')), newStops()];
     if (!r) return [...head, h('div', { class: 'pdf-box must' }, h('p', null, 'Choose the line in the feed. The number alone was not found or not clear.'))];
     const items = r.items, ok = approvedItems(), removed = ok.filter((i) => i.kind === 'missing'), easy = items.filter((i) => (i.kind === 'changed' || i.kind === 'added') && !i.blocked), count = (k) => items.filter((i) => i.kind === k);
     const worst = Math.max(0, ...r.scope.map((d) => { const all = items.filter((i) => i.trip && i.days.includes(d)).length, off = removed.filter((i) => i.days.includes(d)).length; return all ? off / all : 0; }));
@@ -11114,6 +11699,7 @@ window.FeedUpdater = (function () {
       h('div', { class: 'update-counts' }, Object.keys(names).map((k) => h('div', null, h('b', null, String(count(k).length)), h('span', null, names[k]))), h('div', null, h('b', null, String(r.outside.length)), h('span', null, 'Not compared'))),
       r.scope.length > 0 && h('div', { class: 'pdf-form' }, h('label', null, 'Look at one date', h('select', { 'data-key': 'date', onchange: (e) => { M.date = e.target.value; show(); } }, h('option', { value: '', selected: M.date === '' }, 'All dates'), r.scope.map((d) => h('option', { value: String(d), selected: M.date === String(d) }, dateText(d)))))),
       M.date !== '' && r.scope.includes(+M.date) && dayTable(),
+      items.length > 0 && comparison(shown),
       easy.length > 1 && h('div', { class: 'pdf-actions' }, btn('Approve all ' + easy.length + ' changed and new departures', () => { for (const i of easy) M.approved.set(i.id, UpdateCore.stamp(i)); M.done = null; show(); }, { 'data-key': 'approve all' }), ok.length > 0 && btn('Clear all approvals', () => { M.approved.clear(); M.remove = false; M.done = null; show(); }, { 'data-key': 'clear' })),
       Object.keys(names).map((k) => { const l = shown.filter((i) => i.kind === k); return l.length > 0 && h('details', { 'data-group': k, open: M.opened.has(k), ontoggle: (e) => { if (!M) return; if (e.target.open) M.opened.add(k); else M.opened.delete(k); } }, h('summary', null, names[k] + ': ' + l.length), h('ul', { class: 'match-list' }, l.slice(0, SHOWN).map(card)), l.length > SHOWN && h('p', null, 'Only the first ' + SHOWN + ' are shown. Choose one date to see fewer.')); }),
       r.outside.length > 0 && h('details', { 'data-group': 'outside' }, h('summary', null, 'Not compared: ' + r.outside.length), h('p', null, 'These trips of the line do not have the stops of this timetable, for example the other direction or another variant. They stay as they are.'), h('ul', null, r.outside.slice(0, 100).map((o) => h('li', null, hm(UpdateCore.refTime(o.trip, 0, false)) + ' ' + ends(o.trip) + ' (trip ' + o.trip.id + ')' + (o.why === 'loop' ? ' – its stops fit the timetable in more than one way' : o.why === 'untimed' ? ' – the feed has no times at these stops' : ''))))),
@@ -11127,6 +11713,8 @@ window.FeedUpdater = (function () {
     const d = M.done, f = (n) => d.files.find((x) => x.name === n);
     return h('div', { class: 'pdf-box done', role: 'status', id: 'update-done' }, h('p', null, h('b', null, 'Saved ' + d.name + '.')),
       h('ul', null, h('li', null, 'The new file was read again: on all ' + d.check.days + ' service days, the lines contain exactly the approved changes.'), h('li', null, many(d.check.untouched, 'file') + ' copied without any change. In trips.txt, ' + f('trips.txt').kept.toLocaleString('en-GB') + ' other rows kept their exact text.'),
+        d.stops.length > 0 && h('li', null, 'Added to stops.txt: ' + d.stops.map((s) => s.name + ' [' + s.id + ']').join(', ') + '. Existing stops were not changed.' + (d.stops[0].empty.length ? ' These columns are empty for new stops: ' + d.stops[0].empty.join(', ') + '.' : '')),
+        d.shapes.length > 0 && h('li', null, many(d.shapes.length, 'new route shape') + ' with straight lines to new stops: ' + d.shapes.map((s) => s.id).join(', ') + '. Old shapes were not changed.'),
         d.services.length > 0 ? h('li', null, many(d.services.length, 'new service') + ' for trips that change only on some dates: ' + d.services.map((s) => s.id).join(', ') + '. Existing services were not changed.') : h('li', null, 'The calendar files were not changed.'),
         d.cleared.length > 0 && h('li', null, 'The vehicle block was removed from ' + d.cleared.join(', ') + ', because the new times overlap another trip of the same vehicle.')),
       h('p', null, 'Run a full GTFS validator before you publish the feed.'), h('div', { class: 'pdf-actions' }, btn('Save again', () => saveAs(d.blob, d.name)), btn('Save change report', report)));
