@@ -10232,61 +10232,61 @@ window.StopMatcher = (function () {
 <!-- feed-update:start (built by builder/offline/pdf/build.mjs) -->
 <style>
 /* Shares .match-card, .match-option and the .pdf-* parts with the other screens. */
-#update-review{display:block;background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;margin-top:4px;overflow-wrap:anywhere}
-#update-review h2:focus{outline:none}
-#update-review h2:focus-visible,#update-review :is(input,select,summary):focus-visible{outline:3px solid #357fbc;outline-offset:1px}
-#update-review h3{font-size:17px;margin:18px 0 6px}
-#update-review p{margin:6px 0 10px}
-#update-review label,#update-review legend{font:600 13px/1.4 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
-#update-review select{font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
-#update-review :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:0;flex:none;accent-color:#19393a}
-#update-review button{padding:9px 13px;font-size:13px}
-#update-review button:disabled{width:auto;opacity:1;background:#e9e8df;color:#59676a;border-color:#ccd2c9;cursor:not-allowed}
-#update-review button.primary:not(:disabled){background:#19393a;color:#fff;border-color:#19393a}
-#update-review .pdf-box p{margin:0 0 8px;color:inherit}
-#update-review .pdf-box label{color:inherit}
-#update-review .pdf-foot p{flex:1 1 240px;margin:0;font-size:13px}
-#update-review .pdf-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0;min-height:32px;cursor:pointer}
-#update-review summary{padding:7px 0;min-height:32px;cursor:pointer;font-size:13px}
-#update-review>details>summary{font-weight:700;font-size:16px;padding:8px 0}
-#update-review fieldset{border:0;margin:6px 0 0;padding:0;min-width:0}
-#update-review .match-card legend,#update-review .update-scope legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#update-review .match-card p{font-size:13px;margin:4px 0}
-#update-review .match-note{color:#6b4600}
-#update-review .match-option{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-radius:7px;cursor:pointer}
-#update-review .match-option:has(:checked){background:#eef4f0}
+:is(#update-review,#route-review){display:block;background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;margin-top:4px;overflow-wrap:anywhere}
+:is(#update-review,#route-review) h2:focus{outline:none}
+:is(#update-review,#route-review) h2:focus-visible,:is(#update-review,#route-review) :is(input,select,summary):focus-visible{outline:3px solid #357fbc;outline-offset:1px}
+:is(#update-review,#route-review) h3{font-size:17px;margin:18px 0 6px}
+:is(#update-review,#route-review) p{margin:6px 0 10px}
+:is(#update-review,#route-review) label,:is(#update-review,#route-review) legend{font:600 13px/1.4 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
+:is(#update-review,#route-review) select{font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
+:is(#update-review,#route-review) :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:0;flex:none;accent-color:#19393a}
+:is(#update-review,#route-review) button{padding:9px 13px;font-size:13px}
+:is(#update-review,#route-review) button:disabled{width:auto;opacity:1;background:#e9e8df;color:#59676a;border-color:#ccd2c9;cursor:not-allowed}
+:is(#update-review,#route-review) button.primary:not(:disabled){background:#19393a;color:#fff;border-color:#19393a}
+:is(#update-review,#route-review) .pdf-box p{margin:0 0 8px;color:inherit}
+:is(#update-review,#route-review) .pdf-box label{color:inherit}
+:is(#update-review,#route-review) .pdf-foot p{flex:1 1 240px;margin:0;font-size:13px}
+:is(#update-review,#route-review) .pdf-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0;min-height:32px;cursor:pointer}
+:is(#update-review,#route-review) summary{padding:7px 0;min-height:32px;cursor:pointer;font-size:13px}
+:is(#update-review,#route-review)>details>summary{font-weight:700;font-size:16px;padding:8px 0}
+:is(#update-review,#route-review) fieldset{border:0;margin:6px 0 0;padding:0;min-width:0}
+:is(#update-review,#route-review) .match-card legend,:is(#update-review,#route-review) .update-scope legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:is(#update-review,#route-review) .match-card p{font-size:13px;margin:4px 0}
+:is(#update-review,#route-review) .match-note{color:#6b4600}
+:is(#update-review,#route-review) .match-option{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-radius:7px;cursor:pointer}
+:is(#update-review,#route-review) .match-option:has(:checked){background:#eef4f0}
 .update-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:14px 0}
 .update-counts div{border:1px solid #deded3;border-radius:10px;padding:9px 11px;background:#fff}
 .update-counts b{display:block;font-size:22px;line-height:1.2}
 .update-counts span{font-size:12.5px;color:#496162}
-@media(max-width:820px){#update-review{padding:14px}#update-review .pdf-foot .pdf-actions{width:100%}#update-review .pdf-foot .pdf-actions button{flex:1 1 130px}}
+@media(max-width:820px){:is(#update-review,#route-review){padding:14px}:is(#update-review,#route-review) .pdf-foot .pdf-actions{width:100%}:is(#update-review,#route-review) .pdf-foot .pdf-actions button{flex:1 1 130px}}
 #update-review #update-compare{display:block;margin-top:18px}
-#update-review h4{font-size:14px;margin:14px 0 6px}
-#update-review .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
-#update-review .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#update-review .update-hint{font-size:12.5px;color:#496162}
-#update-review .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
-#update-review .update-differs td{background:#eaf1f8}
+:is(#update-review,#route-review) h4{font-size:14px;margin:14px 0 6px}
+:is(#update-review,#route-review) .update-view{display:flex;flex-wrap:wrap;gap:0 18px}
+:is(#update-review,#route-review) .update-view legend,.update-quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(#update-review,#route-review) .update-hint{font-size:12.5px;color:#496162}
+:is(#update-review,#route-review) .update-empty{border:1px dashed #8a978d;border-radius:10px;padding:14px;background:#fff}
+:is(#update-review,#route-review) .update-differs td{background:#eaf1f8}
 .update-grid{position:relative;max-height:70vh}
-#update-review .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
-#update-review .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
-#update-review .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
-#update-review .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
-#update-review .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
-#update-review .update-grid thead b{font-size:15px}
-#update-review .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
-#update-review .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
-#update-review .update-grid thead th:first-child{left:0;z-index:2}
-#update-review .update-grid tbody th small{display:block;font-weight:400;color:#496162}
-#update-review .update-grid tbody th .match-tag{margin-left:6px}
-#update-review .update-grid tr.new :is(th,td){background:#edf6ef}
-#update-review .update-grid del{color:#8c2f1b}
-#update-review .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
-#update-review .update-grid td.new ins{color:#17613b}
-#update-review .update-grid td.changed{background:#eaf1f8}
-#update-review .update-grid td.gone{background:#faeeea}
-#update-review .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
-#update-review .update-grid .none{color:#59676a}
+:is(#update-review,#route-review) .update-grid table{border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
+:is(#update-review,#route-review) .update-grid :is(th,td){padding:6px 9px;border-bottom:1px solid #deded3;font:13px/1.35 "Segoe UI",Arial,sans-serif;white-space:nowrap;text-align:left;color:#192f32;background:#fff;text-transform:none;letter-spacing:0}
+:is(#update-review,#route-review) .update-grid thead th{position:sticky;top:0;z-index:1;background:#eef1ea;vertical-align:top;border-top:4px solid #8a978d}
+:is(#update-review,#route-review) .update-grid thead th:is([data-state=changed],[data-state=added]){border-top-color:#1d5c9e}
+:is(#update-review,#route-review) .update-grid thead th[data-state=missing]{border-top-color:#a8371f}
+:is(#update-review,#route-review) .update-grid thead b{font-size:15px}
+:is(#update-review,#route-review) .update-grid thead :is(span,small){display:block;font-size:12px;color:#3f5557}
+:is(#update-review,#route-review) .update-grid tbody th{position:sticky;left:0;font-weight:600;white-space:normal;min-width:130px;max-width:210px;border-right:1px solid #deded3}
+:is(#update-review,#route-review) .update-grid thead th:first-child{left:0;z-index:2}
+:is(#update-review,#route-review) .update-grid tbody th small{display:block;font-weight:400;color:#496162}
+:is(#update-review,#route-review) .update-grid tbody th .match-tag{margin-left:6px}
+:is(#update-review,#route-review) .update-grid tr.new :is(th,td){background:#edf6ef}
+:is(#update-review,#route-review) .update-grid del{color:#8c2f1b}
+:is(#update-review,#route-review) .update-grid ins{text-decoration:none;font-weight:700;color:#174f87}
+:is(#update-review,#route-review) .update-grid td.new ins{color:#17613b}
+:is(#update-review,#route-review) .update-grid td.changed{background:#eaf1f8}
+:is(#update-review,#route-review) .update-grid td.gone{background:#faeeea}
+:is(#update-review,#route-review) .update-grid ins small{font-weight:600;font-style:italic;color:#6b4600}
+:is(#update-review,#route-review) .update-grid .none{color:#59676a}
 .update-map{display:block;width:100%;height:auto;background:#f7f8f3;border:1px solid #deded3;border-radius:10px}
 .update-map.key{display:inline-block;width:24px;height:16px;border:0;background:none;vertical-align:-3px;margin-right:6px}
 .update-map .seg{fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -10309,11 +10309,11 @@ window.StopMatcher = (function () {
 .update-map text.new{fill:#17613b}
 .update-map .scale{fill:none;stroke:#3f5557;stroke-width:1.5}
 .update-map text.scale{fill:#3f5557;stroke:none;font-size:12px}
-#update-review .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
-#update-review .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
-#update-review button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
-#update-review :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
-#update-review .match-tag{white-space:nowrap}
+:is(#update-review,#route-review) .update-key{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:8px 0;padding:0;font-size:13px}
+:is(#update-review,#route-review) .update-facts{margin:8px 0;padding-left:20px;font-size:13px}
+:is(#update-review,#route-review) button[aria-pressed=true]{background:#19393a;color:#fff;border-color:#19393a}
+:is(#update-review,#route-review) :is(.update-grid,.pdf-scroll) small{font-family:"Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0}
+:is(#update-review,#route-review) .match-tag{white-space:nowrap}
 </style>
 <script id="update-core">
 /* UpdateCore: compares a reviewed timetable with the trips of a GTFS feed, date by date, and plans the approved changes.
@@ -10721,7 +10721,7 @@ window.StopMatcher = (function () {
       const { arr, dep, est, put, stops, from, along, shape, added } = it.next;
       for (const s of added) if (!result.stops.some((x) => x.stop === s.stop)) result.stops.push(s);
       if (shape && !result.shapes.some((x) => x.key === shape.key)) result.shapes.push(shape);
-      return { item: it.id, arr, dep, est, ...(put.length ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
+      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
     };
     for (const it of approved) {
       if (it.kind === 'added') continue;
@@ -10793,14 +10793,22 @@ window.StopMatcher = (function () {
     }
     return out;
   }
-  // The rows of one departure in both versions. New stops have no "before", removed departures have no "after".
+  // The rows of one departure in both versions. New stops have no "before", removed stops and departures have no "after".
+  // j is the position in the new version, or -1.
   function lined({ before, after, on, item }) {
     const plain = before && { stops: before.stops, from: before.stops.map((_, j) => j) }, order = after && after.from ? after : plain;
-    return order.stops.map((stop, j) => {
+    const rows = order.stops.map((stop, j) => {
       const b = before && order.from[j] >= 0 ? order.from[j] : -1, at = (t, i) => ({ arr: t.arr[i], dep: t.dep[i] }), old = b >= 0 ? at(before, b) : null, now = after ? at(after, j) : null, last = j === order.stops.length - 1;
       const time = (x) => (x ? (last ? x.arr ?? x.dep : x.dep ?? x.arr) : null);
-      return { stop, old, now, before: time(old), after: time(now), fresh: order.from[j] < 0, state: !now ? 'removed' : !old ? 'new' : old.arr !== now.arr || old.dep !== now.dep ? 'changed' : 'same', estimated: Boolean(on && now && item.next && item.next.est[j]) };
+      return { stop, j, k: b, old, now, before: time(old), after: time(now), fresh: order.from[j] < 0, state: !now ? 'removed' : !old ? 'new' : old.arr !== now.arr || old.dep !== now.dep ? 'changed' : 'same', estimated: Boolean(on && now && item.next && item.next.est[j]) };
     });
+    // A stop that ../route has taken out stays visible after the stop that was before it.
+    if (before && after && after.from) before.stops.forEach((stop, k) => {
+      if (after.from.includes(k)) return;
+      const old = { arr: before.arr[k], dep: before.dep[k] };
+      rows.splice(k ? rows.findIndex((r) => r.k === k - 1) + 1 : 0, 0, { stop, j: -1, k, old, now: null, before: k === before.stops.length - 1 ? old.arr ?? old.dep : old.dep ?? old.arr, after: null, fresh: false, state: 'removed', estimated: false });
+    });
+    return rows;
   }
   // One column for each departure and one row for each stop. Departures with other stops in between share the rows they can.
   function grid(items, use) {
@@ -10853,7 +10861,7 @@ window.StopMatcher = (function () {
 
   /* ---------- report ---------- */
   // "after", trips, services, shapes and dates of approved changes come from the finished ZIP (done.applied), not from the plan.
-  function report({ feed, timetable, updated, result, items, done, routes, stops }) {
+  function report({ feed, timetable, updated, result, items, done, routes, stops, edit }) {
     const hm = (t) => (t === null || t === undefined ? '–' : hours(t)), full = (t) => (t === null ? '' : hours(t) + ':' + String(t % 60).padStart(2, '0')), id = (s) => stops[s].id;
     const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: it.trip ? it.trip.id : null, based_on: it.like ? it.like.id : null, dates: it.days.map(fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
     const names = new Map(stops.map((s) => [s.id, s.name]));
@@ -10861,10 +10869,10 @@ window.StopMatcher = (function () {
     const applied = (it) => {
       const w = done.applied.find((a) => a.item === it.id), gone = it.kind === 'missing';
       const written = { trip_id: w.trip, service_id: w.service, shape_id: w.shape, other_dates: w.rest.map(fromDay) };
-      const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c, j) => {
-        const now = gone ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = gone ? id(c.stop) : w.stops[j];
+      const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c) => {
+        const { j } = c, off = gone || j < 0, now = off ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = off ? id(c.stop) : w.stops[j];
         if (c.estimated) estimated++;
-        return { stop_id: stop, stop_name: names.get(stop), before: c.old && { arrival: full(c.old.arr), departure: full(c.old.dep) }, after: now, change: gone ? 'removed' : c.fresh ? 'new stop' : it.kind === 'added' ? 'new departure' : c.state === 'changed' ? 'new time' : 'unchanged', estimated: c.estimated };
+        return { stop_id: stop, stop_name: names.get(stop), before: c.old && { arrival: full(c.old.arr), departure: full(c.old.dep) }, after: now, change: gone ? 'removed' : off ? 'removed stop' : c.fresh ? (it.edit ? 'added stop' : 'new stop') : it.edit && it.next.moved[j] ? 'moved stop' : it.kind === 'added' ? 'new departure' : c.state === 'changed' ? 'new time' : 'unchanged', estimated: c.estimated, ...(it.edit ? { set_by_hand: !off && it.next.manual[j] } : {}) };
       });
       const pairs = (list) => list.slice(1).map((s, i) => [list[i], s]), old = it.trip ? pairs(it.trip.stops.map(id)) : [], now = gone ? [] : pairs(w.stops), without = (a, b) => a.filter((x) => !b.some((y) => y.join('\n') === x.join('\n')));
       return { ...row(it), dates: gone ? it.days.map(fromDay) : w.days.map(fromDay), after: gone ? null : w.dep.map(hm), written, segments: { new: without(now, old), dropped: without(old, now) }, stop_times: times };
@@ -10872,15 +10880,16 @@ window.StopMatcher = (function () {
     const approved = items.map(applied);
     return {
       feed: feed.name, feed_bytes: feed.bytes, feed_sha256: done.source, timetable, updated_feed: updated, updated_feed_bytes: done.blob.size, updated_feed_sha256: done.sha256, dates: result.scope.map(fromDay),
-      estimated_times: estimated, estimate_note: 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
+      estimated_times: estimated, estimate_note: edit ? 'Times with "estimated": true are calculated from the length of the way and the speed. Nobody has confirmed them.' : 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
       new_stops: done.stops.map((s) => ({ stop_id: s.id, stop_name: s.name, stop_lat: s.lat, stop_lon: s.lon, empty_columns: s.empty })),
-      new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: 'Straight lines to the new stops. They do not follow roads.' })),
+      new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: s.note || 'Straight lines to the new stops. They do not follow roads.' })),
+      ...(edit ? { route_edit: edit } : {}),
       approved, not_approved: result.items.filter((i) => i.kind !== 'same' && !items.includes(i)).map((i) => ({ ...row(i), blocked: i.blocked || null })), unchanged: result.items.filter((i) => i.kind === 'same').map((i) => i.trip.id), not_compared: result.outside.map((o) => o.trip.id),
       new_trips: done.added, new_services: done.services, files: done.files, check: done.check,
     };
   }
 
-  return Object.freeze({ checkStop, metres, along, cut, grid, route, report, toDay, fromDay, weekday, serviceDays, fit, move, shiftsOf, compare, stamp, plan, proof, verify, span, sorted, refTime, MAX_SHIFT });
+  return Object.freeze({ checkStop, metres, foot, along, cut, grid, route, report, toDay, fromDay, weekday, serviceDays, fit, move, shiftsOf, compare, stamp, plan, proof, verify, span, sorted, refTime, MAX_SHIFT });
 }));
 </script>
 <script type="text/plain" id="update-worker">
@@ -10956,14 +10965,14 @@ window.StopMatcher = (function () {
         if (r === undefined) { if (block) { if (!blocks.has(block)) blocks.set(block, []); blocks.get(block).push([id, service]); } return; }
         if (!days.has(service)) fail('Trip ' + id + ' uses service ' + service + ', which has no calendar.');
         if (trips.size >= LIMIT.trips) fail('These lines have more than ' + LIMIT.trips + ' trips.');
-        trips.set(id, { id, route: r, service, headsign: clean(headsign), direction: direction.trim(), shape, block, refs: [], frequency: false, stops: [], arr: [], dep: [], seq: [] });
+        trips.set(id, { id, route: r, service, headsign: clean(headsign), direction: direction.trim(), shape, block, refs: [], frequency: false, stops: [], arr: [], dep: [], seq: [], tp: [], dist: [] });
       });
       // Other trips of the same vehicles, on any line.
       const used = new Set([...trips.values()].map((t) => t.block).filter(Boolean));
       for (const b of used) for (const [id, service] of blocks.get(b) || []) { if (mates.size >= LIMIT.mates) fail('Too many trips share the vehicle blocks of these lines.'); mates.set(id, { id, block: b, service, span: [Infinity, -Infinity] }); }
       const both = { has: (id) => trips.has(id) || mates.has(id) };
       let kept = 0;
-      await read('stop_times.txt', ['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'], [], ([id, arrive, leave, stop, order]) => {
+      await read('stop_times.txt', ['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'], ['timepoint', 'shape_dist_traveled'], ([id, arrive, leave, stop, order, tp, dist]) => {
         const t = trips.get(id), m = mates.get(id), a = seconds(arrive), d = seconds(leave);
         if (m) { for (const x of [a, d]) if (x !== null) { if (x < m.span[0]) m.span[0] = x; if (x > m.span[1]) m.span[1] = x; } return; }
         if (!t) return;
@@ -10971,11 +10980,11 @@ window.StopMatcher = (function () {
         const s = index.get(stop.trim());
         if (!/^\s*\d+\s*$/.test(order) || (a === null && arrive.trim()) || (d === null && leave.trim())) fail('stop_times.txt has an invalid time or order for trip ' + id + '.');
         if (s === undefined) fail('Trip ' + id + ' uses stop ' + stop + ', which is not in stops.txt.');
-        t.stops.push(s); t.arr.push(a); t.dep.push(d); t.seq.push(+order);
+        t.stops.push(s); t.arr.push(a); t.dep.push(d); t.seq.push(+order); t.tp.push(tp.trim()); t.dist.push(dist.trim());
       }, both);
       for (const t of trips.values()) {
         const o = t.seq.map((x, i) => i).sort((x, y) => t.seq[x] - t.seq[y]);
-        for (const k of ['stops', 'arr', 'dep', 'seq']) t[k] = o.map((i) => t[k][i]);
+        for (const k of ['stops', 'arr', 'dep', 'seq', 'tp', 'dist']) t[k] = o.map((i) => t[k][i]);
         if (t.seq.some((x, i) => i && x === t.seq[i - 1])) fail('Trip ' + t.id + ' has the same stop_sequence twice.');
       }
       // Any other file that mentions a trip, including files that are not part of the GTFS standard.
@@ -11035,8 +11044,8 @@ window.StopMatcher = (function () {
     }
     const join = (cells) => cells.map(({ v, q }) => (q || /[",\r\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v)).join(',');
 
-    // edit(cells, columns) returns true to keep the row text, null to drop it, changed cells, or {before, cells, after} with new
-    // rows around it. extra() returns new rows for the end. stats.same says that all old text is there, unchanged and first.
+    // edit(cells, columns) returns true to keep the row text, null to drop it, LATER to hold it back, changed cells, or
+    // {before, cells, after} with new rows around it. extra() returns new rows for the end. stats.same says that all old text is there, unchanged and first.
     async function rewrite(entry, name, key, wanted, edit, extra, tell) {
       const packer = new CompressionStream('deflate-raw'), writer = packer.writable.getWriter(), encoder = new TextEncoder(), parts = [];
       let crc = 0xffffffff, size = 0, packed = 0;
@@ -11060,12 +11069,13 @@ window.StopMatcher = (function () {
         const cells = parse(record);
         if (!wanted.has(cells[at].v)) { stats.kept++; return record; }
         const done = edit(cells, columns);
+        if (done === LATER) return ''; // Comes back with the last row of the trip.
         if (done === true) { stats.kept++; return record; }
         if (done === null) { stats.dropped++; return ''; }
-        stats.changed++;
+        if (done.count) for (const k of ['kept', 'changed', 'dropped']) stats[k] += done.count[k]; else stats.changed++;
         const end = (/(\r?\n)$/.exec(record) || [''])[0];
         if (!done.cells) return join(done) + end;
-        stats.added += done.before.length + done.after.length;
+        stats.added += done.count ? done.count.added : done.before.length + done.after.length;
         return [...done.before, done.cells, ...done.after].map(join).join(end || eol) + end;
       }
       const sink = {
@@ -11097,6 +11107,7 @@ window.StopMatcher = (function () {
       await collect;
       return { blob: new Blob(parts), size, packed, crc: ~crc >>> 0, stats };
     }
+    const LATER = Symbol('later');
     const PLAIN = /^(?:"[^"]*"|[^",]*)(?:,(?:"[^"]*"|[^",]*))*\r?\n$/;
     function created(text) {
       const b = new TextEncoder().encode(text);
@@ -11148,12 +11159,19 @@ window.StopMatcher = (function () {
           set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', ''); if (e.shape) set(cells, col, 'shape_id', shapeIds.get(e.shape));
           return cells;
         }, () => later.splice(0), tell));
+        const held = new Map(), collect = (id, i, cells) => { if (!((edits.get(id) || {}).edit || (copies.get(id) || []).some((a) => a.edit))) return null; if (!held.has(id)) held.set(id, new Map()); const h = held.get(id); h.set(i, copy(cells)); return h.size === trips.get(id).seq.length ? h : null; };
         const spot = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
         files.set('stop_times.txt', await rewrite(at('stop_times.txt'), 'stop_times.txt', 'trip_id', wanted, (cells, col) => {
-          const id = cells[col.trip_id].v, e = edits.get(id), i = spot.get(id).get(+cells[col.stop_sequence].v);
-          for (const a of copies.get(id) || []) for (const [j, n] of versionRows(cells, col, trips.get(id), a, i)) { set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); rows.get(a.id).push([j, n]); }
+          const id = cells[col.trip_id].v, e = edits.get(id), i = spot.get(id).get(+cells[col.stop_sequence].v), whole = collect(id, i, cells);
+          for (const a of copies.get(id) || []) if (a.edit) { if (whole) rebuilt(whole, col, trips.get(id), a).rows.forEach((n, j) => { set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); rows.get(a.id).push([j, n]); }); } else for (const [j, n] of versionRows(cells, col, trips.get(id), a, i)) { set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); rows.get(a.id).push([j, n]); }
           if (!e) return true;
           if (e.drop) return null;
+          if (e.edit) {
+            if (!whole) return LATER;
+            const { rows: list, count } = rebuilt(whole, col, trips.get(id), e), next = serviceId(e.service);
+            for (const n of list) set(n, col, 'service_id', next);
+            return { before: list.slice(0, -1), cells: list.at(-1), after: [], count };
+          }
           const next = serviceId(e.service), other = col.service_id !== undefined && cells[col.service_id].v !== next;
           if (!e.arr && !other) return true;
           if (!e.arr) { set(cells, col, 'service_id', next); return cells; }
@@ -11161,6 +11179,30 @@ window.StopMatcher = (function () {
           for (const [, n] of list) set(n, col, 'service_id', next);
           return { before: list.slice(0, own).map((r) => r[1]), cells: list[own][1], after: list.slice(own + 1).map((r) => r[1]) };
         }, () => [...rows.values()].flatMap((l) => l.sort((a, b) => a[0] - b[0]).map((r) => r[1])), tell));
+      }
+      // All rows of a trip that ../route has edited, in their new order. Old rows keep their other columns.
+      function rebuilt(old, col, trip, v) {
+        const count = { kept: 0, changed: 0, dropped: trip.seq.length - v.from.filter((k) => k >= 0).length, added: 0 }, kept = v.from.filter((k) => k >= 0), same = kept.every((k, i) => !i || k > kept[i - 1]);
+        // Numbers stay where the order allows it. After a new order, the old numbers are used again from the start.
+        const free = [...trip.seq], numbers = [];
+        v.from.forEach((k, j) => numbers.push(Math.max(same ? (k >= 0 ? trip.seq[k] : 0) : free[j] ?? 0, j ? numbers[j - 1] + 1 : same && k < 0 ? Math.max(0, trip.seq[0] - v.from.findIndex((x) => x >= 0)) : 0)));
+        const rows = v.stops.map((s, j) => {
+          const k = v.from[j];
+          let n;
+          if (k >= 0) n = copy(old.get(k)); else {
+            const beside = old.get(v.from.slice(0, j).findLast((x) => x >= 0) ?? kept[0]);
+            n = blank(beside, col, { trip_id: trip.id, stop_id: stopId(s), timepoint: '1' });
+            if (col.stop_headsign !== undefined) n[col.stop_headsign].v = beside[col.stop_headsign].v; // The bus still shows the sign of the stop before.
+          }
+          const before = JSON.stringify(n);
+          if (v.arr[j] !== null) set(n, col, 'arrival_time', clock(v.arr[j])); if (v.dep[j] !== null) set(n, col, 'departure_time', clock(v.dep[j]));
+          if (v.est[j]) set(n, col, 'timepoint', '0');
+          if (k < 0 || +n[col.stop_sequence].v !== numbers[j]) set(n, col, 'stop_sequence', String(numbers[j]));
+          if (v.along && v.along[j] !== null) set(n, col, 'shape_dist_traveled', v.along[j]);
+          count[k < 0 ? 'added' : JSON.stringify(n) === before ? 'kept' : 'changed']++;
+          return n;
+        });
+        return { rows, count };
       }
       // One old row in its new version, with the rows of new stops that follow it. New stops at the start come before the first row.
       function versionRows(cells, col, trip, v, i) {
@@ -11215,7 +11257,7 @@ window.StopMatcher = (function () {
         const now = it.kind === 'missing' ? null : added.find((a) => a.item === it.id) || { id: it.trip.id }, t = now && got.trips.find((x) => x.id === now.id), old = it.trip && (!now || now.id !== it.trip.id) && got.trips.find((x) => x.id === it.trip.id);
         return { item: it.id, trip: t ? t.id : null, service: t ? t.service : null, shape: t ? t.shape : null, days: t ? running.get(t.service) : [], stops: t ? t.stops.map((i) => got.stops[i].id) : [], arr: t ? t.arr : [], dep: t ? t.dep : [], rest: old ? running.get(old.service) : [] };
       });
-      return { blob, check, applied, source: await hash(file), sha256: await hash(blob), stops: fresh.map(({ id, name, lat, lon }) => ({ id, name: clean(name), lat, lon, empty })), shapes: drawn.map((s) => ({ id: shapeIds.get(s.key), from: s.from })), files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
+      return { blob, check, applied, source: await hash(file), sha256: await hash(blob), stops: fresh.map(({ id, name, lat, lon }) => ({ id, name: clean(name), lat, lon, empty })), shapes: drawn.map((s) => ({ id: shapeIds.get(s.key), from: s.from, ...(s.note ? { note: s.note } : {}) })), files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
     }
 
     // Pages without a secure address have no crypto.subtle. The report then has no hash.
@@ -11270,6 +11312,13 @@ window.StopMatcher = (function () {
       const after = new Map(got.days);
       for (const [id, set] of days) if (JSON.stringify(after.get(id)) !== JSON.stringify(Core.sorted(set))) wrong('service ' + id);
       if (got.trips.length !== before.trips.length + added.length - approvedDrops(files)) wrong('number of trips');
+      // Edited trips: estimates are marked, and distances grow along the shape and end on it.
+      for (const it of approved) {
+        if (!it.next || !it.next.edit) continue;
+        const a = added.find((x) => x.item === it.id), t = got.trips.find((x) => x.id === (a ? a.id : it.trip.id)), end = +(shapes.get(t.shape) || [{}]).at(-1).dist, dist = t.dist.filter((d) => d !== '').map(Number);
+        if (it.next.est.some((e, j) => e && t.tp[j] !== '0' && it.trip.tp.some(Boolean))) wrong('estimates of trip ' + t.id);
+        if (it.next.along && dist.some((d, i) => !(d >= (i ? dist[i - 1] : 0)) || d > end * 1.001 + 0.001)) wrong('distances of trip ' + t.id);
+      }
       return { check: { days: result.days, trips: got.trips.length, untouched: entries.length - [...files.keys()].filter((n) => at(n)).length }, got: { trips: got.trips, days: got.days, stops } };
     }
     const approvedDrops = (files) => (files.has('trips.txt') ? files.get('trips.txt').stats.dropped : 0);
@@ -11279,6 +11328,42 @@ window.StopMatcher = (function () {
 
   return Object.freeze({ open, seconds, clock });
 }));
+</script>
+<script>
+/* Talks to the worker that reads and writes GTFS ZIPs (update-feed.js). Used by the feed update and the route editor. */
+window.FeedClient = function (progress) {
+  'use strict';
+
+  const STEP_MS = 180000;
+  let worker = null, waiting = null, asked = 0;
+  function ask(message) {
+    if (!worker) {
+      const text = (id) => document.getElementById(id).textContent + '\n';
+      const url = URL.createObjectURL(new Blob([text('feed-worker'), text('update-core'), text('update-worker')], { type: 'text/javascript' }));
+      worker = new Worker(url);
+      URL.revokeObjectURL(url);
+      worker.onmessage = ({ data: got }) => {
+        if (got.progress) { progress(got.progress); return; }
+        if (!waiting || got.id !== waiting.id) return;
+        const w = waiting; waiting = null; clearTimeout(w.timer);
+        if (got.error) w.reject(Error(got.error)); else w.resolve(got.result);
+      };
+      worker.onerror = (e) => { e.preventDefault(); stop('The feed could not be processed. It may be too large for this device.'); };
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++asked;
+      waiting = { id, resolve, reject, timer: setTimeout(() => stop('This step took more than ' + STEP_MS / 1000 + ' seconds and was stopped.'), STEP_MS) };
+      worker.postMessage({ id, ...message });
+    });
+  }
+  function stop(reason) {
+    if (worker) worker.terminate();
+    worker = null;
+    const w = waiting; waiting = null;
+    if (w) { clearTimeout(w.timer); w.reject(Error(reason)); }
+  }
+  return { ask, stop };
+};
 </script>
 <script>
 /* Before and after: a timetable with both versions in each cell, and a map of the route. Everything shown comes from UpdateCore.
@@ -11419,36 +11504,8 @@ window.UpdateView = (function () {
 window.FeedUpdater = (function () {
   'use strict';
 
-  const STEP_MS = 180000, SHOWN = 300;
-  let worker = null, waiting = null, asked = 0, M = null;
-
-  /* ---------- worker ---------- */
-  function ask(message) {
-    if (!worker) {
-      const text = (id) => document.getElementById(id).textContent + '\n';
-      const url = URL.createObjectURL(new Blob([text('feed-worker'), text('update-core'), text('update-worker')], { type: 'text/javascript' }));
-      worker = new Worker(url);
-      URL.revokeObjectURL(url);
-      worker.onmessage = ({ data: got }) => {
-        if (got.progress) { statusText(got.progress); return; }
-        if (!waiting || got.id !== waiting.id) return;
-        const w = waiting; waiting = null; clearTimeout(w.timer);
-        if (got.error) w.reject(Error(got.error)); else w.resolve(got.result);
-      };
-      worker.onerror = (e) => { e.preventDefault(); stop('The feed could not be processed. It may be too large for this device.'); };
-    }
-    return new Promise((resolve, reject) => {
-      const id = ++asked;
-      waiting = { id, resolve, reject, timer: setTimeout(() => stop('This step took more than ' + STEP_MS / 1000 + ' seconds and was stopped.'), STEP_MS) };
-      worker.postMessage({ id, ...message });
-    });
-  }
-  function stop(reason) {
-    if (worker) worker.terminate();
-    worker = null;
-    const w = waiting; waiting = null;
-    if (w) { clearTimeout(w.timer); w.reject(Error(reason)); }
-  }
+  const SHOWN = 300, { ask, stop } = FeedClient((text) => statusText(text));
+  let M = null;
 
   /* ---------- helpers ---------- */
   function h(tag, props, ...kids) {
@@ -11736,4 +11793,1004 @@ window.FeedUpdater = (function () {
 }());
 </script>
 <!-- feed-update:end -->
+<!-- route-editor:start (built by builder/offline/pdf/build.mjs) -->
+<style>
+/* The rest comes from ../update/update-ui.css, which covers both screens. */
+#route-review section{display:block}
+#route-review #route-times :is(th,td){font:13px "Segoe UI",Arial,sans-serif;white-space:normal;letter-spacing:0;text-transform:none}
+#route-review #route-times{width:100%}
+#route-review #route-times td:nth-child(2){white-space:nowrap}
+.route-work{display:grid;gap:16px;margin-top:10px}
+.route-work>*{min-width:0}
+@media(min-width:1001px){.route-work{grid-template-columns:minmax(0,52fr) minmax(0,46fr)}.route-mapbox{position:sticky;top:8px;align-self:start}#route-review .route-list{max-height:640px;overflow:auto}}
+.route-map{touch-action:pan-y;cursor:grab}
+.route-map.adding{cursor:crosshair}
+.route-map .grip{fill:none;stroke:none;pointer-events:all}
+.route-map path.grip{stroke:transparent;stroke-width:18;pointer-events:stroke}
+.route-map :is(.stop,.other,path.grip){cursor:pointer}
+.route-map.adding :is(.stop,.other,path.grip){cursor:crosshair}
+.update-map .roads{fill:none;stroke:#cdd5cb;stroke-width:1.6}
+.update-map .seg .halo{stroke:#f2c14e;stroke-width:12;stroke-dasharray:none;opacity:.75}
+.update-map .stop .chosen{fill:none;stroke:#b87a00;stroke-width:3}
+.update-map .other{fill:#8a978d;stroke:#f7f8f3;stroke-width:1}
+.update-map .other.on{fill:#b87a00}
+.update-map .via{fill:#192f32;stroke:#fff;stroke-width:1.5}
+#route-review .route-tools{margin-bottom:8px}
+#route-review .route-tools button{min-width:36px;min-height:36px;padding:6px 10px}
+#route-review :is(input[type=text],input[type=search],input[type=date]){font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
+#route-review input[aria-invalid=true]{border:2px solid #a8371f;background:#fff3ee}
+#route-review .route-add label{display:block}
+#route-review .route-add{margin-bottom:12px}
+#route-review .route-found{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;max-height:230px;overflow:auto}
+#route-review .route-found button{width:100%;text-align:left;overflow-wrap:anywhere}
+#route-review .route-list{list-style:none;margin:0;padding:3px}
+#route-review .route-stop{display:flex;align-items:center;gap:8px;border:1px solid #deded3;border-radius:10px;background:#fff;padding:5px 6px 5px 10px}
+#route-review .route-stop.on{border-color:#b87a00;box-shadow:0 0 0 2px #f2c14e}
+.route-number{flex:none;min-width:20px;font-weight:700;color:#496162}
+#route-review .route-name{flex:1;min-width:0;border:0;background:none;text-align:left;padding:7px 2px;font-weight:400;overflow-wrap:anywhere;color:#192f32}
+#route-review .route-name b{font-size:14px}
+#route-review .route-name small{font:12px "Segoe UI",Arial,sans-serif;letter-spacing:0;text-transform:none;color:#496162}
+#route-review .route-name .match-tag{margin-left:6px}
+.route-buttons{flex:none;display:flex;gap:4px}
+#route-review .route-buttons button{width:36px;min-width:36px;min-height:36px;padding:0;font-size:15px}
+#route-review .route-way{border-left:3px solid #8a978d;margin:2px 0 2px 19px;padding:0 0 0 8px}
+#route-review .route-way.changed{border-left-color:#1b7a4b}
+#route-review .route-way.must{border-left:3px dotted #6b4600}
+#route-review .route-way.wrong{border-left:3px dashed #a8371f}
+#route-review .route-way>button{border:0;background:none;text-align:left;padding:6px 4px;min-height:32px;font-size:12.5px;font-weight:400;color:#3f5557;text-decoration:underline dotted;text-underline-offset:3px}
+#route-review .route-way.changed>button{color:#17613b;font-weight:600}
+#route-review .route-way.must>button{color:#6b4600;font-weight:600}
+#route-review .route-way.wrong>button{color:#8c2f1b;font-weight:700}
+.route-panel{border:1px solid #deded3;border-radius:10px;background:#fff;padding:8px 12px;margin:2px 0 8px}
+#route-review .route-panel legend{font-weight:700;margin-bottom:2px}
+#route-review .route-panel .match-option:has(:disabled){cursor:default;color:#59676a}
+.route-via ol{margin:4px 0 8px;padding-left:22px;font-size:13px}
+#route-review .route-via button{min-height:32px}
+.route-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin:8px 0 4px}
+.route-row label{flex:1 1 170px}
+#route-review .route-lost{margin-top:10px;font-size:13px}
+.route-lost ul{margin:4px 0;padding-left:18px}
+.route-lost li{margin:4px 0}
+#route-review input.route-time[type=text]{width:96px;display:inline-block;padding:6px;font-variant-numeric:tabular-nums}
+#route-review input.route-time.hand[type=text]{border:2px solid #1d5c9e;background:#f2f7fd}
+#route-review #route-times td:nth-child(3){min-width:158px}
+#route-review #route-times td:nth-child(3) :is(small,button){white-space:nowrap}
+#route-review #route-times .route-time{display:block}
+#route-review #route-times button{padding:4px 9px;min-height:30px;margin-left:4px}
+#route-review .pdf-days label{min-height:32px}
+</style>
+<script>
+/* Roads: finds a way for a bus along roads from a local GeoJSON file. No DOM, no network.
+   Roads join only where their lines share a point, so a bridge does not connect to the road below it. If there is no way,
+   the answer says why and contains no line at all: a straight line must never pass for a road. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../update/update-core.js'));
+  else root.Roads = factory(root.UpdateCore);
+}(typeof self !== 'undefined' ? self : this, function (Core) {
+  'use strict';
+
+  const REACH = 50, LIMIT = { points: 1500000 };
+  const CLOSED = new Set(['footway', 'cycleway', 'path', 'steps', 'pedestrian', 'corridor', 'bridleway', 'track', 'platform', 'elevator', 'crossing', 'construction', 'proposed', 'planned', 'abandoned', 'disused', 'razed', 'raceway', 'via_ferrata']);
+  const fail = (text) => { throw Object.assign(Error(text), { shown: true }); };
+
+  // OpenStreetMap tags, if the file has them. Without them every line counts as a road for both directions.
+  function rules(p) {
+    const has = (...keys) => keys.some((k) => ['yes', 'designated', 'official'].includes(p[k])), no = (k) => ['no', 'private'].includes(p[k]), bus = has('bus', 'psv');
+    if (!bus && (CLOSED.has(p.highway) || no('access') || no('vehicle') || no('motor_vehicle'))) return 0;
+    if (['no'].includes(p.bus) || ['no'].includes(p.psv)) return 0;
+    if (p['oneway:bus'] === 'no' || p['oneway:psv'] === 'no') return 3;
+    const one = String(p.oneway ?? '').toLowerCase();
+    return one === '-1' || one === 'reverse' ? 2 : ['yes', 'true', '1'].includes(one) || (one !== 'no' && ['roundabout', 'circular'].includes(p.junction)) ? 1 : 3;
+  }
+
+  function build(data) {
+    const parts = !data || typeof data !== 'object' ? null : data.type === 'FeatureCollection' && Array.isArray(data.features) ? data.features : data.type === 'Feature' ? [data] : ['LineString', 'MultiLineString'].includes(data.type) ? [{ geometry: data }] : null;
+    if (!parts) fail('This is not a GeoJSON file with roads.');
+    const nodes = new Map(), lat = [], lon = [], from = [], to = [], dir = [], long = [], lines = [];
+    let oneway = false, count = 0, left = 0;
+    const node = (a, b) => { const k = a.toFixed(6) + ',' + b.toFixed(6); let i = nodes.get(k); if (i === undefined) { i = lat.length; nodes.set(k, i); lat.push(a); lon.push(b); } return i; };
+    for (const f of parts) {
+      const g = f && f.geometry, list = !g ? [] : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+      if (!Array.isArray(list) || !list.length) continue;
+      const way = rules(f.properties || {});
+      if (!way) { left++; continue; }
+      if (way !== 3) oneway = true;
+      for (const l of list) {
+        if (!Array.isArray(l) || l.length < 2) continue;
+        if ((count += l.length) > LIMIT.points) fail('This road file is too large. Cut out the area around the line.');
+        let last = -1;
+        const drawn = [];
+        for (const p of l) {
+          if (!Array.isArray(p) || typeof p[0] !== 'number' || typeof p[1] !== 'number' || !(Math.abs(p[0]) <= 180) || !(Math.abs(p[1]) <= 90)) fail('The roads must be in longitude and latitude (WGS 84). Export them again in that system.');
+          const i = node(p[1], p[0]);
+          drawn.push([p[1], p[0]]);
+          if (last >= 0 && last !== i) { from.push(last); to.push(i); dir.push(way); long.push(Core.metres({ lat: lat[last], lon: lon[last] }, { lat: lat[i], lon: lon[i] })); }
+          last = i;
+        }
+        lines.push(drawn);
+      }
+    }
+    if (!from.length) fail('The file contains no road that a bus can use.');
+    // Roads at each node, and which roads belong together.
+    const first = new Int32Array(lat.length + 1), next = new Int32Array(from.length * 2), part = new Int32Array(lat.length).fill(-1);
+    for (let e = 0; e < from.length; e++) { first[from[e] + 1]++; first[to[e] + 1]++; }
+    for (let i = 0; i < lat.length; i++) first[i + 1] += first[i];
+    const fill = first.slice();
+    for (let e = 0; e < from.length; e++) { next[fill[from[e]]++] = e; next[fill[to[e]]++] = e; }
+    for (let i = 0, n = 0; i < lat.length; i++) {
+      if (part[i] >= 0) continue;
+      const open = [i]; part[i] = n;
+      while (open.length) { const a = open.pop(); for (let x = first[a]; x < first[a + 1]; x++) { const b = from[next[x]] === a ? to[next[x]] : from[next[x]]; if (part[b] < 0) { part[b] = n; open.push(b); } } }
+      n++;
+    }
+    return { lat, lon, from, to, dir, long, first, next, part, lines, oneway, left, known: new Map() };
+  }
+
+  // The nearest place on each group of connected roads, at most `reach` metres away: group -> {e, t, d, at}.
+  function snap(g, p, reach = REACH) {
+    const out = new Map(), high = 111320, wide = Math.cos(p.lat * Math.PI / 180) * high, X = (i) => (g.lon[i] - p.lon) * wide, Y = (i) => (g.lat[i] - p.lat) * high;
+    for (let e = 0; e < g.from.length; e++) {
+      const a = g.from[e], b = g.to[e], ay = Y(a), by = Y(b);
+      if ((ay > reach && by > reach) || (ay < -reach && by < -reach)) continue;
+      const ax = X(a), bx = X(b), dx = bx - ax, dy = by - ay, size = dx * dx + dy * dy, t = size ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / size)) : 0, d = Math.hypot(ax + dx * t, ay + dy * t), best = out.get(g.part[a]);
+      if (d <= reach && (!best || d < best.d)) out.set(g.part[a], { e, t, d });
+    }
+    for (const s of out.values()) { const a = g.from[s.e], b = g.to[s.e]; s.at = s.t === 0 ? [g.lat[a], g.lon[a]] : s.t === 1 ? [g.lat[b], g.lon[b]] : [+(g.lat[a] + (g.lat[b] - g.lat[a]) * s.t).toFixed(6), +(g.lon[a] + (g.lon[b] - g.lon[a]) * s.t).toFixed(6)]; }
+    return out;
+  }
+
+  // Shortest way between two places on roads (Dijkstra with a heap), or null.
+  function shortest(g, s, t) {
+    const S = g.long[s.e], T = g.long[t.e], cost = new Float64Array(g.lat.length).fill(Infinity), back = new Int32Array(g.lat.length).fill(-1), heap = [];
+    let best = Infinity, end = -2; // -1: directly along one road.
+    if (s.e === t.e && (t.t >= s.t ? g.dir[s.e] & 1 : g.dir[s.e] & 2)) { best = Math.abs(t.t - s.t) * S; end = -1; }
+    const push = (i, c, b) => {
+      if (c >= cost[i]) return;
+      cost[i] = c; back[i] = b;
+      let k = heap.length;
+      heap.push([c, i]);
+      while (k) { const up = (k - 1) >> 1; if (heap[up][0] <= heap[k][0]) break; [heap[up], heap[k]] = [heap[k], heap[up]]; k = up; }
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) { heap[0] = last; for (let k = 0; ;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[k][0] <= heap[c][0]) break; [heap[c], heap[k]] = [heap[k], heap[c]]; k = c; } }
+      return top;
+    };
+    if (g.dir[s.e] & 1) push(g.to[s.e], (1 - s.t) * S, -1);
+    if (g.dir[s.e] & 2) push(g.from[s.e], s.t * S, -1);
+    while (heap.length) {
+      const [c, i] = pop();
+      if (c >= best) break;
+      if (c > cost[i]) continue;
+      if (i === g.from[t.e] && g.dir[t.e] & 1 && c + t.t * T < best) { best = c + t.t * T; end = i; }
+      if (i === g.to[t.e] && g.dir[t.e] & 2 && c + (1 - t.t) * T < best) { best = c + (1 - t.t) * T; end = i; }
+      for (let x = g.first[i]; x < g.first[i + 1]; x++) { const e = g.next[x]; if (g.from[e] === i ? g.dir[e] & 1 : g.dir[e] & 2) push(g.from[e] === i ? g.to[e] : g.from[e], c + g.long[e], i); }
+    }
+    if (end === -2) return null;
+    const points = [t.at];
+    for (let i = end; i >= 0; i = back[i]) points.unshift([g.lat[i], g.lon[i]]);
+    points.unshift(s.at);
+    return points.filter((p, i) => !i || i === points.length - 1 && points.length === 2 || far(p, points[i - 1]) > 0.2);
+  }
+  const far = (a, b) => Core.metres({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] });
+  const length = (points) => points.reduce((sum, p, i) => sum + (i ? far(points[i - 1], p) : 0), 0);
+  // Does a bus that comes along a and leaves along b have to turn round?
+  function turns(a, b) {
+    if (!a || !b || a.length < 2 || b.length < 2) return false;
+    const [p, q] = a.slice(-2), [r, s] = b, w = Math.cos(q[0] * Math.PI / 180), x1 = (q[1] - p[1]) * w, y1 = q[0] - p[0], x2 = (s[1] - r[1]) * w, y2 = s[0] - r[0], size = Math.hypot(x1, y1) * Math.hypot(x2, y2);
+    return size > 0 && (x1 * x2 + y1 * y2) / size < -0.97;
+  }
+
+  // from, to and via: {lat, lon}. Gives {ok, points, metres, turns} or {ok: false, why}.
+  function way(g, from, to, via = []) {
+    const list = [from, ...via, to].map((p) => ({ lat: +p.lat, lon: +p.lon })), key = JSON.stringify(list);
+    if (g.known.has(key)) return g.known.get(key);
+    const answer = (x) => { if (g.known.size > 2000) g.known.clear(); g.known.set(key, x); return x; }, no = (why) => answer({ ok: false, why });
+    const near = list.map((p) => snap(g, p)), gone = near.findIndex((s) => !s.size);
+    if (gone >= 0) return no('There is no road within ' + REACH + ' m of ' + (gone === 0 ? 'the first stop' : gone === list.length - 1 ? 'the second stop' : 'a chosen point') + '.');
+    const groups = [...near[0].keys()].filter((k) => near.every((s) => s.has(k))).sort((a, b) => near.reduce((n, s) => n + s.get(a).d - s.get(b).d, 0));
+    for (const k of groups) {
+      const legs = near.slice(1).map((s, i) => shortest(g, near[i].get(k), s.get(k)));
+      if (legs.some((l) => !l)) continue;
+      const points = legs.flatMap((l, i) => (i ? l.slice(1) : l));
+      return answer({ ok: true, points, metres: length(points), turns: legs.slice(1).filter((l, i) => turns(legs[i], l)).length });
+    }
+    return no(groups.length ? 'One-way streets leave no way between these stops.' : 'The roads near these stops are not connected in the file.');
+  }
+
+  return Object.freeze({ build, way, snap, turns, far, length, REACH });
+}));
+</script>
+<script>
+/* RouteCore: edits the stops, the way and the times of one trip pattern of a GTFS feed. No DOM, no network, no file access.
+   It gives the same kind of items as UpdateCore.compare, so approval, dates, writing and the check of the ZIP stay the same.
+
+   Rules that keep an edit safe:
+   - An edit is a plain value and is never changed, so earlier states can be restored.
+   - A stop is only taken out of the pattern. stops.txt and other patterns never change.
+   - The way between two stops is a part of the feed's route shape, roads from a local file, or a straight line that the user
+     has accepted. If there is none of these, the edit is blocked. Straight lines are always named as such.
+   - Existing shapes are never edited. If the way changes, the trips get a new shape.
+   - Times that nobody has stated are estimates. Timing points of the feed (timepoint = 1) keep their times unless the user
+     lets them move, and are never kept by making the bus unrealistically fast. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../update/update-core.js'), require('./roads.js'));
+  else root.RouteCore = factory(root.UpdateCore, root.Roads);
+}(typeof self !== 'undefined' ? self : this, function (Core, Roads) {
+  'use strict';
+
+  const NEAR = 50, BEND = 1.3, FASTEST = 100, HURRY = 0.85, SPEED = [10, 90]; // metres, road metres for one metre, km/h, share of the travel time, km/h
+  const placed = (s) => Boolean(s && s.lat && s.lon);
+  const hours = (t) => String(Math.floor(t / 3600)).padStart(2, '0') + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0');
+  const isBus = (type) => ['3', '11', '800'].includes(type) || /^7\d\d$/.test(type);
+  const number = (text) => (/^\d+(?:\.\d+)?$/.test(text || '') ? +text : NaN);
+
+  /* ---------- patterns ---------- */
+  function patterns(trips) {
+    const out = new Map();
+    for (const t of trips) {
+      if (t.stops.length < 2) continue;
+      const key = JSON.stringify([t.route, t.direction, t.shape, t.stops]);
+      if (!out.has(key)) out.set(key, { key, route: t.route, direction: t.direction, shape: t.shape, stops: t.stops, headsigns: [], trips: [] });
+      const p = out.get(key);
+      p.trips.push(t);
+      if (t.headsign && !p.headsigns.includes(t.headsign)) p.headsigns.push(t.headsign);
+    }
+    for (const p of out.values()) p.trips.sort((a, b) => begin(a) - begin(b) || (a.id < b.id ? -1 : 1));
+    return [...out.values()].sort((a, b) => b.trips.length - a.trips.length || (a.key < b.key ? -1 : 1));
+  }
+  const begin = (t) => t.dep[0] ?? t.arr[0] ?? 0;
+
+  /* ---------- edits ---------- */
+  // rows: {key, k: position in the old trip or -1, stop}. ways and runs belong to two neighbouring rows, times to a trip and a row.
+  const start = (pattern) => ({ rows: pattern.stops.map((stop, k) => ({ key: 'o' + k, k, stop })), ways: {}, runs: {}, times: {}, later: 'timing', speed: null, made: 0 });
+  const set = (edit, change) => ({ ...edit, ...change });
+  const pair = (a, b) => a + '>' + b;
+  const insert = (edit, at, stop) => { const rows = [...edit.rows], made = edit.made + 1; rows.splice(at, 0, { key: 'n' + made, k: -1, stop }); return { ...edit, rows, made }; };
+  const remove = (edit, key) => ({ ...edit, rows: edit.rows.filter((r) => r.key !== key) });
+  function move(edit, key, by) {
+    const from = edit.rows.findIndex((r) => r.key === key), to = from + by;
+    if (from < 0 || !by || to < 0 || to >= edit.rows.length) return edit;
+    const rows = [...edit.rows];
+    rows.splice(to, 0, ...rows.splice(from, 1));
+    return { ...edit, rows };
+  }
+  // Puts an old stop back between the old stops around it.
+  function restore(edit, pattern, k) {
+    if (edit.rows.some((r) => r.k === k)) return edit;
+    const rows = [...edit.rows], before = rows.findLastIndex((r) => r.k >= 0 && r.k < k), next = rows.findIndex((r) => r.k > k);
+    rows.splice(before >= 0 ? before + 1 : next < 0 ? rows.length : next, 0, { key: 'o' + k, k, stop: pattern.stops[k] });
+    return { ...edit, rows };
+  }
+  const put = (map, key, value) => { const out = { ...map }; if (value === null || value === undefined) delete out[key]; else out[key] = value; return out; };
+  const way = (edit, a, b, value) => ({ ...edit, ways: put(edit.ways, pair(a, b), value) });
+  const run = (edit, a, b, seconds) => ({ ...edit, runs: put(edit.runs, pair(a, b), seconds) });
+  const time = (edit, trip, key, seconds) => { const mine = put(edit.times[trip], key, seconds); return { ...edit, times: put(edit.times, trip, Object.keys(mine).length ? mine : null) }; };
+  // Where a new stop adds the least way.
+  function place(edit, stop, stops) {
+    const s = stops[stop], rows = edit.rows, at = (i) => stops[rows[i].stop];
+    if (!placed(s)) return rows.length;
+    let best = [Infinity, rows.length];
+    for (let i = 0; i <= rows.length; i++) {
+      const a = i ? at(i - 1) : null, b = i < rows.length ? at(i) : null;
+      if ((a && !placed(a)) || (b && !placed(b))) continue;
+      const more = (a ? Core.metres(a, s) : 0) + (b ? Core.metres(s, b) : 0) - (a && b ? Core.metres(a, b) : 0);
+      if (more < best[0]) best = [more, i];
+    }
+    return best[1];
+  }
+
+  /* ---------- which old stops keep their place ---------- */
+  // The longest group of old stops that are still in the old order. The others were moved.
+  function anchored(rows) {
+    const best = [];
+    rows.forEach((r, j) => {
+      if (r.k < 0) return;
+      let prev = null;
+      for (const b of best) if (b.k < r.k && (!prev || b.n > prev.n)) prev = b;
+      best.push({ j, k: r.k, n: prev ? prev.n + 1 : 1, prev });
+    });
+    const out = new Set();
+    let last = null;
+    for (const b of best) if (!last || b.n > last.n) last = b;
+    for (; last; last = last.prev) out.add(last.j);
+    return out;
+  }
+
+  /* ---------- the way ---------- */
+  // Kinds of a piece: 'feed' part of the old shape, 'road' from the road file, 'straight' accepted by the user, 'none' if the
+  // feed has no shape for these trips, 'open' if the way is not known. An open piece has no points.
+  function geometry(edit, pattern, { stops, shapes, roads, type }) {
+    const rows = edit.rows, n = rows.length, stop = (j) => stops[rows[j].stop], name = (j) => stop(j).name, keep = anchored(rows), notes = [], problems = [];
+    const structural = n !== pattern.stops.length || rows.some((r, i) => r.k !== i), points = pattern.shape ? shapes.get(pattern.shape) : null;
+    const old = points ? Core.along(points, pattern.stops.map((s) => stops[s])) : null, shaped = Boolean(old), changedWay = rows.some((r, i) => i && edit.ways[pair(rows[i - 1].key, r.key)]);
+    if (pattern.shape && !old && (structural || changedWay)) problems.push('The route shape ' + pattern.shape + ' cannot be read or compared with the stops, so only times can be changed here.');
+    // Metres along the old shape.
+    const total = [0];
+    if (shaped) for (let i = 1; i < points.length; i++) total.push(total[i - 1] + Core.metres(points[i - 1], points[i]));
+    const run0 = (p) => total[p.k] + (total[p.k + 1] - total[p.k]) * p.t, after = (a, b) => a.k > b.k || (a.k === b.k && a.t >= b.t);
+    // Metres between old stops, also without a shape.
+    const reach = [0];
+    for (let k = 1; k < pattern.stops.length; k++) { const a = stops[pattern.stops[k - 1]], b = stops[pattern.stops[k]]; reach.push(reach[k - 1] + (shaped ? Math.max(0, run0(old[k]) - run0(old[k - 1])) : placed(a) && placed(b) ? Core.metres(a, b) * BEND : 0)); }
+
+    // Places on the old shape. A new or moved stop has one if it lies beside the part between its neighbours.
+    const pos = rows.map((r, j) => (shaped && keep.has(j) ? old[r.k] : null));
+    if (shaped) {
+      const near = Core.foot(points);
+      let low = { k: 0, t: 0 };
+      rows.forEach((r, j) => {
+        if (pos[j]) { low = pos[j]; return; }
+        if (!placed(stop(j))) return;
+        const next = pos.slice(j).find(Boolean) || { k: points.length - 2, t: 1 };
+        let best = null;
+        for (let k = low.k; k <= next.k; k++) { const [t, d] = near(k, stop(j), k === low.k ? low.t : 0, k === next.k ? Math.max(next.t, k === low.k ? low.t : 0) : 1); if (!best || d < best.d) best = { k, t, d }; }
+        if (best && Math.sqrt(best.d) <= NEAR) { pos[j] = { k: best.k, t: best.t }; low = pos[j]; }
+      });
+    }
+
+    const pieces = [];
+    for (let j = 0; j < n - 1; j++) {
+      const a = stop(j), b = stop(j + 1), wish = edit.ways[pair(rows[j].key, rows[j + 1].key)] || {}, canFeed = Boolean(pos[j] && pos[j + 1]), beside = keep.has(j) && keep.has(j + 1) && rows[j + 1].k === rows[j].k + 1;
+      const p = { from: rows[j].key, to: rows[j + 1].key, a: rows[j].stop, b: rows[j + 1].stop, canFeed, mode: wish.mode || '', via: wish.via || [], kind: 'open', points: [], edges: [], metres: 0, why: '', turns: 0 };
+      pieces.push(p);
+      if (rows[j].stop === rows[j + 1].stop) problems.push(name(j) + ' would be served twice in a row.');
+      if (!placed(a) || !placed(b)) {
+        if (beside) { p.kind = 'none'; p.changed = false; continue; }
+        p.why = (placed(a) ? b : a).name + ' has no position in the feed.'; p.changed = true; continue;
+      }
+      const direct = (kind) => Object.assign(p, { kind, points: [[+a.lat, +a.lon], [+b.lat, +b.lon]], edges: ['straight'], metres: Core.metres(a, b) });
+      const feed = () => { const l = Core.cut(points, pos[j], pos[j + 1]); Object.assign(p, { kind: 'feed', points: l, edges: l.slice(1).map(() => 'feed'), metres: Math.max(0, run0(pos[j + 1]) - run0(pos[j])), range: [run0(pos[j]), run0(pos[j + 1])] }); };
+      if (wish.mode === 'straight') direct('straight');
+      else if (canFeed && wish.mode !== 'road') feed();
+      else if (!shaped && beside && wish.mode !== 'road') direct('none');
+      else if (!isBus(type)) p.why = 'This line is not a bus, so it cannot follow roads.';
+      else if (!roads) p.why = 'No road file is loaded.';
+      else {
+        const w = Roads.way(roads, a, b, p.via);
+        if (w.ok) Object.assign(p, { kind: 'road', points: w.points, edges: w.points.slice(1).map(() => 'road'), metres: w.metres, turns: w.turns });
+        else p.why = w.why.replace('the first stop', a.name).replace('the second stop', b.name);
+      }
+      if (p.kind === 'open' && !shaped && !pattern.shape && wish.mode !== 'road') direct('none'); // Nothing is drawn or written for these trips.
+      p.changed = !(beside && (p.kind === 'feed' || p.kind === 'none'));
+    }
+    for (const p of pieces) if (p.kind === 'open') problems.push('The way from ' + stops[p.a].name + ' to ' + stops[p.b].name + ' is not known. ' + p.why + ' Load roads that connect these stops, choose other stops, or accept a straight line there.');
+    if (keep.size < 2) problems.push('At least two of the stops that the trip has now must stay, in their order. Otherwise nothing says when it runs.');
+
+    // Turning round at a stop, for example after going back along the same road.
+    const roundAt = [];
+    for (let j = 1; j < pieces.length; j++) { const [p, q] = [pieces[j - 1], pieces[j]]; if ((p.kind === 'road' || q.kind === 'road') && p.points.length && q.points.length && Roads.turns(p.points, q.points)) roundAt.push(stops[q.a].name); }
+    if (roundAt.length) notes.push('The bus would have to turn round at ' + roundAt.join(', ') + '. Check that this is possible.');
+    if (pieces.some((p) => p.turns)) notes.push('The bus would have to turn round at a chosen point.');
+
+    // The new shape, only if the way is not the old one.
+    const first = pos[0], last = pos[n - 1], cutStart = shaped && rows[0].k !== 0 && first && run0(first) - run0(old[0]) > 1, cutEnd = shaped && rows[n - 1].k !== pattern.stops.length - 1 && last && run0(old.at(-1)) - run0(last) > 1;
+    const other = pieces.some((p) => p.kind !== 'feed'), open = problems.length > 0, sum = (kind) => Math.round(pieces.reduce((s, p) => s + (p.kind === kind ? p.metres : 0), 0)), straight = sum('straight');
+    let shape = null, joins = [], along = null, widest = 0;
+    if (shaped && !open) {
+      const dist = points.map((p) => number(p.dist)), measured = dist.every((d, i) => d >= (i ? dist[i - 1] : 0)) && dist.at(-1) > dist[0], unit = measured && total.at(-1) ? (dist.at(-1) - dist[0]) / total.at(-1) : 0;
+      const digits = unit ? Math.min(6, Math.max(0, Math.ceil(-Math.log10(unit)), ...points.map((p) => (p.dist.split('.')[1] || '').length))) : 0, base = (p) => (measured ? dist[p.k] + (dist[p.k + 1] - dist[p.k]) * p.t : 0);
+      along = { measured, digits, at: rows.map((_, j) => (pos[j] ? { at: base(pos[j]), shift: 0 } : null)), end: measured ? dist.at(-1) : 0 };
+      if (other || cutStart || cutEnd) {
+        const out = [], mark = Array(n).fill(null), short = (x) => String(+x.toFixed(6));
+        let now = 0;
+        const add = (lat, lon, d) => { const l = out.at(-1); if (l && +l.lat === +lat && +l.lon === +lon) { now = Math.max(now, d); return; } now = d; out.push({ lat: String(lat), lon: String(lon), d }); };
+        // Two sources never meet exactly. The short gap between them is a straight line too, so it is counted and shown.
+        const join = (lat, lon) => { const l = out.at(-1); if (!l) return; const gap = Core.metres(l, { lat, lon }); if (gap > 1) { joins.push([[+l.lat, +l.lon], [+lat, +lon]]); widest = Math.max(widest, gap); } add(lat, lon, now + gap * unit); };
+        const spot = (p) => (p.t <= 0 ? [points[p.k].lat, points[p.k].lon] : p.t >= 1 ? [points[p.k + 1].lat, points[p.k + 1].lon] : [short(+points[p.k].lat + (points[p.k + 1].lat - points[p.k].lat) * p.t), short(+points[p.k].lon + (points[p.k + 1].lon - points[p.k].lon) * p.t)]);
+        for (let j = 0; j < pieces.length; j++) {
+          const p = pieces[j];
+          if (p.kind === 'feed') {
+            let end = j; while (end + 1 < pieces.length && pieces[end + 1].kind === 'feed') end++;
+            const a = j === 0 && !cutStart ? { k: 0, t: 0 } : pos[j], b = end === pieces.length - 1 && !cutEnd ? { k: points.length - 2, t: 1 } : pos[end + 1], from = spot(a);
+            if (out.length) join(...from); else add(...from, j === 0 && !cutStart && measured ? dist[0] : 0);
+            const shift = now - base(a);
+            for (let k = a.k + 1; k <= b.k; k++) if (after({ k: k - 1, t: 1 }, a)) add(points[k].lat, points[k].lon, (measured ? dist[k] : 0) + shift);
+            add(...spot(b), base(b) + shift);
+            for (let i = j; i <= end + 1; i++) mark[i] = mark[i] || { at: base(pos[i]) + shift, shift };
+            j = end;
+          } else {
+            const l = p.kind === 'straight' ? [[stops[p.a].lat, stops[p.a].lon], [stops[p.b].lat, stops[p.b].lon]] : p.points;
+            if (out.length) join(...l[0]); else add(...l[0], 0);
+            mark[j] = mark[j] || { at: now, shift: null };
+            for (let i = 1; i < l.length; i++) add(...l[i], now + Core.metres({ lat: l[i - 1][0], lon: l[i - 1][1] }, { lat: l[i][0], lon: l[i][1] }) * unit);
+            mark[j + 1] = { at: now, shift: null };
+          }
+        }
+        along = { measured, digits, at: mark, end: now };
+        const list = out.map((p) => ({ lat: p.lat, lon: p.lon, dist: measured ? p.d.toFixed(digits) : '' })), km = (m) => (m / 1000).toFixed(1) + ' km', text = [[sum('feed'), 'the old route shape'], [sum('road'), 'roads from the road file'], [straight, 'straight lines that are not roads']].filter(([m]) => m).map(([m, t]) => km(m) + ' on ' + t).join(', ');
+        const note = text.charAt(0).toUpperCase() + text.slice(1) + '.' + (joins.length ? ' ' + joins.length + (joins.length > 1 ? ' short straight joins' : ' short straight join') + ' of up to ' + Math.ceil(widest) + ' m between the sources.' : '');
+        shape = { key: 'edit ' + hash(JSON.stringify([pattern.shape, list, pieces.map((p) => p.kind), joins])), from: pattern.shape, points: list, note };
+        notes.push('The trip gets a new route shape, a changed copy of ' + pattern.shape + ': ' + note + ' The old shape stays.');
+      }
+    }
+    if (!pattern.shape && (structural || changedWay)) notes.push('The feed has no route shape for these trips, so none is written.');
+    if (pieces.some((p) => p.kind === 'road')) notes.push('The new way follows roads from the road file. ' + (roads.oneway ? 'One-way streets are respected' : 'The file has no one-way streets') + ', but turn restrictions, heights and weights are not known. Check it.');
+    if (straight) notes.push('Between ' + pieces.filter((p) => p.kind === 'straight').map((p) => stops[p.a].name + ' and ' + stops[p.b].name).join(', ') + ' the way is a straight line, not a road. Correct it before you publish.');
+    const ends = rows[0].stop !== pattern.stops[0] || rows[n - 1].stop !== pattern.stops.at(-1);
+    if (ends) notes.push('The trip now runs from ' + name(0) + ' to ' + name(n - 1) + '. The headsign and the boarding rules stay as they are, so check them.');
+    for (const s of new Set(rows.filter((r) => r.k < 0).map((r) => r.stop))) if (rows.filter((r) => r.stop === s).length > 1) notes.push(stops[s].name + ' is now served more than once by the same trip.');
+    return { rows, keep, pieces, shape, joins, along, reach, problems, notes, structural, ends, straight, moved: rows.map((r, j) => r.k >= 0 && !keep.has(j)), lost: pattern.stops.map((_, k) => k).filter((k) => !rows.some((r) => r.k === k)) };
+  }
+  // Two independent 32-bit sums. The writer compares the points themselves, so an equal hash could not do harm.
+  function hash(text) {
+    let a = 0x811c9dc5, b = 0x1505;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0; }
+    return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0') + text.length.toString(16);
+  }
+
+  /* ---------- times ---------- */
+  function times(edit, trip, geo, stops) {
+    const { rows, keep, pieces, reach } = geo, n = rows.length, m = trip.stops.length, problems = [], name = (j) => stops[rows[j].stop].name, hand = edit.times[trip.id] || {};
+    const all = [...trip.arr, ...trip.dep].filter((t) => t !== null), grid = all.every((t) => t % 60 === 0) ? 60 : 1, round = (t) => Math.round(t / grid) * grid;
+    const arr0 = trip.arr.map((t, k) => t ?? trip.dep[k]), dep0 = trip.dep.map((t, k) => t ?? trip.arr[k]), stated = arr0.map((t) => t !== null);
+    if (!stated[0] || !stated[m - 1]) return { problems: ['The feed has no time at the first or last stop of this trip.'] };
+    for (let k = 1; k < m; k++) {
+      if (stated[k]) continue;
+      let b = k; while (!stated[b]) b++;
+      const a = k - 1, part = reach[b] > reach[a] ? (reach[k] - reach[a]) / (reach[b] - reach[a]) : 1 / (b - a);
+      arr0[k] = dep0[k] = round(dep0[a] + (arr0[b] - dep0[a]) * part);
+    }
+    const wait0 = arr0.map((a, k) => dep0[k] - a), moving = arr0[m - 1] - dep0[0] - wait0.slice(1, -1).reduce((s, w) => s + w, 0);
+    const own = moving > 0 && reach[m - 1] > 0 ? reach[m - 1] / moving * 3.6 : 25, speed = edit.speed || Math.min(SPEED[1], Math.max(SPEED[0], own)), v = speed / 3.6;
+
+    // Travel times. Where nothing changed, they stay. Elsewhere the old time grows or shrinks with the way.
+    const wait = rows.map((r) => (r.k >= 0 ? wait0[r.k] : 0)), runs = [], byHand = pieces.map((p) => edit.runs[pair(p.from, p.to)] ?? null), way = pieces.map((p) => p.metres * (p.kind === 'straight' || p.kind === 'none' ? BEND : 1)), changed = pieces.map((p, i) => p.changed || byHand[i] !== null);
+    const list = [...keep].sort((a, b) => a - b), known = new Map(list.map((j, i) => [j, i]));
+    for (let j = 0; j < n - 1;) {
+      if (!known.has(j)) { runs[j] = way[j] / v; j++; continue; }
+      const next = list[known.get(j) + 1];
+      if (next === undefined) { runs[j] = way[j] / v; j++; while (j < n - 1) { runs[j] = way[j] / v; j++; } break; }
+      const a = rows[j].k, b = rows[next].k, was = arr0[b] - dep0[a] - wait0.slice(a + 1, b).reduce((s, w) => s + w, 0), long0 = reach[b] - reach[a];
+      if (next === j + 1 && !pieces[j].changed) runs[j] = was;
+      else {
+        const long = way.slice(j, next).reduce((s, d) => s + d, 0), gain = long - long0, now = Math.abs(gain) < 5 ? was : gain > 0 ? was + gain / v : long0 ? was * long / long0 : was;
+        for (let i = j; i < next; i++) runs[i] = long ? now * way[i] / long : now / (next - j);
+      }
+      j = next;
+    }
+    byHand.forEach((s, i) => { if (s !== null) runs[i] = s; });
+
+    // Fixed times: set by hand, timing points, or every old stop, depending on the choice.
+    const fixed = new Map(), base = list[0], last = n - 1;
+    rows.forEach((r, j) => {
+      const mine = hand[r.key];
+      if (mine !== undefined) { fixed.set(j, j === last ? { arr: mine, dep: mine + wait[j], hand: true } : { arr: mine - (j ? wait[j] : 0), dep: mine, hand: true }); return; }
+      const timing = r.k >= 0 && trip.tp && trip.tp[r.k] === '1';
+      if (keep.has(j) && (j === base || (edit.later === 'timing' && timing) || edit.later === 'hold')) fixed.set(j, { arr: arr0[r.k], dep: dep0[r.k], timing });
+      else if (edit.later === 'timing' && timing) problems.push(name(j) + ' is a timing point of the feed and moves to another place in the order. Set its time by hand, or let timing points move.');
+    });
+    const arr = Array(n), dep = Array(n), order = [...fixed.keys()].sort((a, b) => a - b);
+    for (const j of order) { arr[j] = fixed.get(j).arr; dep[j] = fixed.get(j).dep; }
+    for (let j = order[0] - 1; j >= 0; j--) { dep[j] = arr[j + 1] - runs[j]; arr[j] = dep[j] - wait[j]; }
+    order.forEach((from, i) => {
+      const to = order[i + 1] ?? n, use = runs.slice();
+      if (to < n) {
+        const zone = [];
+        for (let j = from; j < to; j++) if (changed[j]) zone.push(j);
+        const more = arr[to] - dep[from] - runs.slice(from, to).reduce((s, r) => s + r, 0) - wait.slice(from + 1, to).reduce((s, w) => s + w, 0), size = (l) => l.reduce((s, j) => s + runs[j], 0);
+        if (more > 0) { const l = zone.length ? zone : [to - 1], all = size(l); for (const j of l) use[j] += all ? more * runs[j] / all : more / l.length; } else if (more < 0) {
+          const l = [], f = fixed.get(to), fast = () => { const all = size(l); return all ? (all + more) / all : -1; };
+          for (let j = zone.length ? zone[0] : to - 1; j < to; j++) l.push(j);
+          const share = fast();
+          if (share < 0) problems.push('To reach ' + name(to) + ' at ' + hours(arr[to]) + ', time would have to run backwards.');
+          else if (!f.hand && share < HURRY && more < -30) problems.push(name(to) + ' must stay at ' + hours(arr[to]) + ', because ' + (edit.later === 'hold' ? 'all other stops keep their times' : 'it is a timing point of the feed') + '. The new way needs about ' + Math.max(1, Math.round(-more / 60)) + ' min more than there is. Let later stops move, or set the times by hand.');
+          for (const j of l) use[j] = Math.max(0, runs[j] * share);
+        }
+      }
+      for (let j = from + 1; j < to; j++) { arr[j] = dep[j - 1] + use[j - 1]; dep[j] = arr[j] + wait[j]; }
+    });
+    // Whole minutes stay whole minutes.
+    for (let j = 0; j < n; j++) if (!fixed.has(j)) { arr[j] = round(arr[j]); dep[j] = Math.max(arr[j], round(dep[j])); }
+
+    const was = (j) => (rows[j].k >= 0 ? rows[j].k : null), manual = rows.map((r, j) => Boolean(fixed.get(j) && fixed.get(j).hand)), est = [];
+    for (let j = 0; j < n; j++) {
+      const k = was(j), unsaid = k !== null && trip.arr[k] === null && trip.dep[k] === null, silent = unsaid && !manual[j] && j > 0 && j < last;
+      const other = k === null || unsaid || arr[j] !== arr0[k] || dep[j] !== dep0[k];
+      est.push(!silent && other && !manual[j] && !(j && byHand[j - 1] !== null && !est[j - 1]));
+      if (silent) arr[j] = dep[j] = null;
+    }
+    if (arr.some((t) => t !== null && t < 0)) problems.push('The trip would start before the start of the service day.');
+    let back = -Infinity, wrong = false;
+    for (let j = 0; j < n; j++) for (const t of [arr[j], dep[j]]) if (t !== null) { if (t < back) wrong = true; back = t; }
+    if (wrong && !problems.length) problems.push('Times would run backwards between stops.');
+    for (let j = 0; j < n - 1 && !wrong; j++) {
+      const a = rows[j].k, b = rows[j + 1].k;
+      if (dep[j] === null || arr[j + 1] === null || (!pieces[j].changed && a >= 0 && arr[j + 1] - dep[j] >= Math.floor(arr0[b] - dep0[a]))) continue;
+      const needs = pieces[j].metres / (arr[j + 1] - dep[j] + 60) * 3.6;
+      if (needs > FASTEST) problems.push('From ' + name(j) + ' to ' + name(j + 1) + ' it is ' + (pieces[j].metres / 1000).toFixed(1) + ' km in ' + Math.round((arr[j + 1] - dep[j]) / 60) + ' minutes, which is more than ' + FASTEST + ' km/h.');
+    }
+    // One of arrival and departure may be empty in the feed. It stays empty.
+    rows.forEach((r, j) => { if (r.k >= 0 && arr[j] !== null) { if (trip.arr[r.k] === null && trip.dep[r.k] !== null) arr[j] = null; if (trip.dep[r.k] === null && trip.arr[r.k] !== null) dep[j] = null; } });
+    return { arr, dep, est, manual, problems, speed };
+  }
+
+  /* ---------- items ---------- */
+  // One item for each trip of the pattern that changes, on its own dates inside the scope (null: all of them).
+  function items(edit, pattern, { days, scope = null, ...world }) {
+    const geo = geometry(edit, pattern, world), { stops } = world, out = [];
+    for (const trip of pattern.trips) {
+      const all = days.get(trip.service) || new Set(), on = Core.sorted(all).filter((d) => !scope || scope.has(d)), t = times(edit, trip, geo, stops);
+      if (!on.length) continue;
+      const same = !geo.structural && !geo.shape && !geo.problems.length && !t.problems.length;
+      if (same && [...t.arr, ...t.dep].join() === [...trip.arr, ...trip.dep].join()) continue;
+      const it = { id: 'edit|' + trip.id, kind: 'changed', route: trip.route, update: null, trip, days: on, notes: [...geo.notes], blocked: '', edit: true }, part = on.length < all.size, reject = (text) => { it.blocked = it.blocked || text; };
+      const refs = (name) => trip.refs.filter((r) => name === '' || r.startsWith(name));
+      if (trip.frequency) reject('This trip repeats by frequency (frequencies.txt), which cannot be changed here.');
+      if (refs('translations.txt').length && geo.structural) reject('translations.txt refers to this trip and may count its stops, so its stops cannot be changed.');
+      if (trip.refs.length && part) reject('Other files refer to this trip (' + trip.refs.join(', ') + '), so it cannot be changed on only some of its dates.');
+      if (trip.refs.length && (geo.lost.length || geo.moved.some(Boolean) || geo.ends)) reject('Other files refer to this trip (' + trip.refs.join(', ') + ') and may need the stops that are removed or moved.');
+      for (const p of [...geo.problems, ...t.problems]) reject(p);
+      if (t.arr) {
+        const est = t.est.filter(Boolean).length;
+        it.next = { arr: t.arr, dep: t.dep, est: t.est, manual: t.manual, estimated: est, ok: !it.blocked, stops: edit.rows.map((r) => r.stop), from: edit.rows.map((r) => r.k), moved: geo.moved, put: [], added: [], shape: geo.shape, along: distances(geo, trip), edit: true };
+        if (est) it.notes.push((est === 1 ? 'One time is an estimate' : est + ' times are estimates') + ', from the length of the way and ' + (edit.speed ? 'the speed that you set, ' : 'the average speed of this trip, ') + Math.round(t.speed) + ' km/h.');
+        if (t.arr.some((x, j) => x !== null && it.next.from[j] >= 0 && trip.tp && trip.tp[it.next.from[j]] === '1' && x !== trip.arr[it.next.from[j]])) it.notes.push('A timing point of the feed gets a new time.');
+      } else it.next = { arr: trip.arr, dep: trip.dep, est: trip.arr.map(() => false), manual: trip.arr.map(() => false), estimated: 0, ok: false, stops: trip.stops, from: trip.stops.map((_, k) => k), moved: trip.stops.map(() => false), put: [], added: [], shape: null, along: null, edit: true };
+      if (geo.ends && trip.block) it.notes.push('The trip belongs to vehicle block ' + trip.block + '. Check that the vehicle can still reach its next trip.');
+      if (trip.refs.length) it.notes.push('Other files refer to this trip (' + trip.refs.join(', ') + '). Check them after the update.');
+      if (part) it.notes.push('On ' + (all.size - on.length) + ' other dates this trip stays as it is.');
+      out.push(it);
+    }
+    return { items: out, geo };
+  }
+  // shape_dist_traveled for each row, or null to leave the text of the feed. Trips without distances get none.
+  function distances(geo, trip) {
+    const { along, shape, rows } = geo, old = trip.dist || [], some = old.some((d) => d !== '');
+    if (!some) return null;
+    if (!along || !along.measured) return rows.map((r) => (shape || r.k < 0 || geo.moved.some(Boolean) ? '' : null));
+    let low = 0;
+    const values = rows.map((r, j) => { const p = along.at[j], mine = r.k >= 0 && !geo.moved[j] ? number(old[r.k]) : NaN; low = Math.min(along.end, Math.max(low, p === null ? low : p.shift !== null && !Number.isNaN(mine) ? mine + p.shift : p.at)); return low; });
+    return values.map((x, j) => { const r = rows[j]; return !shape && r.k >= 0 && !geo.moved[j] && number(old[r.k]) === x ? null : Math.min(x, along.end).toFixed(along.digits); });
+  }
+
+  /* ---------- report ---------- */
+  function summary(edit, pattern, geo, stops, roads) {
+    const at = (s) => ({ stop_id: stops[s].id, stop_name: stops[s].name }), source = { feed: 'route shape of the feed', road: 'road file', straight: 'straight line, not a road', none: 'no route shape in the feed', open: 'not known' };
+    return {
+      direction_id: pattern.direction, shape_id: pattern.shape, departures: pattern.trips.length, road_file: geo.pieces.some((p) => p.kind === 'road') ? roads : null,
+      stops: { before: pattern.stops.map(at), after: edit.rows.map((r) => at(r.stop)), added: edit.rows.filter((r) => r.k < 0).map((r) => at(r.stop)), removed: geo.lost.map((k) => at(pattern.stops[k])), moved: edit.rows.filter((_, j) => geo.moved[j]).map((r) => at(r.stop)) },
+      segments: geo.pieces.map((p) => ({ from: stops[p.a].id, to: stops[p.b].id, source: source[p.kind], metres: Math.round(p.metres), changed: p.changed })),
+      straight_joins: geo.joins.length, times_after_the_change: { timing: 'later stops move, timing points keep their times', hold: 'all other stops keep their times', all: 'all later stops move' }[edit.later], speed_for_estimates_kmh: edit.speed,
+    };
+  }
+
+  return Object.freeze({ patterns, start, set, insert, remove, restore, move, way, run, time, place, anchored, geometry, times, items, summary, isBus, NEAR });
+}));
+</script>
+<script>
+/* Map of the route editor: the old and the new way, the stops, other stops of the feed and the roads from the local file.
+   Everything that can be done on the map can also be done in the lists beside it. Uses the map styles of ../update. */
+window.RouteView = (function () {
+  'use strict';
+
+  const DOTS = 400, LINES = 9000, NOTE = 'straight line, not a road';
+  const pen = document.createElement('canvas').getContext('2d'), long = (text, size) => { pen.font = `600 ${size}px "Segoe UI",Arial,sans-serif`; return pen.measureText(text).width + 4; };
+  const round = (x) => Math.round(x * 10) / 10;
+  function s(tag, props, ...kids) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(props || {})) if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+    n.append(...kids);
+    return n;
+  }
+
+  /* view: {lat, lon, scale: pixels for one degree of latitude} */
+  function fit(points, width, height, least = 0.0016) {
+    const lat = points.map((p) => p[0]), lon = points.map((p) => p[1]), min = (l) => l.reduce((a, b) => Math.min(a, b)), max = (l) => l.reduce((a, b) => Math.max(a, b));
+    const mid = [(min(lat) + max(lat)) / 2, (min(lon) + max(lon)) / 2], shrink = Math.cos(mid[0] * Math.PI / 180), pad = 40;
+    return { lat: mid[0], lon: mid[1], scale: Math.min((width - 2 * pad) / Math.max((max(lon) - min(lon)) * shrink, least), (height - 2 * pad) / Math.max(max(lat) - min(lat), least)) };
+  }
+  function size(width) { const W = Math.max(260, Math.min(1100, Math.round(width))); return [W, Math.round(Math.max(300, Math.min(520, W * 0.8)))]; }
+
+  // old: pieces of the feed that are no longer used. geo: RouteCore.geometry. marks: [{stop, key, state, number}].
+  function map({ width, view, stops, roads, old, geo, marks, others, via, selected, candidate, adding, label, pick, moveTo }) {
+    const [W, H] = size(width), shrink = Math.cos(view.lat * Math.PI / 180), at = ([a, b]) => [round(W / 2 + (b - view.lon) * shrink * view.scale), round(H / 2 - (a - view.lat) * view.scale)];
+    const back = (x, y) => ({ lat: view.lat - (y - H / 2) / view.scale, lon: view.lon + (x - W / 2) / view.scale / shrink });
+    const [north, south, west, east] = [view.lat + H / 2 / view.scale, view.lat - H / 2 / view.scale, view.lon - W / 2 / view.scale / shrink, view.lon + W / 2 / view.scale / shrink];
+    const inside = ([a, b]) => a <= north && a >= south && b >= west && b <= east, path = (points) => 'M' + points.map((p) => at(p).join(' ')).join('L');
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label, class: 'update-map route-map' + (adding ? ' adding' : '') }), said = [];
+    if (roads) {
+      const near = roads.lines.filter((l) => l.some(inside));
+      if (near.length <= LINES) svg.append(s('path', { d: near.map(path).join(''), class: 'roads' })); else said.push('Zoom in to see the roads.');
+    }
+    for (const p of old) if (p.points.length > 1) svg.append(s('g', { class: 'seg dropped' }, s('path', { d: path(p.points) })));
+    const wide = [], notes = [];
+    for (const p of geo.pieces) {
+      if (p.points.length < 2) continue;
+      const kind = p.kind === 'feed' || (p.kind === 'none' && !p.changed) ? 'kept' : 'new', on = selected === p.from + '>' + p.to, straight = p.kind === 'straight' || p.kind === 'none', d = path(p.points);
+      svg.append(s('g', { class: 'seg ' + kind + (on ? ' on' : ''), 'data-way': p.kind, 'data-from': stops[p.a].id, 'data-to': stops[p.b].id }, ...(on ? [s('path', { d, class: 'halo' })] : []), s('path', { d, class: straight ? 'straight' : 'solid' })));
+      wide.push(s('path', { d, class: 'grip', onclick: (e) => { if (!moved && !adding) { e.stopPropagation(); pick({ piece: p }); } } }));
+      if (p.kind === 'straight') notes.push(p);
+    }
+    for (const j of geo.joins) svg.append(s('g', { class: 'seg new', 'data-way': 'join' }, s('path', { d: path(j), class: 'straight' })));
+    svg.append(...wide);
+
+    const free = others.filter((i) => inside([+stops[i].lat, +stops[i].lon]));
+    if (free.length <= DOTS) for (const i of free) {
+      const [cx, cy] = at([+stops[i].lat, +stops[i].lon]);
+      svg.append(s('g', { class: 'other' + (candidate === i ? ' on' : ''), 'data-other': stops[i].id, onclick: (e) => { if (!moved && !adding) { e.stopPropagation(); pick({ other: i }); } } }, s('title', {}, 'Add ' + stops[i].name + ' [' + stops[i].id + ']'), s('circle', { cx, cy, r: 11, class: 'grip' }), s('circle', { cx, cy, r: candidate === i ? 7 : 3.5 })));
+    } else said.push('Zoom in to see other stops of the feed.');
+    const order = { kept: 0, dropped: 1, moved: 2, new: 3 }, shown = marks.filter((m) => stops[m.stop].lat).map((m) => ({ ...m, at: at([+stops[m.stop].lat, +stops[m.stop].lon]) })).filter((m) => m.at[0] > 0 && m.at[0] < W && m.at[1] > 0 && m.at[1] < H).sort((a, b) => order[a.state] - order[b.state]);
+    for (const m of shown) {
+      const [cx, cy] = m.at, g = s('g', { class: 'stop ' + (m.state === 'moved' ? 'retimed' : m.state) + (selected === m.key ? ' on' : ''), 'data-stop': stops[m.stop].id, onclick: (e) => { if (!moved && !adding) { e.stopPropagation(); pick({ row: m }); } } }, s('title', {}, stops[m.stop].name + ' [' + stops[m.stop].id + ']'), s('circle', { cx, cy, r: 14, class: 'grip' }));
+      if (selected === m.key) g.append(s('circle', { cx, cy, r: 13, class: 'chosen' }));
+      if (m.state === 'new') g.append(s('rect', { x: cx - 8, y: cy - 8, width: 16, height: 16, transform: `rotate(45 ${cx} ${cy})` }), s('path', { d: `M${cx - 4} ${cy}h8M${cx} ${cy - 4}v8` }));
+      else if (m.state === 'dropped') g.append(s('circle', { cx, cy, r: 6 }), s('path', { d: `M${cx - 3} ${cy - 3}l6 6M${cx + 3} ${cy - 3}l-6 6` }));
+      else g.append(s('circle', { cx, cy, r: m.state === 'moved' ? 7 : 5 }));
+      svg.append(g);
+    }
+    for (const p of via) { const [x, y] = at([p.lat, p.lon]); svg.append(s('path', { d: `M${x} ${y - 8}l8 8l-8 8l-8 -8z`, class: 'via' })); }
+
+    // Texts: straight lines are always named, then stops where there is room.
+    const metre = view.scale / 111320, step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].filter((m) => m * metre <= W / 3).pop() || 10;
+    const taken = [...shown.map(({ at: [x, y] }) => [x - 11, y - 11, x + 11, y + 11]), [8, H - 34, Math.max(64, 16 + step * metre), H - 6]];
+    const open = (a, b, w) => a > 2 && a + w < W - 2 && b > 16 && b < H - 8 && !taken.some((t) => a < t[2] && a + w > t[0] && b - 14 < t[3] && b + 6 > t[1]);
+    const write = (text, x, y, kind, must) => {
+      const w = long(text, 13), beside = [[x + 14, y + 4], [x - 14 - w, y + 4], [x - w / 2, y - 18], [x - w / 2, y + 28]];
+      let place = beside.find(([a, b]) => open(a, b, w));
+      if (!place && must) { const all = []; for (let b = 20; b < H - 8; b += 8) for (let a = 4; a < W - w - 2; a += 8) all.push([a, b, Math.hypot(Math.max(a - x, x - a - w, 0), b - 5 - y)]); place = all.sort((p, q) => p[2] - q[2]).find(([a, b]) => open(a, b, w)); }
+      if (!place) return;
+      taken.push([place[0], place[1] - 14, place[0] + w, place[1] + 6]);
+      if (place[2] > 20) svg.append(s('path', { d: `M${x} ${y}L${round(Math.max(place[0], Math.min(place[0] + w, x)))} ${round(place[1] > y ? place[1] - 14 : place[1] + 5)}`, class: 'lead' }));
+      svg.append(s('text', { x: round(place[0]), y: round(place[1]), class: kind }, text));
+    };
+    for (const p of notes) { const [a, b] = p.points.map(at), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (x > 0 && x < W && y > 0 && y < H) write(NOTE, x, y, 'note', true); }
+    const rank = (m) => (selected === m.key ? 0 : m.state !== 'kept' ? 1 : m.end ? 2 : 3), short = (t) => (t.length > 26 ? t.slice(0, 25) + '…' : t);
+    for (const m of [...shown].sort((a, b) => rank(a) - rank(b))) write((m.number ? m.number + ' ' : '') + short(stops[m.stop].name), ...m.at, m.state === 'new' ? 'new' : 'name', false);
+    if (candidate !== null && candidate !== undefined && stops[candidate].lat) write(short(stops[candidate].name), ...at([+stops[candidate].lat, +stops[candidate].lon]), 'name', false);
+    svg.append(s('path', { d: `M12 ${H - 16}v6h${round(step * metre)}v-6`, class: 'scale' }), s('text', { x: 14, y: H - 18, class: 'scale' }, step < 1000 ? step + ' m' : step / 1000 + ' km'));
+
+    // Dragging moves the map. A click after a drag is not a choice.
+    let from = null, moved = false;
+    const place = (e) => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    svg.addEventListener('pointerdown', (e) => { if (e.button) return; from = place(e); moved = false; });
+    svg.addEventListener('pointermove', (e) => { if (!from || !e.buttons) return; const [x, y] = place(e); if (!moved && Math.hypot(x - from[0], y - from[1]) < 6) return; if (!moved) svg.setPointerCapture(e.pointerId); moved = true; svg.setAttribute('viewBox', `${round(from[0] - x)} ${round(from[1] - y)} ${W} ${H}`); });
+    svg.addEventListener('pointerup', (e) => { if (!from || !moved) { from = null; return; } const [x, y] = place(e), p = back(W / 2 + from[0] - x, H / 2 + from[1] - y); from = null; moveTo({ ...view, ...p }); });
+    svg.addEventListener('pointercancel', () => { from = null; moved = false; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); });
+    svg.addEventListener('click', (e) => { if (moved || !adding) return; pick({ point: back(...place(e)) }); });
+    return { svg, said };
+  }
+
+  const swatch = (kind, line) => s('svg', { viewBox: '0 0 24 16', class: 'update-map key', 'aria-hidden': 'true' }, s('g', { class: kind }, line ? s('path', { d: 'M2 8h20', class: line }) : kind === 'stop new' ? s('rect', { x: 6, y: 2, width: 12, height: 12, transform: 'rotate(45 12 8)' }) : s('circle', { cx: 12, cy: 8, r: kind === 'other' ? 3.5 : 5 })));
+  return Object.freeze({ map, fit, size, swatch });
+}());
+</script>
+<script>
+/* Screen for editing the stops, the way and the times of one trip pattern of a GTFS feed.
+   Nothing is approved in advance. An approval belongs to exactly what was shown, and is dropped if that changes. */
+window.RouteEditor = (function () {
+  'use strict';
+
+  const SHOWN = 300, ROADS_MB = 60, WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const Core = window.RouteCore, client = FeedClient((text) => statusText(text));
+  let M = null;
+
+  /* ---------- helpers ---------- */
+  function h(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (k === 'value' || (k in n && typeof v === 'boolean')) n[k] = v;
+      else n.setAttribute(k, v);
+    }
+    n.append(...kids.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
+    return n;
+  }
+  const btn = (text, onclick, props) => h('button', { type: 'button', onclick, 'data-key': text, ...props }, text);
+  const many = (n, one, more = one + 's') => n + ' ' + (n === 1 ? one : more);
+  const hm = (t) => (t === null || t === undefined ? '–' : pad(Math.floor(t / 3600)) + ':' + pad(Math.floor(t / 60) % 60) + (t % 60 ? ':' + pad(t % 60) : ''));
+  const minutes = (t) => Math.floor(t / 60) + ':' + pad(Math.round(t) % 60);
+  const km = (m) => (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km');
+  const dateText = (d) => new Date(d * 86400000).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(',', '');
+  const dates = (l) => (l.length < 5 ? l.map(dateText).join(' · ') : many(l.length, 'date') + ' from ' + dateText(l[0]) + ' to ' + dateText(l[l.length - 1]));
+  const iso = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
+  const gone = (mine) => { if (M === mine && document.getElementById('route-review')) return false; if (M === mine) M = null; return true; };
+  const name = (i) => M.feed.stops[i].name, lineText = (r) => [r.short || r.id, r.long].filter(Boolean).join(' · ') + ' [' + r.id + ']';
+  const begin = (t) => UpdateCore.refTime(t, 0, false);
+
+  /* ---------- state ---------- */
+  const pattern = () => M.patterns[M.at], history = () => { const k = pattern().key; if (!M.edits.has(k)) M.edits.set(k, { list: [Core.start(pattern())], now: 0 }); return M.edits.get(k); };
+  const edit = () => { const s = history(); return s.list[s.now]; }, edited = () => Boolean(M && [...M.edits.values()].some((s) => s.list[s.now] !== (s.saved || s.list[0])));
+  function change(next, text, focus) {
+    const s = history();
+    if (next === s.list[s.now]) return;
+    s.list = [...s.list.slice(0, s.now + 1), next].slice(-200); s.now = s.list.length - 1;
+    update(text, focus);
+  }
+  function step(by) { const s = history(); s.now = Math.max(0, Math.min(s.list.length - 1, s.now + by)); M.chosen = null; M.candidate = null; update(by < 0 ? 'Undone.' : 'Done again.'); }
+  function scope() {
+    const { from, to, week, all } = M.scope;
+    if (all) return null;
+    const out = new Set(), a = UpdateCore.toDay(from.replaceAll('-', '')), b = UpdateCore.toDay(to.replaceAll('-', ''));
+    if (a !== null && b !== null) for (let d = Math.max(a, M.feed.range[0]); d <= Math.min(b, M.feed.range[1]); d++) if (week[UpdateCore.weekday(d)]) out.add(d);
+    return out;
+  }
+  const world = () => ({ stops: M.feed.stops, shapes: M.data.shapes, roads: M.roads && M.roads.graph, type: M.feed.routes[M.line].type });
+  // Works out everything again. An approval survives only if the user would see exactly the same content.
+  function update(text, focus) {
+    const got = Core.items(edit(), pattern(), { days: M.data.days, scope: scope(), ...world() }), before = M.approved.size;
+    M.items = got.items; M.geo = got.geo; M.old = M.old && M.old.key === pattern().key ? M.old : { key: pattern().key, pieces: Core.geometry(Core.start(pattern()), pattern(), world()).pieces };
+    for (const [id, stamp] of M.approved) { const it = M.items.find((x) => x.id === id); if (!it || it.blocked || UpdateCore.stamp(it) !== stamp) M.approved.delete(id); }
+    if (M.items.length && !M.items.some((i) => i.trip.id === M.trip)) M.trip = M.items[0].trip.id;
+    const dropped = before - M.approved.size, bad = M.items.filter((i) => i.blocked).length;
+    M.done = null;
+    statusText((text ? text + ' ' : '') + (M.items.length ? many(M.items.length, 'departure') + ' would change' + (bad ? ', ' + bad + ' of them cannot be applied yet' : '') + '.' : 'No departure changes.') + (dropped ? ' ' + many(dropped, 'approval was', 'approvals were') + ' removed because the changes are different now.' : ''));
+    show(focus);
+  }
+  const approvedItems = () => M.items.filter((i) => !i.blocked && M.approved.get(i.id) === UpdateCore.stamp(i));
+
+  /* ---------- flow ---------- */
+  function start() {
+    M = { feed: null, busy: false, error: '', roads: null, line: -1, patterns: [], at: -1, edits: new Map(), approved: new Map(), items: [], scope: { all: true, from: '', to: '', week: Array(7).fill(true) }, query: '', chosen: null, candidate: null, trip: '', view: null, adding: false, compare: 'proposed', opened: new Set(), done: null };
+    show('top');
+  }
+  function leave() { if (edited() && !confirm('Discard the changes to this route?')) return; client.stop('stopped'); M = null; if (current) render(); else draw(); }
+  async function work(task, failed) {
+    const mine = M;
+    M.busy = true; M.error = ''; show();
+    try { await task(mine); if (gone(mine)) return; M.busy = false; show(); } catch (e) {
+      if (gone(mine)) return;
+      M.busy = false; M.error = e.message; show();
+      statusText(failed + ' ' + e.message);
+    }
+  }
+  function load(file) {
+    if (!file || !M || M.busy || (edited() && !confirm('Discard the changes to this route?'))) return;
+    Object.assign(M, { feed: null, line: -1, patterns: [], at: -1, edits: new Map(), approved: new Map(), items: [], done: null, chosen: null, candidate: null, view: null });
+    statusText('Reading ' + file.name + '…');
+    work(async (mine) => {
+      client.stop('stopped');
+      const feed = await client.ask({ action: 'open', file, name: file.name });
+      if (M !== mine) return;
+      M.feed = { ...feed, name: file.name, size: file.size };
+      Object.assign(M.scope, { all: true, from: iso(feed.range[0]), to: iso(feed.range[1]), week: Array(7).fill(true) });
+      statusText('Choose a line of ' + file.name + '.');
+    }, 'The feed was not loaded.');
+  }
+  function chooseLine(i) {
+    if (edited() && !confirm('Discard the changes to this route?')) { show(); return; }
+    Object.assign(M, { line: i, patterns: [], at: -1, edits: new Map(), approved: new Map(), items: [], done: null, chosen: null, candidate: null });
+    if (i < 0) { show(); return; }
+    work(async (mine) => {
+      const got = await client.ask({ action: 'load', routes: [i] });
+      if (M !== mine) return;
+      M.data = { ...got, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])), weekly: new Set(got.weekly), shapes: new Map(got.shapes) };
+      M.patterns = Core.patterns(got.trips);
+      if (!M.patterns.length) throw Error('This line has no trips with at least two stops.');
+      choosePattern(0);
+    }, 'The line was not loaded.');
+  }
+  function choosePattern(i) { Object.assign(M, { at: i, approved: new Map(), chosen: null, candidate: null, view: null, adding: false, trip: M.patterns[i].trips[0].id }); update(); }
+  function loadRoads(file) {
+    if (!file) return;
+    if (file.size > ROADS_MB * 1048576) { M.error = 'Choose a road file up to ' + ROADS_MB + ' MiB. Cut out the area around the line.'; show(); return; }
+    work(async (mine) => {
+      const text = await file.text();
+      let data;
+      try { data = JSON.parse(text); } catch { throw Error('This is not a GeoJSON file.'); }
+      const graph = Roads.build(data);
+      if (M !== mine) return;
+      M.roads = { name: file.name, graph, credit: typeof data.attribution === 'string' ? data.attribution.slice(0, 200) : '' };
+      const said = 'Loaded ' + many(graph.lines.length, 'road') + ' from ' + file.name + '.';
+      if (M.at >= 0) update(said); else statusText(said);
+    }, 'The roads were not loaded.');
+  }
+  function write() {
+    const items = approvedItems();
+    if (!items.length) return;
+    statusText('Writing the updated feed…');
+    work(async (mine) => {
+      const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates }), result = await client.ask({ action: 'write', plan, approved: items });
+      if (M !== mine) return;
+      M.done = { ...result, items, name: M.feed.name.replace(/\.zip$/i, '') + '-edited.zip' };
+      saveAs(result.blob, M.done.name);
+      history().saved = edit();
+      statusText('Saved ' + M.done.name + '. The original file was not changed.');
+    }, 'The feed was not updated.');
+  }
+  function report() {
+    const d = M.done, days = UpdateCore.sorted(new Set(M.items.flatMap((i) => i.days))), log = UpdateCore.report({ feed: { name: M.feed.name, bytes: M.feed.size }, timetable: null, updated: d.name, result: { items: M.items, outside: [], scope: days }, items: d.items, done: d, routes: M.feed.routes, stops: M.feed.stops, edit: Core.summary(edit(), pattern(), M.geo, M.feed.stops, M.roads && M.roads.name) });
+    saveAs(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
+  }
+
+  /* ---------- stops ---------- */
+  const add = (stop, at) => { const e = Core.insert(edit(), at, stop); M.candidate = null; M.query = ''; M.chosen = e.rows[at].key; change(e, 'Added ' + name(stop) + (at ? ' after ' + name(e.rows[at - 1].stop) : ' as the first stop') + '.', 'row ' + M.chosen); };
+  const others = () => { const used = new Set(edit().rows.map((r) => r.stop)); return M.feed.stops.map((s, i) => i).filter((i) => M.feed.stops[i].type === '0' && M.feed.stops[i].lat && !used.has(i)); };
+  function found() {
+    const q = M.query.trim().toLocaleLowerCase('fi');
+    if (q.length < 2) return null;
+    const near = M.chosen && edit().rows.find((r) => r.key === M.chosen.split('>')[0]), middle = M.feed.stops[near ? near.stop : edit().rows[Math.floor(edit().rows.length / 2)].stop];
+    return M.feed.stops.map((s, i) => [s, i]).filter(([s]) => s.type === '0' && (s.id.toLocaleLowerCase('fi') === q || s.code.toLocaleLowerCase('fi') === q || s.name.toLocaleLowerCase('fi').includes(q))).map(([s, i]) => [s.lat && middle.lat ? UpdateCore.metres(s, middle) : Infinity, s, i]).sort((a, b) => a[0] - b[0] || a[2] - b[2]).slice(0, 12);
+  }
+  function results() {
+    const l = found();
+    if (l === null) return h('p', { class: 'update-hint' }, 'Type a part of the name or the exact ID, or select a small dot on the map.');
+    if (!l.length) return h('p', { class: 'match-note' }, 'The feed has no such stop. This editor only uses stops that are already in the feed.');
+    return h('ul', { class: 'route-found' }, l.map(([d, s, i]) => h('li', null, btn(s.name + ' [' + s.id + ']' + (d < Infinity ? ' · ' + km(d) + ' away' : ' · no position'), () => { M.candidate = i; show('place'); }, { 'data-key': 'found ' + s.id }))));
+  }
+  function adder() {
+    const c = M.candidate, rows = edit().rows, box = h('div', { id: 'route-found' }, results());
+    return h('div', { class: 'route-add' }, h('label', null, 'Add a stop of this feed', h('input', { type: 'search', 'data-key': 'search', id: 'route-search', value: M.query, autocomplete: 'off', oninput: (e) => { M.query = e.target.value; box.replaceChildren(results()); } })), box,
+      c !== null && (() => {
+        const best = Core.place(edit(), c, M.feed.stops), select = h('select', { 'data-key': 'place' }, rows.map((r, i) => h('option', { value: String(i + 1), selected: i + 1 === best }, 'After ' + (i + 1) + ' ' + name(r.stop) + (i + 1 === best ? ' (shortest way)' : ''))), h('option', { value: '0', selected: best === 0 }, 'Before the first stop' + (best === 0 ? ' (shortest way)' : '')));
+        return h('div', { class: 'pdf-box', id: 'route-candidate' }, h('p', null, h('b', null, name(c) + ' [' + M.feed.stops[c].id + ']')), h('div', { class: 'pdf-form' }, h('label', null, 'Place in the order', select)), h('div', { class: 'pdf-actions' }, btn('Add this stop', () => add(c, +select.value), { 'data-key': 'add', class: 'primary' }), btn('Cancel', () => { M.candidate = null; show('search'); }, { 'data-key': 'cancel add' })));
+      })());
+  }
+  const kinds = { feed: 'route shape of the feed', road: 'along roads', straight: 'straight line, not a road', none: 'no route shape in the feed', open: 'way not known' };
+  function wayRow(p, j, shown) {
+    const key = p.from + '>' + p.to, open = M.chosen === key, set = (value, text) => { M.adding = false; M.chosen = key; change(Core.way(edit(), p.from, p.to, value), text, 'way ' + key); }, legs = name(p.a) + ' to ' + name(p.b), run = shown && shown.arr[j + 1] !== null && shown.dep[j] !== null ? shown.arr[j + 1] - shown.dep[j] : null, own = edit().runs[key], text = (p.kind === 'open' ? '' : km(p.metres) + ' · ') + kinds[p.kind] + (run === null || p.kind === 'open' ? '' : ' · ' + minutes(run) + ' min') + (own !== undefined ? ' · set by hand' : '');
+    const radio = (mode, text, more, usable) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'way ' + key, checked: p.kind === mode || (mode === 'road' && p.mode === 'road' && p.kind === 'open'), disabled: !usable, 'data-key': 'way ' + key + ' ' + mode, onchange: () => { M.chosen = key; M.adding = false; change(Core.way(edit(), p.from, p.to, { mode, via: mode === 'road' ? p.via : [] }), 'From ' + legs + ': ' + text.toLowerCase() + '.', 'way ' + key + ' ' + mode); } }), h('span', null, h('b', null, text), h('span', null, more)));
+    const bus = Core.isBus(M.feed.routes[M.line].type), spot = h('input', { type: 'text', 'data-key': 'spot ' + key, placeholder: '61.4980, 23.7600', autocomplete: 'off' });
+    const addSpot = () => { const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(spot.value); if (!m || Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180) { statusText('Write the point as latitude, longitude, for example 61.4980, 23.7600.'); spot.setAttribute('aria-invalid', 'true'); spot.focus(); return; } through({ lat: +m[1], lon: +m[2] }); };
+    const time = h('input', { type: 'text', inputmode: 'numeric', 'data-key': 'run ' + key, placeholder: run === null ? '' : minutes(run), value: own === undefined ? '' : minutes(own), autocomplete: 'off', onchange: (e) => {
+      const m = /^\s*(\d{1,3})(?::([0-5]\d))?\s*$/.exec(e.target.value), empty = !e.target.value.trim();
+      if (!m && !empty) { statusText('Write the travel time as minutes or minutes:seconds, for example 3 or 2:30.'); e.target.setAttribute('aria-invalid', 'true'); return; }
+      M.chosen = key; change(Core.run(edit(), p.from, p.to, empty ? null : m[1] * 60 + +(m[2] || 0)), 'Travel time from ' + legs + (empty ? ' is calculated again.' : ' set by hand.'), 'run ' + key);
+    } });
+    return h('li', { class: 'route-way' + (p.kind === 'open' ? ' wrong' : p.kind === 'straight' ? ' must' : '') + (p.changed ? ' changed' : ''), 'data-way': p.kind },
+      h('button', { type: 'button', 'data-key': 'way ' + key, 'aria-expanded': String(open), 'aria-label': 'Way from ' + legs + ': ' + text, onclick: () => { M.chosen = open ? null : key; M.adding = false; show('way ' + key); } }, text),
+      open && h('div', { class: 'route-panel' }, p.kind === 'open' && h('p', { class: 'match-note' }, h('b', null, 'The way is not known. '), p.why),
+        h('fieldset', null, h('legend', null, 'Way from ' + legs), p.canFeed && radio('feed', 'Follow the route shape of the feed', 'As the line runs now', true),
+          radio('road', 'Follow roads', !bus ? 'Only for buses' : M.roads ? 'Shortest way in ' + M.roads.name + (M.roads.graph.oneway ? ', with one-way streets' : '') : 'Load a road file first', bus && Boolean(M.roads)),
+          p.kind === 'none' ? null : radio('straight', 'Accept a straight line', 'Not a road. It is marked as such on the map and in the report', true)),
+        (p.mode === 'road' || p.kind === 'road') && M.roads && h('div', { class: 'route-via' }, h('p', null, h('b', null, 'Detour: '), p.via.length ? 'the way passes ' + many(p.via.length, 'chosen point') + '.' : 'choose points on the road that the bus must pass.'),
+          p.via.length > 0 && h('ol', null, p.via.map((v, i) => h('li', null, v.lat.toFixed(5) + ', ' + v.lon.toFixed(5) + ' ', btn('Remove', () => set({ mode: 'road', via: p.via.filter((_, k) => k !== i) }, 'Point removed.'), { 'data-key': 'via ' + key + i, 'aria-label': 'Remove point ' + (i + 1) })))),
+          h('div', { class: 'pdf-actions' }, btn(M.adding ? 'Cancel choosing on the map' : 'Choose a point on the map', () => { M.adding = !M.adding; if (M.adding) { zoomTo(p); statusText('Select a place on a road on the map.'); } show('on map'); }, { 'data-key': 'on map', 'aria-pressed': String(M.adding) })),
+          h('div', { class: 'route-row' }, h('label', null, 'or type latitude, longitude', spot), btn('Add point', addSpot, { 'data-key': 'add spot' }))),
+        h('div', { class: 'route-row' }, h('label', null, 'Travel time for all departures (min:s), empty = calculated', time))));
+  }
+  function through(point) {
+    const p = M.geo.pieces.find((x) => x.from + '>' + x.to === M.chosen);
+    if (!p) return;
+    if (!Roads.snap(M.roads.graph, point).size) { statusText('There is no road within ' + Roads.REACH + ' m of this point. Choose a place on a road.'); return; }
+    // The new point goes where it adds the least way.
+    const ends = [M.feed.stops[p.a], ...p.via, M.feed.stops[p.b]], more = ends.slice(1).map((b, i) => UpdateCore.metres(ends[i], point) + UpdateCore.metres(point, b) - UpdateCore.metres(ends[i], b)), at = more.indexOf(Math.min(...more)), via = [...p.via];
+    via.splice(at, 0, { lat: +point.lat.toFixed(6), lon: +point.lon.toFixed(6) });
+    M.adding = false;
+    change(Core.way(edit(), p.from, p.to, { mode: 'road', via }), 'The way passes the chosen point.', 'on map');
+  }
+  function stopList() {
+    const e = edit(), it = M.items.find((i) => i.trip.id === M.trip), trip = pattern().trips.find((t) => t.id === M.trip), shown = it ? it.next : trip, out = [];
+    e.rows.forEach((r, j) => {
+      const s = M.feed.stops[r.stop], on = M.chosen === r.key, tag = r.k < 0 ? 'Added' : M.geo.moved[j] ? 'Moved' : '', act = (text, sign, by) => btn(sign, () => { M.chosen = r.key; change(Core.move(e, r.key, by), s.name + ' moved ' + text + '.', 'row ' + r.key); }, { 'data-key': text + ' ' + r.key, 'aria-label': 'Move ' + s.name + ' ' + text, title: 'Move ' + text, disabled: j + by < 0 || j + by >= e.rows.length });
+      out.push(h('li', { class: 'route-stop' + (on ? ' on' : ''), 'data-row': s.id }, h('span', { class: 'route-number', 'aria-hidden': 'true' }, String(j + 1)),
+        h('button', { type: 'button', class: 'route-name', 'data-key': 'row ' + r.key, 'aria-pressed': String(on), onclick: () => { M.chosen = on ? null : r.key; if (!on) center(r.stop); show('row ' + r.key); } }, h('b', null, s.name), h('small', null, ' ' + s.id), tag && h('span', { class: 'match-tag yes' }, tag)),
+        h('span', { class: 'route-buttons' }, act('earlier', '↑', -1), act('later', '↓', 1), btn('✕', () => { M.chosen = null; change(Core.remove(e, r.key), s.name + ' taken out of this pattern. The stop stays in the feed.', 'row ' + (e.rows[j + 1] || e.rows[j - 1] || r).key); }, { 'data-key': 'remove ' + r.key, 'aria-label': 'Take ' + s.name + ' out', title: 'Take out of this pattern', disabled: e.rows.length < 3 }))));
+      if (j < M.geo.pieces.length) out.push(wayRow(M.geo.pieces[j], j, shown.dep.length === e.rows.length ? shown : null));
+    });
+    return h('ol', { class: 'route-list', 'aria-label': 'Stops of the pattern and the way between them' }, out);
+  }
+
+  /* ---------- map ---------- */
+  const spots = (rows) => rows.map((i) => M.feed.stops[i]).filter((s) => s.lat).map((s) => [+s.lat, +s.lon]);
+  const mapWidth = () => { const w = app.clientWidth - (innerWidth > 820 ? 46 : 30); return innerWidth > 1000 ? Math.floor(w * 0.52) : w; };
+  function view() { const [W, H] = RouteView.size(mapWidth()), all = [...M.old.pieces, ...M.geo.pieces].flatMap((p) => p.points).concat(spots(edit().rows.map((r) => r.stop))); return RouteView.fit(all.length ? all : [[0, 0]], W, H); }
+  function zoomTo(p) { const [W, H] = RouteView.size(mapWidth()); M.view = RouteView.fit([...p.points, ...spots([p.a, p.b]), ...p.via.map((v) => [v.lat, v.lon])], W, H, 0.004); }
+  function center(stop) { const s = M.feed.stops[stop]; if (s.lat && M.view) M.view = { ...M.view, lat: +s.lat, lon: +s.lon }; }
+  const covers = (p) => { const l = M.geo.pieces.filter((x) => x.kind === p.kind && (p.kind === 'feed' || (x.a === p.a && x.b === p.b))); return p.kind !== 'feed' ? l.length > 0 : l.sort((a, b) => a.range[0] - b.range[0]).reduce((at, x) => (x.range[0] <= at + 1 ? Math.max(at, x.range[1]) : at), p.range[0]) >= p.range[1] - 1; };
+  const lostPieces = () => M.old.pieces.filter((p) => p.points.length > 1 && !covers(p));
+  function mapBox() {
+    const e = edit(), geo = M.geo, look = M.view || view(), old = lostPieces(), chosen = geo.pieces.find((p) => p.from + '>' + p.to === M.chosen), row = e.rows.find((r) => r.key === M.chosen);
+    const marks = [...e.rows.map((r, j) => ({ stop: r.stop, key: r.key, number: j + 1, end: !j || j === e.rows.length - 1, state: r.k < 0 ? 'new' : geo.moved[j] ? 'moved' : 'kept' })), ...geo.lost.filter((k) => !e.rows.some((r) => r.stop === pattern().stops[k])).map((k) => ({ stop: pattern().stops[k], key: 'lost ' + k, state: 'dropped' }))];
+    const kind = (k) => geo.pieces.filter((p) => p.kind === k), label = 'Map of the pattern with ' + many(e.rows.length, 'stop') + ', ' + many(kind('road').length, 'new part') + ' along roads and ' + many(kind('straight').length, 'straight line') + ' that ' + (kind('straight').length === 1 ? 'is' : 'are') + ' not a road. The same facts are in the lists.';
+    const { svg, said } = RouteView.map({ width: mapWidth(), view: look, stops: M.feed.stops, roads: M.roads && M.roads.graph, old, geo, marks, others: others(), via: chosen ? chosen.via : [], selected: M.chosen, candidate: M.candidate, adding: M.adding, label,
+      pick: ({ piece, other, row: mark, point }) => { if (point) { through(point); return; } if (piece) { M.chosen = piece.from + '>' + piece.to; show('way ' + M.chosen); } else if (other !== undefined) { M.candidate = other; show('place'); } else if (mark.state === 'dropped') { M.chosen = null; show('back ' + mark.key.slice(5)); } else { M.chosen = mark.key; show('row ' + mark.key); } }, moveTo: (v) => { M.view = v; show(); } });
+    const go = (change) => { M.view = { ...look, ...change }; show(); }, far = 140 / look.scale, wide = far / Math.cos(look.lat * Math.PI / 180), tool = (sign, text, onclick) => btn(sign, onclick, { 'data-key': 'map ' + text, 'aria-label': text, title: text });
+    const key = [[marks.some((m) => m.state === 'new'), 'stop new', '', 'Added stop'], [marks.some((m) => m.state === 'moved'), 'stop retimed', '', 'Moved stop'], [marks.some((m) => m.state === 'dropped'), 'stop dropped', '', 'Taken out'], [kind('feed').length, 'seg kept', 'solid', 'Route shape of the feed'], [kind('road').length, 'seg new', 'solid', 'New way along roads'], [kind('straight').length + kind('none').length + geo.joins.length, 'seg new', 'straight', 'Straight line, not a road'], [old.length, 'seg dropped', 'solid', 'No longer used'], [M.roads, 'roads', 'solid', 'Roads from your file'], [true, 'other', '', 'Other stop of the feed']];
+    const facts = [['Added', e.rows.filter((r) => r.k < 0).map((r) => name(r.stop))], ['Taken out', geo.lost.map((k) => name(pattern().stops[k]))], ['Moved', e.rows.filter((_, j) => geo.moved[j]).map((r) => name(r.stop))], ...[['road', 'New way along roads'], ['straight', 'Straight line, not a road'], ['open', 'Way not known']].map(([k, text]) => [text, kind(k).map((p) => name(p.a) + ' → ' + name(p.b))])].filter(([, l]) => l.length);
+    return h('div', { class: 'route-mapbox' }, h('div', { class: 'pdf-actions route-tools' }, btn('Whole route', () => { M.view = null; show(); }, { 'data-key': 'map whole' }), (chosen || row) && btn('Selected part', () => { if (chosen) zoomTo(chosen); else M.view = RouteView.fit(spots([row.stop]), ...RouteView.size(mapWidth()), 0.006); show(); }, { 'data-key': 'map selected' }), tool('+', 'Zoom in', () => go({ scale: look.scale * 1.7 })), tool('−', 'Zoom out', () => go({ scale: look.scale / 1.7 })), tool('←', 'Move left', () => go({ lon: look.lon - wide })), tool('→', 'Move right', () => go({ lon: look.lon + wide })), tool('↑', 'Move up', () => go({ lat: look.lat + far })), tool('↓', 'Move down', () => go({ lat: look.lat - far }))),
+      M.adding && h('p', { class: 'pdf-box must' }, 'Select a place on a road. The bus will pass it between ' + (chosen ? name(chosen.a) + ' and ' + name(chosen.b) : 'the two stops') + '.'), svg,
+      said.length > 0 && h('p', { class: 'update-hint' }, said.join(' ')), h('ul', { class: 'update-key' }, key.filter(([on]) => on).map(([, k, line, text]) => h('li', null, RouteView.swatch(k, line), text))),
+      facts.length > 0 && h('ul', { class: 'update-facts', id: 'route-facts' }, facts.map(([t, l]) => h('li', null, h('b', null, t + ': '), l.join('; ')))));
+  }
+
+  /* ---------- times ---------- */
+  function timesBox() {
+    const e = edit(), p = pattern(), it = M.items.find((i) => i.trip.id === M.trip), trip = p.trips.find((t) => t.id === M.trip), hand = e.times[trip.id] || {}, timing = p.trips.some((t) => t.tp.includes('1')), on = scope(), runs = !on || [...(M.data.days.get(trip.service) || [])].some((d) => on.has(d)), free = runs && (it ? it.next.stops.length === e.rows.length : e.rows.length === trip.stops.length);
+    const [{ cells }] = UpdateCore.grid([it || { kind: 'same', trip, days: [] }], () => true).columns, later = (value, text, more) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'later', checked: e.later === value || (!timing && value === 'all' && e.later === 'timing'), 'data-key': 'later ' + value, onchange: () => change(Core.set(edit(), { later: value }), text + '.', 'later ' + value) }), h('span', null, h('b', null, text), h('span', null, more)));
+    const speed = h('input', { type: 'text', inputmode: 'numeric', 'data-key': 'speed', value: e.speed === null ? '' : String(e.speed), placeholder: 'as each trip now', autocomplete: 'off', onchange: (x) => { const v = x.target.value.trim(), n = Number(v.replace(',', '.')); if (v && !(n >= 5 && n <= 100)) { statusText('Write a speed from 5 to 100 km/h.'); x.target.setAttribute('aria-invalid', 'true'); return; } change(Core.set(edit(), { speed: v ? n : null }), 'Speed for estimates changed.', 'speed'); } });
+    const input = (c) => { const r = e.rows[c.j]; return h('td', null, h('input', { type: 'text', inputmode: 'numeric', class: 'route-time' + (hand[r.key] !== undefined ? ' hand' : ''), 'data-key': 'time ' + r.key, 'aria-label': 'New time at ' + name(c.stop), value: hm(c.after).replace('–', ''), autocomplete: 'off', onchange: (x) => {
+      const v = x.target.value.trim(), m = /^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?$/.exec(v);
+      if (!m && v) { statusText('Write the time as HH:MM, for example 07:05, or 24:10 after midnight.'); x.target.setAttribute('aria-invalid', 'true'); return; }
+      change(Core.time(edit(), trip.id, r.key, v ? m[1] * 3600 + m[2] * 60 + +(m[3] || 0) : null), v ? 'Time at ' + name(c.stop) + ' set to ' + v + '.' : 'Time at ' + name(c.stop) + ' is calculated again.', 'time ' + r.key);
+    } }), hand[r.key] !== undefined ? [h('small', null, ' set by hand '), btn('Reset', () => change(Core.time(edit(), trip.id, r.key, null), 'Time at ' + name(c.stop) + ' is calculated again.', 'time ' + r.key), { 'data-key': 'reset ' + r.key, 'aria-label': 'Calculate the time at ' + name(c.stop) + ' again' })] : c.estimated && h('small', null, ' estimate')); };
+    return h('section', { 'aria-labelledby': 'route-times-title' }, h('h3', { id: 'route-times-title' }, 'Times'),
+      h('fieldset', { class: 'update-scope' }, h('legend', null, 'What happens to later stops'),
+        timing ? later('timing', 'Later stops move, timing points keep their times', 'The feed marks exact times (timepoint = 1). If they cannot be kept, the change is refused') : null,
+        later('all', timing ? 'All later stops move, also timing points' : 'Later stops move', 'By the extra travel time'), later('hold', 'All other stops keep their times', 'Only if there is enough time for the new way')),
+      h('div', { class: 'pdf-form' }, h('label', null, 'Departure to look at', h('select', { 'data-key': 'trip', onchange: (x) => { M.trip = x.target.value; show(); } }, p.trips.map((t) => h('option', { value: t.id, selected: t.id === M.trip }, hm(begin(t)) + ' · ' + t.id + (e.times[t.id] ? ' · times set by hand' : ''))))), h('label', null, 'Speed for estimates (km/h)', speed)),
+      !runs && h('p', { class: 'match-note' }, 'This departure does not run on the chosen dates, so it stays as it is.'), it && it.blocked && h('p', { class: 'match-note' }, h('b', null, 'Cannot be applied. '), it.blocked),
+      h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Times of the departure ' + hm(begin(trip)) }, h('table', { id: 'route-times' }, h('thead', null, h('tr', null, ['Stop', 'Now', 'New'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', null, cells.map((c) => h('tr', { class: c.state === 'same' ? null : 'update-differs', 'data-stop': M.feed.stops[c.stop].id }, h('td', null, name(c.stop) + (c.k >= 0 && trip.tp[c.k] === '1' ? ' · timing point' : '')), h('td', null, hm(c.before)), c.j < 0 ? h('td', null, 'taken out') : free ? input(c) : h('td', null, hm(c.after))))))),
+      h('p', { class: 'update-hint' }, '“estimate” marks a time that was calculated from the length of the way and the speed. Type a time to correct it; empty the field to calculate it again.'));
+  }
+
+  /* ---------- approval ---------- */
+  function card(it) {
+    const ok = M.approved.has(it.id), own = it.notes.filter((n) => !M.geo.notes.includes(n)), from = hm(begin(it.trip)), to = hm(it.next.dep[0] ?? it.next.arr[0]);
+    return h('li', { class: 'match-card', 'data-trip': it.trip.id }, h('div', { class: 'match-head' }, h('b', null, (from === to ? from : from + ' → ' + to) + ' · trip ' + it.trip.id), h('span', { class: 'match-tag ' + (ok ? 'yes' : 'open') }, it.blocked ? 'Cannot be applied' : ok ? 'Approved' : 'Not approved')),
+      h('p', null, dates(it.days) + ' · service ' + it.trip.service), own.length > 0 && h('p', { class: 'match-note' }, own.join(' ')), it.blocked && h('p', { class: 'match-note' }, h('b', null, 'Cannot be applied. '), it.blocked),
+      h('div', { class: 'pdf-actions' }, btn('Look at the times', () => { M.trip = it.trip.id; show('trip'); }, { 'data-key': 'look ' + it.trip.id })),
+      !it.blocked && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: ok, 'data-key': 'approve ' + it.id, onchange: (x) => { if (x.target.checked) M.approved.set(it.id, UpdateCore.stamp(it)); else M.approved.delete(it.id); M.done = null; show(); } }), 'Approve this change on ' + many(it.days.length, 'date')));
+  }
+  function approval() {
+    const free = M.items.filter((i) => !i.blocked), bad = M.items.filter((i) => i.blocked), ok = approvedItems(), reasons = [...new Set(bad.map((i) => i.blocked))], use = (it) => (M.compare === 'approved' ? M.approved.has(it.id) : !it.blocked);
+    if (!M.items.length) return h('div', { class: 'pdf-box' }, h('p', null, 'Nothing is changed yet' + (edit() !== history().list[0] ? ' on the chosen dates' : '') + '. Add, move or take out a stop, or choose another way between two stops.'));
+    const view = (value, text) => h('label', { class: 'pdf-check' }, h('input', { type: 'radio', name: 'compare', checked: M.compare === value, 'data-key': 'compare ' + value, onchange: () => { M.compare = value; show(); } }), text), head = (it, on) => [hm(on ? it.next.dep[0] ?? it.next.arr[0] : begin(it.trip)), it.blocked ? 'Cannot be applied' : M.approved.has(it.id) ? 'Changed · approved' : 'Changed · not approved', it.trip.id + ' · ' + many(it.days.length, 'date')];
+    const fold = (id, text, ...kids) => h('details', { 'data-group': id, open: M.opened.has(id), ontoggle: (e) => { if (!M || e.target.open === M.opened.has(id)) return; if (e.target.open) M.opened.add(id); else M.opened.delete(id); show(); } }, h('summary', { 'data-key': 'fold ' + id }, text), M.opened.has(id) && kids.map((k) => k()));
+    return h('section', { 'aria-labelledby': 'route-approve-title' }, h('h3', { id: 'route-approve-title' }, 'Check and approve'),
+      M.geo.notes.length > 0 && h('ul', { class: 'update-facts', id: 'route-notes' }, M.geo.notes.map((n) => h('li', null, n))),
+      reasons.length > 0 && h('div', { class: 'pdf-box wrong', id: 'route-blocked' }, h('p', null, h('b', null, many(bad.length, 'departure') + ' cannot be applied.')), h('ul', null, reasons.slice(0, 6).map((r) => h('li', null, r))), reasons.length > 6 && h('p', null, 'More reasons are listed with the departures.')),
+      fold('grid', 'All departures before and after', () => h('fieldset', { class: 'update-view' }, h('legend', null, 'What to compare with the feed'), view('proposed', 'All proposed changes'), view('approved', 'Only what is approved, as it will be saved')), () => UpdateView.timetable({ h, hm, grid: UpdateCore.grid(M.items, use), stops: M.feed.stops, isNew: () => false, head, label: 'Timetable before and after' })),
+      fold('items', 'Departures that change: ' + M.items.length, () => h('ul', { class: 'match-list' }, M.items.slice(0, SHOWN).map(card)), () => (M.items.length > SHOWN ? h('p', null, 'Only the first ' + SHOWN + ' are shown.') : null)),
+      free.length > 0 && h('div', { class: 'pdf-actions' }, btn('Approve all ' + free.length + ' departures', () => { for (const i of free) M.approved.set(i.id, UpdateCore.stamp(i)); M.done = null; show(); }, { 'data-key': 'approve all', disabled: ok.length === free.length }), ok.length > 0 && btn('Clear all approvals', () => { M.approved.clear(); M.done = null; show('approve all'); }, { 'data-key': 'clear' })),
+      M.done && doneBox(),
+      h('div', { class: 'pdf-foot' }, h('p', null, ok.length ? 'Approved: ' + many(ok.length, 'departure') + ' on ' + many(new Set(ok.flatMap((i) => i.days)).size, 'date') + '. Everything else stays as it is.' : 'Nothing is approved yet. Only approved departures are written.'), h('div', { class: 'pdf-actions' }, btn('Save edited GTFS ↓', write, { 'data-key': 'write', class: 'primary', disabled: !ok.length }))));
+  }
+  function doneBox() {
+    const d = M.done, f = (n) => d.files.find((x) => x.name === n);
+    return h('div', { class: 'pdf-box done', role: 'status', id: 'route-done' }, h('p', null, h('b', null, 'Saved ' + d.name + '.')),
+      h('ul', null, h('li', null, 'The new file was read again: on all ' + d.check.days + ' service days, the line contains exactly the approved changes.'), h('li', null, many(d.check.untouched, 'file') + ' copied without any change, also stops.txt. In stop_times.txt, ' + f('stop_times.txt').kept.toLocaleString('en-GB') + ' other rows kept their exact text.'),
+        d.shapes.map((s) => h('li', null, 'New route shape ' + s.id + ': ' + s.note + ' Old shapes were not changed.')),
+        d.services.length ? h('li', null, many(d.services.length, 'new service') + ' for trips that change only on some dates: ' + d.services.map((s) => s.id).join(', ') + '. Existing services were not changed.') : h('li', null, 'The calendar files were not changed.'),
+        d.cleared.length > 0 && h('li', null, 'The vehicle block was removed from ' + d.cleared.join(', ') + ', because the new times overlap another trip of the same vehicle.')),
+      h('p', null, 'Run a full GTFS validator before you publish the feed.'), h('div', { class: 'pdf-actions' }, btn('Save again', () => saveAs(d.blob, d.name)), btn('Save change report', report), btn('Edit the saved feed further', () => load(new File([d.blob], d.name)))));
+  }
+
+  /* ---------- screen ---------- */
+  function show(focus) {
+    if (!M) return;
+    const a = document.activeElement, key = focus || (a && a.dataset ? a.dataset.key : null), dock = document.getElementById('p6-dock'), list = document.querySelector('#route-review .route-list'), at = list ? list.scrollTop : 0;
+    if (dock) dock.hidden = true;
+    const picker = (id, accept, use) => h('input', { type: 'file', id, accept, hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; use(f); } }), file = picker('route-file', '.zip', load), roads = picker('route-roads', '.geojson,.json,application/geo+json,application/json', loadRoads);
+    app.replaceChildren(h('section', { id: 'route-review', 'aria-labelledby': 'route-title', 'aria-busy': String(M.busy) },
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'route-title', tabindex: '-1' }, 'Edit a route in a GTFS feed'), btn('Close', leave)),
+      h('p', null, 'Add stops that the feed already has, take stops out of a trip pattern, change their order, or lead the bus along other roads. You approve each departure and save a copy. All files stay on this device, and the original is not changed.'),
+      h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file, btn(M.roads ? 'Choose another road file' : 'Load roads (GeoJSON) ↑', () => roads.click(), { 'data-key': 'roads', disabled: M.busy }), roads),
+      h('p', { class: 'update-hint', id: 'route-roads-state' }, M.roads ? M.roads.name + ' · ' + many(M.roads.graph.lines.length, 'road') + (M.roads.graph.left ? ', ' + many(M.roads.graph.left, 'path') + ' not for buses left out' : '') + ' · ' + (M.roads.graph.oneway ? 'with one-way streets' : 'no one-way streets in the file') + (M.roads.credit ? ' · ' + M.roads.credit : '') : 'No roads loaded. They are needed only for new ways, for example an extract of OpenStreetMap in longitude and latitude.'),
+      M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'), M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
+      M.feed && !M.busy && body()));
+    const next = document.querySelector('#route-review .route-list');
+    if (next) next.scrollTop = at;
+    if (focus === 'top') { document.getElementById('route-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
+      const n = app.querySelector('[data-key="' + CSS.escape(key) + '"]');
+      (n && !n.disabled ? n : document.getElementById('route-title')).focus({ preventScroll: true });
+      if (focus && n) n.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  function body() {
+    const { feed } = M, order = feed.routes.map((_, i) => i).sort((a, b) => lineText(feed.routes[a]).localeCompare(lineText(feed.routes[b]), 'fi', { numeric: true })).slice(0, 5000), when = (change) => { Object.assign(M.scope, change); update(); };
+    const patternText = (p) => name(p.stops[0]) + ' → ' + name(p.stops.at(-1)) + ' · ' + many(p.trips.length, 'departure') + ' · ' + many(p.stops.length, 'stop') + (p.headsigns.length ? ' · towards ' + p.headsigns.slice(0, 2).join(', ') : '');
+    const top = [h('div', { class: 'pdf-box' }, h('p', null, feed.name + ' · ' + many(feed.routes.length, 'line') + ' · service from ' + dateText(feed.range[0]) + ' to ' + dateText(feed.range[1]))),
+      h('div', { class: 'pdf-form' }, h('label', null, 'Line', h('select', { 'data-key': 'line', onchange: (e) => chooseLine(+e.target.value) }, h('option', { value: '-1', selected: M.line < 0 }, 'Not chosen'), order.map((i) => h('option', { value: String(i), selected: M.line === i }, lineText(feed.routes[i]))))),
+        M.patterns.length > 0 && h('label', null, 'Trip pattern', h('select', { 'data-key': 'pattern', onchange: (e) => choosePattern(+e.target.value) }, M.patterns.map((p, i) => h('option', { value: String(i), selected: M.at === i }, patternText(p))))))];
+    if (M.at < 0) return top;
+    const s = history(), { all, from, to, week } = M.scope;
+    return [...top,
+      h('h3', null, 'Dates'), h('fieldset', { class: 'update-scope' }, h('legend', null, 'Where the changes apply'),
+        h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'route-scope', checked: all, 'data-key': 'scope all', onchange: () => when({ all: true }) }), h('span', null, h('b', null, 'All dates of each departure'), h('span', null, 'With the added and removed dates of the feed'))),
+        h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'route-scope', checked: !all, 'data-key': 'scope some', onchange: () => when({ all: false }) }), h('span', null, h('b', null, 'Only some dates'), h('span', null, 'On other dates the departures stay as they are'))),
+        !all && h('div', null, h('div', { class: 'pdf-form' }, h('label', null, 'First date', h('input', { type: 'date', value: from, 'data-key': 'from', onchange: (e) => when({ from: e.target.value }) })), h('label', null, 'Last date', h('input', { type: 'date', value: to, 'data-key': 'to', onchange: (e) => when({ to: e.target.value }) }))), h('div', { class: 'pdf-days', role: 'group', 'aria-label': 'Days of the week' }, WEEK.map((d, i) => h('label', null, h('input', { type: 'checkbox', checked: week[i], 'data-key': 'day ' + d, onchange: (e) => when({ week: week.map((x, k) => (k === i ? e.target.checked : x)) }) }), d))))),
+      h('h3', null, 'Stops and way'),
+      h('div', { class: 'pdf-actions' }, btn('Undo', () => step(-1), { 'data-key': 'undo', disabled: !s.now }), btn('Redo', () => step(1), { 'data-key': 'redo', disabled: s.now === s.list.length - 1 }), btn('Start again', () => { M.chosen = null; change(Core.start(pattern()), 'Back to the pattern of the feed.'); }, { 'data-key': 'reset', disabled: edit().rows === s.list[0].rows && !s.now })),
+      h('div', { class: 'route-work' }, mapBox(), h('div', null, adder(), stopList(), M.geo.lost.length > 0 && h('div', { class: 'route-lost' }, h('b', null, 'Taken out of this pattern'), h('ul', null, M.geo.lost.map((k) => h('li', null, name(pattern().stops[k]) + ' ', btn('Put back', () => change(Core.restore(edit(), pattern(), k), name(pattern().stops[k]) + ' is back.', 'row o' + k), { 'data-key': 'back ' + k, 'aria-label': 'Put ' + name(pattern().stops[k]) + ' back' }))))))),
+      timesBox(), approval()];
+  }
+
+  /* ---------- entry point ---------- */
+  const open = h('button', { type: 'button', id: 'route-open', onclick: () => { if (M || reading) return; start(); } }, 'Edit a route in a GTFS feed');
+  (document.getElementById('pdf-choose') || document.getElementById('picker')).after(open);
+  const close = (old) => function () { if (M) { M = null; client.stop('stopped'); } old(); };
+  render = close(render);
+  draw = close(draw);
+  const oldReplace = canReplace;
+  canReplace = function () { return (!edited() || confirm('Discard the changes to this route?')) && oldReplace(); };
+  window.addEventListener('beforeunload', (e) => { if (edited()) { e.preventDefault(); e.returnValue = ''; } });
+  let width = innerWidth;
+  window.addEventListener('resize', () => { if (innerWidth === width) return; width = innerWidth; if (M && M.at >= 0 && !M.busy) { M.view = null; show(); } });
+
+  return { start };
+}());
+</script>
+<!-- route-editor:end -->
 </html>

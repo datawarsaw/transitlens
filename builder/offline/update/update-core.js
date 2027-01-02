@@ -403,7 +403,7 @@
       const { arr, dep, est, put, stops, from, along, shape, added } = it.next;
       for (const s of added) if (!result.stops.some((x) => x.stop === s.stop)) result.stops.push(s);
       if (shape && !result.shapes.some((x) => x.key === shape.key)) result.shapes.push(shape);
-      return { item: it.id, arr, dep, est, ...(put.length ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
+      return { item: it.id, arr, dep, est, ...(it.next.edit ? { edit: true, manual: it.next.manual } : {}), ...(put.length || it.next.edit ? { stops, from, along, shape: shape ? shape.key : null } : {}) };
     };
     for (const it of approved) {
       if (it.kind === 'added') continue;
@@ -475,14 +475,22 @@
     }
     return out;
   }
-  // The rows of one departure in both versions. New stops have no "before", removed departures have no "after".
+  // The rows of one departure in both versions. New stops have no "before", removed stops and departures have no "after".
+  // j is the position in the new version, or -1.
   function lined({ before, after, on, item }) {
     const plain = before && { stops: before.stops, from: before.stops.map((_, j) => j) }, order = after && after.from ? after : plain;
-    return order.stops.map((stop, j) => {
+    const rows = order.stops.map((stop, j) => {
       const b = before && order.from[j] >= 0 ? order.from[j] : -1, at = (t, i) => ({ arr: t.arr[i], dep: t.dep[i] }), old = b >= 0 ? at(before, b) : null, now = after ? at(after, j) : null, last = j === order.stops.length - 1;
       const time = (x) => (x ? (last ? x.arr ?? x.dep : x.dep ?? x.arr) : null);
-      return { stop, old, now, before: time(old), after: time(now), fresh: order.from[j] < 0, state: !now ? 'removed' : !old ? 'new' : old.arr !== now.arr || old.dep !== now.dep ? 'changed' : 'same', estimated: Boolean(on && now && item.next && item.next.est[j]) };
+      return { stop, j, k: b, old, now, before: time(old), after: time(now), fresh: order.from[j] < 0, state: !now ? 'removed' : !old ? 'new' : old.arr !== now.arr || old.dep !== now.dep ? 'changed' : 'same', estimated: Boolean(on && now && item.next && item.next.est[j]) };
     });
+    // A stop that ../route has taken out stays visible after the stop that was before it.
+    if (before && after && after.from) before.stops.forEach((stop, k) => {
+      if (after.from.includes(k)) return;
+      const old = { arr: before.arr[k], dep: before.dep[k] };
+      rows.splice(k ? rows.findIndex((r) => r.k === k - 1) + 1 : 0, 0, { stop, j: -1, k, old, now: null, before: k === before.stops.length - 1 ? old.arr ?? old.dep : old.dep ?? old.arr, after: null, fresh: false, state: 'removed', estimated: false });
+    });
+    return rows;
   }
   // One column for each departure and one row for each stop. Departures with other stops in between share the rows they can.
   function grid(items, use) {
@@ -535,7 +543,7 @@
 
   /* ---------- report ---------- */
   // "after", trips, services, shapes and dates of approved changes come from the finished ZIP (done.applied), not from the plan.
-  function report({ feed, timetable, updated, result, items, done, routes, stops }) {
+  function report({ feed, timetable, updated, result, items, done, routes, stops, edit }) {
     const hm = (t) => (t === null || t === undefined ? '–' : hours(t)), full = (t) => (t === null ? '' : hours(t) + ':' + String(t % 60).padStart(2, '0')), id = (s) => stops[s].id;
     const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: it.trip ? it.trip.id : null, based_on: it.like ? it.like.id : null, dates: it.days.map(fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
     const names = new Map(stops.map((s) => [s.id, s.name]));
@@ -543,10 +551,10 @@
     const applied = (it) => {
       const w = done.applied.find((a) => a.item === it.id), gone = it.kind === 'missing';
       const written = { trip_id: w.trip, service_id: w.service, shape_id: w.shape, other_dates: w.rest.map(fromDay) };
-      const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c, j) => {
-        const now = gone ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = gone ? id(c.stop) : w.stops[j];
+      const times = lined({ item: it, on: true, before: it.trip, after: gone ? null : it.next }).map((c) => {
+        const { j } = c, off = gone || j < 0, now = off ? null : { arrival: full(w.arr[j]), departure: full(w.dep[j]) }, stop = off ? id(c.stop) : w.stops[j];
         if (c.estimated) estimated++;
-        return { stop_id: stop, stop_name: names.get(stop), before: c.old && { arrival: full(c.old.arr), departure: full(c.old.dep) }, after: now, change: gone ? 'removed' : c.fresh ? 'new stop' : it.kind === 'added' ? 'new departure' : c.state === 'changed' ? 'new time' : 'unchanged', estimated: c.estimated };
+        return { stop_id: stop, stop_name: names.get(stop), before: c.old && { arrival: full(c.old.arr), departure: full(c.old.dep) }, after: now, change: gone ? 'removed' : off ? 'removed stop' : c.fresh ? (it.edit ? 'added stop' : 'new stop') : it.edit && it.next.moved[j] ? 'moved stop' : it.kind === 'added' ? 'new departure' : c.state === 'changed' ? 'new time' : 'unchanged', estimated: c.estimated, ...(it.edit ? { set_by_hand: !off && it.next.manual[j] } : {}) };
       });
       const pairs = (list) => list.slice(1).map((s, i) => [list[i], s]), old = it.trip ? pairs(it.trip.stops.map(id)) : [], now = gone ? [] : pairs(w.stops), without = (a, b) => a.filter((x) => !b.some((y) => y.join('\n') === x.join('\n')));
       return { ...row(it), dates: gone ? it.days.map(fromDay) : w.days.map(fromDay), after: gone ? null : w.dep.map(hm), written, segments: { new: without(now, old), dropped: without(old, now) }, stop_times: times };
@@ -554,13 +562,14 @@
     const approved = items.map(applied);
     return {
       feed: feed.name, feed_bytes: feed.bytes, feed_sha256: done.source, timetable, updated_feed: updated, updated_feed_bytes: done.blob.size, updated_feed_sha256: done.sha256, dates: result.scope.map(fromDay),
-      estimated_times: estimated, estimate_note: 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
+      estimated_times: estimated, estimate_note: edit ? 'Times with "estimated": true are calculated from the length of the way and the speed. Nobody has confirmed them.' : 'Times with "estimated": true are given by neither the timetable nor the feed. They are calculated from the neighbouring stops.',
       new_stops: done.stops.map((s) => ({ stop_id: s.id, stop_name: s.name, stop_lat: s.lat, stop_lon: s.lon, empty_columns: s.empty })),
-      new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: 'Straight lines to the new stops. They do not follow roads.' })),
+      new_shapes: done.shapes.map((s) => ({ shape_id: s.id, copied_from: s.from, note: s.note || 'Straight lines to the new stops. They do not follow roads.' })),
+      ...(edit ? { route_edit: edit } : {}),
       approved, not_approved: result.items.filter((i) => i.kind !== 'same' && !items.includes(i)).map((i) => ({ ...row(i), blocked: i.blocked || null })), unchanged: result.items.filter((i) => i.kind === 'same').map((i) => i.trip.id), not_compared: result.outside.map((o) => o.trip.id),
       new_trips: done.added, new_services: done.services, files: done.files, check: done.check,
     };
   }
 
-  return Object.freeze({ checkStop, metres, along, cut, grid, route, report, toDay, fromDay, weekday, serviceDays, fit, move, shiftsOf, compare, stamp, plan, proof, verify, span, sorted, refTime, MAX_SHIFT });
+  return Object.freeze({ checkStop, metres, foot, along, cut, grid, route, report, toDay, fromDay, weekday, serviceDays, fit, move, shiftsOf, compare, stamp, plan, proof, verify, span, sorted, refTime, MAX_SHIFT });
 }));
