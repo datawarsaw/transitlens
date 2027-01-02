@@ -61,7 +61,7 @@ dependencies, run `uv lock` and commit `uv.lock`.
 | `src/transitlens/models.py` | Typed data contracts |
 | `src/geoquery_mcp/server.py` | Thin, read-only MCP layer over the core |
 | `builder/` | Local Excel-to-GTFS web app; source checkout only, not in the wheel |
-| `scripts/qa_builder.py` | Builder release QA, see `builder/README.md` |
+| `scripts/qa_builder.py`, `qa_network.py` | Builder release QA, see `builder/README.md` |
 
 New calculations belong in `transitlens`, not in the MCP server or the report.
 
