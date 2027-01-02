@@ -189,8 +189,9 @@ The arguments below are JSON objects, not shell commands. Pass bare ZIP filename
 ```sh
 git clone https://github.com/datawarsaw/transitlens.git
 cd transitlens
-uv sync --extra dev
-uv run --no-sync pytest -v
+uv sync --locked --extra dev
+uv run --no-sync pytest tests -v    # core
+uv run --no-sync pytest builder -v  # GTFS Builder
 uv build --no-sources
 ```
 
