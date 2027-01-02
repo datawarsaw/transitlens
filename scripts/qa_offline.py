@@ -1,7 +1,8 @@
 """Browser QA for the single-file GTFS Builder (builder/offline/index.html).
 
 Loads the page in Chrome under the documented Content-Security-Policy, switches the network off,
-then fixes and exports the Demo sample and maps a synthetic Polish workbook. Exported feeds must
+then fixes and exports the Demo sample and maps a synthetic Polish workbook. It also checks the
+mapping layout at six widths and works through it by keyboard. Exported feeds must
 match the Python engine. Writes the downloads, screenshots and ``manifest.json``.
 
     uv run --with playwright==1.64.0 python scripts/qa_offline.py --out-dir out/offline-qa
@@ -36,13 +37,38 @@ CARRIER_TIMES = {
                      [("001", "09:00:00"), ("003", "09:20:00")]],
     ("R22", "SOB"): [[("001", "23:50:00"), ("002", "24:10:00"), ("003", "24:20:00")]],
 }
+# Visible parts of the mapping panel that are narrower than it, or that sit beside another part.
+LAYOUT_PROBLEMS = """() => {
+  const panel = document.querySelector('#cm-review'), css = getComputedStyle(panel), box = panel.getBoundingClientRect();
+  const left = box.left + parseFloat(css.paddingLeft) + parseFloat(css.borderLeftWidth);
+  const right = box.right - parseFloat(css.paddingRight) - parseFloat(css.borderRightWidth);
+  const found = []; let bottom = box.top;
+  for (const part of panel.children) {
+    const r = part.getBoundingClientRect();
+    if (!r.height) continue;
+    if (Math.abs(r.left - left) > 1 || Math.abs(r.right - right) > 1) found.push(part.className + ' is not full width');
+    if (r.top < bottom - 1) found.push(part.className + ' overlaps or sits beside the previous part');
+    bottom = r.bottom;
+  }
+  return found;
+}"""
+FOCUS_NAME = "() => { const e = document.activeElement; return (e.id + ' ' + e.textContent).trim(); }"
+FOCUS_VISIBLE = """() => {
+  const e = document.activeElement, css = getComputedStyle(e), r = e.getBoundingClientRect();
+  return e !== document.body && css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0
+    && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+}"""
 
 
 def serve(page_bytes: bytes) -> tuple[ThreadingHTTPServer, str]:
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def do_GET(self):
             found = self.path == "/builder/"
             self.send_response(200 if found else 404)
+            # Without a length, Chrome accepts a page that was cut short.
+            self.send_header("Content-Length", str(len(page_bytes) if found else 0))
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Security-Policy", CSP)
             self.end_headers()
@@ -71,9 +97,13 @@ def download(page: Page, button: str, target: Path) -> bytes:
     return target.read_bytes()
 
 
-def import_workbook(page: Page, path: Path) -> None:
+def open_mapping(page: Page, path: Path) -> None:
     page.locator("#picker").set_input_files(path)
     expect(page.get_by_role("heading", name="Review workbook mapping")).to_be_visible()
+
+
+def import_workbook(page: Page, path: Path) -> None:
+    open_mapping(page, path)
     page.get_by_role("button", name="Apply & validate").last.click()
     expect(page.locator("#notice")).to_contain_text(f"Imported {path.name}")
 
@@ -110,12 +140,74 @@ def imported_demo(page: Page, engine, out: Path) -> bytes:
     return export(page, engine, "demo", out)
 
 
-def carrier(page: Page, engine, out: Path) -> bytes:
+def carrier_workbook(out: Path) -> Path:
     spec = importlib.util.spec_from_file_location("carrier", OFFLINE / "make_carrier_sample.py")
     sample = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sample)
     workbook = out / "carrier.xlsx"
     sample.write(workbook)
+    return workbook
+
+
+def mapping_layout(page: Page, workbook: Path, out: Path) -> None:
+    """Every part of the mapping screen must use the full panel width, one below the other."""
+    size = page.viewport_size
+    for view in ("Mapping", "Normalized preview"):
+        open_mapping(page, workbook)
+        page.get_by_role("button", name=view, exact=True).click()
+        for width in (1280, 1024, 821, 820, 390, 320):
+            page.set_viewport_size({"width": width, "height": 900})
+            problems = page.evaluate(LAYOUT_PROBLEMS)
+            check(not problems, f"Mapping layout ({view}, {width}px): {problems}")
+            no_overflow(page)
+        page.set_viewport_size(size)
+        page.screenshot(path=out / f"{view.split()[-1].lower()}.png", full_page=True)
+        page.get_by_role("button", name="Cancel").last.click()
+        expect(page.locator("#cm-review")).to_have_count(0)
+    print("PASS mapping layout: one full-width column from 320 to 1280 px")
+
+
+def keyboard(page: Page, workbook: Path) -> None:
+    """Map and edit without a pointer. The focused control must stay visible and must not get lost."""
+    def press(key: str) -> None:
+        page.keyboard.press(key)
+        check(page.evaluate(FOCUS_VISIBLE), f"No visible focus after {key}: {page.evaluate(FOCUS_NAME)}")
+
+    def tab_to(name: str) -> None:
+        for _ in range(80):
+            press("Tab")
+            if name in page.evaluate(FOCUS_NAME):
+                return
+        raise QAError(f"Tab does not reach {name}")
+
+    open_mapping(page, workbook)
+    expect(page.locator("#cm-title")).to_be_focused()
+    tab_to("cm-sheet-select")
+    sheet = page.locator("#cm-sheet-select")
+    before = sheet.input_value()
+    press("ArrowDown")
+    expect(sheet).to_be_focused()
+    check(sheet.input_value() != before, "The source sheet did not change from the keyboard")
+    for _ in range(80):
+        if "Reset detected" in page.evaluate(FOCUS_NAME):
+            break
+        press("Shift+Tab")
+    press("Enter")
+    expect(sheet).to_have_value(before)
+    tab_to("Apply & validate")
+    page.keyboard.press("Enter")
+    expect(page.locator("#notice")).to_contain_text(f"Imported {workbook.name}")
+    cell = page.locator(".grid td button").first
+    cell.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#cellInput")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#editor")).to_be_hidden()
+    expect(cell).to_be_focused()
+    print("PASS keyboard: mapped a sheet, reset, applied and opened a cell without a pointer")
+
+
+def carrier(page: Page, engine, workbook: Path, out: Path) -> bytes:
     import_workbook(page, workbook)
     feed = export(page, engine, "carrier-feed", out)
     files = tables(feed)
@@ -177,7 +269,8 @@ def main() -> int:
                 page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
                 page.on("dialog", lambda d: d.accept())
                 response = page.goto(url, wait_until="networkidle")
-                check(response.status == 200 and response.body() == source, f"{url} does not serve index.html")
+                served = context.request.get(url).body()  # Chrome may already have dropped the page's own copy.
+                check(response.status == 200 and served == source, f"{url} does not serve index.html")
                 policy = response.headers.get("content-security-policy")
                 check(policy == CSP, f"Unexpected Content-Security-Policy: {policy}")
                 context.set_offline(True)
@@ -186,7 +279,10 @@ def main() -> int:
                 feeds[label] = {"guided-demo": guided_demo(page, folder)}
                 no_overflow(page)
                 feeds[label]["demo"] = imported_demo(page, engine, folder)
-                feeds[label]["carrier-feed"] = carrier(page, engine, folder)
+                workbook = carrier_workbook(folder)
+                mapping_layout(page, workbook, folder)
+                keyboard(page, workbook)
+                feeds[label]["carrier-feed"] = carrier(page, engine, workbook, folder)
                 no_overflow(page)
                 page.screenshot(path=folder / "carrier.png", full_page=True)
                 rejected_file(page, folder)
