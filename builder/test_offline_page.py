@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 OFFLINE = Path(__file__).resolve().parent / "offline"
-SHA256 = "29c91f0d1ae1e322f0e057cbf182394d146e1c1a96b9f5711d2774d9852e547f"
+SHA256 = "ae902c423a5c549da43b3838c7df1bd80f5a4093a820dfe3bca716b7cedcbd7c"
 
 
 class OfflinePageTest(unittest.TestCase):
@@ -27,7 +27,11 @@ class OfflinePageTest(unittest.TestCase):
         self.assertEqual(re.findall(r"document\.cookie|\beval\s*\(|new Function|\bimport\s*\(", self.page), [])
 
     def test_loads_no_other_files(self):
-        self.assertEqual(re.findall(r"<(?:link|img|iframe|object|embed|base)\b|<script[^>]*\ssrc|@import|\burl\(", self.page), [])
+        icons = re.findall(r'<link rel="icon" [^>]*href="data:image/svg\+xml,[^"]*">', self.page)
+        self.assertEqual(len(icons), 1)
+        page = self.page.replace(icons[0], "")
+        self.assertEqual(re.findall(r"<(?:link|img|iframe|object|embed|base)\b|<script[^>]*\ssrc|@import|\burl\(", page), [])
+        self.assertIn("connect-src 'none'", page)
 
     def test_includes_the_sax_license(self):
         text = (OFFLINE / "LICENSE-sax.md").read_text(encoding="utf-8").strip()
@@ -41,6 +45,13 @@ class OfflinePageTest(unittest.TestCase):
         self.assertEqual(len(archives), 6)
         for state in archives:
             self.assertEqual(hashlib.sha256(base64.b64decode(state["z"])).hexdigest(), state["hash"])
+
+    def test_sample_map_data_is_labelled_synthetic(self):
+        bundle = json.loads(re.search(r"^window\.__p6SampleBundle = (\{.*\});$", self.page, re.MULTILINE).group(1))
+        self.assertEqual(sorted(bundle), ["basemap", "roads"])
+        for layer in bundle.values():
+            self.assertIn("synthetic", layer["name"])
+            self.assertIn("Synthetic", layer["attribution"])
 
 
 if __name__ == "__main__":
