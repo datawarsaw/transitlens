@@ -80,8 +80,9 @@ window.StopMatcher = (function () {
     await compare(true);
   }
   // Reads the stop order of each chosen line once, then compares.
-  async function compare(top) {
-    const mine = M;
+  // With keep, decisions that the user has already made for other stops stay.
+  async function compare(top, keep) {
+    const mine = M, nameOf = (e) => e.base + ':' + e.row, made = new Map(keep ? M.items.map((e, i) => [nameOf(e), [M.choice[i], M.extra[i]]]) : []);
     M.busy = true; show();
     try {
       for (const chosen of M.lines) {
@@ -102,6 +103,7 @@ window.StopMatcher = (function () {
       M.result = StopMatch.match({ entries: M.items, rows, trips: M.adapter.trips, lines, index: feed.index });
       M.choice = M.result.map((r) => (r.status === 'sure' ? r.pick : null));
       M.extra = M.result.map(() => []);
+      M.items.forEach((e, i) => { if (made.has(nameOf(e))) [M.choice[i], M.extra[i]] = made.get(nameOf(e)); });
       M.busy = false;
       show(top);
       const n = (s) => M.result.filter((r) => r.status === s).length;
@@ -152,8 +154,8 @@ window.StopMatcher = (function () {
         options.map((o) => radio(String(o.stop), samePick(now, { stop: o.stop }), { stop: o.stop }, line(o))),
         radio('none', !now, null, h('b', null, e.id || (e.lat && e.lon) ? 'Keep the current values' : 'Leave empty for now'))),
       h('details', null, h('summary', null, 'Search for another stop'), find, results),
-      e.count > 1 && btn('Choose for each of the ' + e.count + ' rows', () => { M.apart.add(e.base); M.opened.add('check').add('sure'); compare(); }, { 'data-key': 'apart ' + e.base }),
-      e.row !== null && btn('Use one stop for all rows', () => { M.apart.delete(e.base); compare(); }, { 'data-key': 'together ' + i }));
+      e.count > 1 && btn('Choose for each of the ' + e.count + ' rows', () => { M.apart.add(e.base); M.opened.add('check').add('sure'); compare(false, true); }, { 'data-key': 'apart ' + e.base }),
+      e.row !== null && btn('Use one stop for all rows', () => { M.apart.delete(e.base); compare(false, true); }, { 'data-key': 'together ' + i }));
   }
 
   function show(top) {

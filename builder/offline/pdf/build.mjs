@@ -1,4 +1,4 @@
-// Puts the PDF import and the stop matching (../match) into ../index.html: node build.mjs, or node build.mjs --check to compare only.
+// Puts the PDF import, the stop matching (../match) and the feed update (../update) into ../index.html: node build.mjs, or node build.mjs --check to compare only.
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -38,13 +38,24 @@ const match = [
   `<script>\n${parts[2]}\n</script>`,
   MATCH_END,
 ].join('\n');
+const UPDATE_START = '<!-- feed-update:start (built by builder/offline/pdf/build.mjs) -->', UPDATE_END = '<!-- feed-update:end -->';
+const more = ['update-core.js', 'update-feed.js', 'update-ui.js'].map((name) => read(`../update/${name}`).trim());
+for (const code of more) if (/<\/?script|<!--/i.test(code)) throw Error('Source contains script or comment markup.');
+const update = [
+  UPDATE_START,
+  `<style>\n${read('../update/update-ui.css').trim()}\n</style>`,
+  `<script id="update-core">\n${more[0]}\n</script>`, // Also read as text for the worker.
+  `<script type="text/plain" id="update-worker">\n${more[1]}\n</script>`,
+  `<script>\n${more[2]}\n</script>`,
+  UPDATE_END,
+].join('\n');
 function place(text, start, end, content) {
   const at = text.indexOf(start), to = text.indexOf(end);
   const out = at < 0 ? text.replace(/\n<\/html>\n$/, () => `\n${content}\n</html>\n`) : text.slice(0, at) + content + text.slice(to + end.length);
   if (!out.includes(content)) throw Error('Could not place a part in index.html.');
   return out;
 }
-const next = place(place(page, START, END, block), MATCH_START, MATCH_END, match);
+const next = place(place(place(page, START, END, block), MATCH_START, MATCH_END, match), UPDATE_START, UPDATE_END, update);
 if (process.argv.includes('--check')) {
   if (next !== page) { console.error('index.html does not match its sources. Run: node build.mjs'); process.exit(1); }
   console.log('index.html matches its sources.');

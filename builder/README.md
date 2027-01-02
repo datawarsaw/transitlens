@@ -2,7 +2,7 @@
 
 A local-only Excel-to-GTFS Schedule builder that imports `.xlsx` timetable workbooks, runs built-in workbook validation, lets you inspect and fix cells across any sheet in memory, and exports a GTFS Schedule `.zip` with 6 or 7 files.
 
-To convert a workbook without installing anything, see the [offline browser edition](offline/README.md), a single HTML file that can also map workbooks with other sheet and column names, read text-based PDF timetables, and match stops to an existing GTFS feed.
+To convert a workbook without installing anything, see the [offline browser edition](offline/README.md), a single HTML file that can also map workbooks with other sheet and column names, read text-based PDF timetables, match stops to an existing GTFS feed, and update an existing feed.
 
 ## Quick Start (Windows)
 

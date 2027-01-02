@@ -9496,6 +9496,7 @@ THE SOFTWARE.</pre></details>
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
   else {
+    root.FeedReader = api; // Also used by ../update, which then answers the messages itself.
     let feed = null;
     root.onmessage = async ({ data }) => {
       const report = (text) => root.postMessage({ progress: text });
@@ -9591,24 +9592,38 @@ THE SOFTWARE.</pre></details>
     for (let i = 0; i < count; i++) {
       if (p + 46 > v.byteLength || v.getUint32(p, true) !== 0x02014b50) fail('This ZIP file is damaged.');
       const n = v.getUint16(p + 28, true);
-      list.push({ name: text.decode(bytes.subarray(p + 46, p + 46 + n)), flags: v.getUint16(p + 8, true), method: v.getUint16(p + 10, true), crc: v.getUint32(p + 16, true), packed: v.getUint32(p + 20, true), size: v.getUint32(p + 24, true), at: v.getUint32(p + 42, true) });
+      list.push({ name: text.decode(bytes.subarray(p + 46, p + 46 + n)), raw: bytes.slice(p + 46, p + 46 + n), made: v.getUint16(p + 4, true), time: v.getUint32(p + 12, true), external: v.getUint32(p + 38, true), flags: v.getUint16(p + 8, true), method: v.getUint16(p + 10, true), crc: v.getUint32(p + 16, true), packed: v.getUint32(p + 20, true), size: v.getUint32(p + 24, true), at: v.getUint32(p + 42, true) });
       p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
     }
     return list;
   }
-  async function readEntry(file, entry, name, sink, report) {
+  // The compressed bytes of one entry.
+  async function packed(file, entry, name = entry.name) {
     if (entry.flags & 1) fail('This ZIP is protected with a password.');
     if (entry.method !== 0 && entry.method !== 8) fail(name + ' uses a compression that is not supported.');
-    if (entry.size > LIMIT.size[name] || entry.size === 0xffffffff) fail(name + ' is too large to read here.');
+    if (entry.size > (LIMIT.size[name] || LIMIT.file) || entry.size === 0xffffffff) fail(name + ' is too large to read here.');
     const head = await view(file, entry.at, entry.at + 30);
     if (head.byteLength < 30 || head.getUint32(0, true) !== 0x04034b50) fail('This ZIP file is damaged.');
     const start = entry.at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
     if (start + entry.packed > file.size) fail('This ZIP file is damaged.');
-    const part = file.slice(start, start + entry.packed).stream();
-    return pump(entry.method === 8 ? part.pipeThrough(new DecompressionStream('deflate-raw')) : part, entry.size, entry.crc, name, sink, report);
+    return file.slice(start, start + entry.packed);
   }
-  async function pump(stream, size, crc, name, sink, report) {
-    const reader = stream.getReader(), text = new TextDecoder('utf-8', { fatal: true });
+  const unpack = (part, entry) => (entry.method === 8 ? part.stream().pipeThrough(new DecompressionStream('deflate-raw')) : part.stream());
+  async function readEntry(file, entry, name, sink, report) {
+    return pump(unpack(await packed(file, entry, name), entry), entry.size, entry.crc, name, sink, report);
+  }
+  // The same for rewriting: keeps a byte order mark, and waits after each piece until the text is written.
+  async function readRaw(file, entry, name, sink, ready, report) {
+    const out = await pump(unpack(await packed(file, entry, name), entry), entry.size, entry.crc, name, sink, report, ready);
+    await ready();
+    return out;
+  }
+  function crc(bytes, sum) {
+    for (let i = 0; i < bytes.length; i++) sum = crcTable[(sum ^ bytes[i]) & 255] ^ (sum >>> 8);
+    return sum;
+  }
+  async function pump(stream, size, want, name, sink, report, ready) {
+    const reader = stream.getReader(), text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: Boolean(ready) });
     let sum = 0xffffffff, got = 0, told = 0;
     const decode = (bytes, more) => { try { return text.decode(bytes, { stream: more }); } catch { return fail(name + ' is not UTF-8 text. Export the feed again as UTF-8.'); } };
     for (;;) {
@@ -9617,11 +9632,12 @@ THE SOFTWARE.</pre></details>
       if (step.done) break;
       got += step.value.length;
       if (got > size) { await reader.cancel(); fail(name + ' is larger than the ZIP says.'); }
-      if (crc !== null) for (let i = 0; i < step.value.length; i++) sum = crcTable[(sum ^ step.value[i]) & 255] ^ (sum >>> 8);
+      if (want !== null) sum = crc(step.value, sum);
       sink.push(decode(step.value, true));
+      if (ready) await ready();
       if (report && got - told > 8 * MB) { told = got; report('Reading ' + name + ' · ' + Math.round(100 * got / size) + '%'); }
     }
-    if (got !== size || (crc !== null && (~sum >>> 0) !== crc)) fail(name + ' is damaged in this ZIP.');
+    if (got !== size || (want !== null && (~sum >>> 0) !== want)) fail(name + ' is damaged in this ZIP.');
     decode(new Uint8Array(), false);
     return sink.end();
   }
@@ -9715,7 +9731,7 @@ THE SOFTWARE.</pre></details>
     return { summary, line };
   }
 
-  return Object.freeze({ open, csv, LIMIT });
+  return Object.freeze({ open, csv, LIMIT, directory, readEntry, readRaw, packed, table, clean, fail, crc });
 }));
 </script>
 <script>
@@ -10015,8 +10031,9 @@ window.StopMatcher = (function () {
     await compare(true);
   }
   // Reads the stop order of each chosen line once, then compares.
-  async function compare(top) {
-    const mine = M;
+  // With keep, decisions that the user has already made for other stops stay.
+  async function compare(top, keep) {
+    const mine = M, nameOf = (e) => e.base + ':' + e.row, made = new Map(keep ? M.items.map((e, i) => [nameOf(e), [M.choice[i], M.extra[i]]]) : []);
     M.busy = true; show();
     try {
       for (const chosen of M.lines) {
@@ -10037,6 +10054,7 @@ window.StopMatcher = (function () {
       M.result = StopMatch.match({ entries: M.items, rows, trips: M.adapter.trips, lines, index: feed.index });
       M.choice = M.result.map((r) => (r.status === 'sure' ? r.pick : null));
       M.extra = M.result.map(() => []);
+      M.items.forEach((e, i) => { if (made.has(nameOf(e))) [M.choice[i], M.extra[i]] = made.get(nameOf(e)); });
       M.busy = false;
       show(top);
       const n = (s) => M.result.filter((r) => r.status === s).length;
@@ -10087,8 +10105,8 @@ window.StopMatcher = (function () {
         options.map((o) => radio(String(o.stop), samePick(now, { stop: o.stop }), { stop: o.stop }, line(o))),
         radio('none', !now, null, h('b', null, e.id || (e.lat && e.lon) ? 'Keep the current values' : 'Leave empty for now'))),
       h('details', null, h('summary', null, 'Search for another stop'), find, results),
-      e.count > 1 && btn('Choose for each of the ' + e.count + ' rows', () => { M.apart.add(e.base); M.opened.add('check').add('sure'); compare(); }, { 'data-key': 'apart ' + e.base }),
-      e.row !== null && btn('Use one stop for all rows', () => { M.apart.delete(e.base); compare(); }, { 'data-key': 'together ' + i }));
+      e.count > 1 && btn('Choose for each of the ' + e.count + ' rows', () => { M.apart.add(e.base); M.opened.add('check').add('sure'); compare(false, true); }, { 'data-key': 'apart ' + e.base }),
+      e.row !== null && btn('Use one stop for all rows', () => { M.apart.delete(e.base); compare(false, true); }, { 'data-key': 'together ' + i }));
   }
 
   function show(top) {
@@ -10211,4 +10229,923 @@ window.StopMatcher = (function () {
 }());
 </script>
 <!-- stop-match:end -->
+<!-- feed-update:start (built by builder/offline/pdf/build.mjs) -->
+<style>
+/* Shares .match-card, .match-option and the .pdf-* parts with the other screens. */
+#update-review{display:block;background:#fffefa;border:1px solid #deded3;border-radius:16px;padding:22px;margin-top:4px;overflow-wrap:anywhere}
+#update-review h2:focus{outline:none}
+#update-review h2:focus-visible,#update-review :is(input,select,summary):focus-visible{outline:3px solid #357fbc;outline-offset:1px}
+#update-review h3{font-size:17px;margin:18px 0 6px}
+#update-review p{margin:6px 0 10px}
+#update-review label,#update-review legend{font:600 13px/1.4 "Segoe UI",Arial,sans-serif;text-transform:none;letter-spacing:0;color:#192f32}
+#update-review select{font:14px "Segoe UI",Arial,sans-serif;color:#192f32;background:#fff;border:1px solid #8a978d;border-radius:7px;padding:8px;width:100%;max-width:100%}
+#update-review :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:0;flex:none;accent-color:#19393a}
+#update-review button{padding:9px 13px;font-size:13px}
+#update-review button:disabled{width:auto;opacity:1;background:#e9e8df;color:#59676a;border-color:#ccd2c9;cursor:not-allowed}
+#update-review button.primary:not(:disabled){background:#19393a;color:#fff;border-color:#19393a}
+#update-review .pdf-box p{margin:0 0 8px;color:inherit}
+#update-review .pdf-box label{color:inherit}
+#update-review .pdf-foot p{flex:1 1 240px;margin:0;font-size:13px}
+#update-review .pdf-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin:8px 0 0;min-height:32px;cursor:pointer}
+#update-review summary{padding:7px 0;min-height:32px;cursor:pointer;font-size:13px}
+#update-review>details>summary{font-weight:700;font-size:16px;padding:8px 0}
+#update-review fieldset{border:0;margin:6px 0 0;padding:0;min-width:0}
+#update-review .match-card legend,#update-review .update-scope legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#update-review .match-card p{font-size:13px;margin:4px 0}
+#update-review .match-note{color:#6b4600}
+#update-review .match-option{display:flex;gap:9px;align-items:flex-start;padding:7px 4px;border-radius:7px;cursor:pointer}
+#update-review .match-option:has(:checked){background:#eef4f0}
+.update-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:14px 0}
+.update-counts div{border:1px solid #deded3;border-radius:10px;padding:9px 11px;background:#fff}
+.update-counts b{display:block;font-size:22px;line-height:1.2}
+.update-counts span{font-size:12.5px;color:#496162}
+@media(max-width:820px){#update-review{padding:14px}#update-review .pdf-foot .pdf-actions{width:100%}#update-review .pdf-foot .pdf-actions button{flex:1 1 130px}}
+</style>
+<script id="update-core">
+/* UpdateCore: compares a reviewed timetable with the trips of a GTFS feed, date by date, and plans the approved changes.
+   No DOM, no network, no file access. Days are whole numbers (days since 1970), times are seconds, stops are feed positions.
+
+   Rules that keep an update safe:
+   - Only dates on which the timetable itself has trips are compared. Other dates can be added only if the feed has exactly
+     the same trips of the line on them.
+   - Trips with other stops, for example the other direction, are "not compared" and never count as removed.
+   - An unclear pair is a conflict for the user. A trip that is only in the feed is reported, and is removed only if approved.
+   - Services are never edited, because other lines share them. A trip that changes on some of its dates gets its own service. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.UpdateCore = factory();
+}(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const MAX_SHIFT = 20 * 60, DAY = 86400;
+
+  /* ---------- dates ---------- */
+  function toDay(text) {
+    const m = /^(\d{4})(\d{2})(\d{2})$/.exec(text);
+    if (!m) return null;
+    const t = Date.UTC(+m[1], m[2] - 1, +m[3]), d = new Date(t);
+    return d.getUTCMonth() === m[2] - 1 && d.getUTCDate() === +m[3] ? t / 86400000 : null;
+  }
+  const fromDay = (day) => new Date(day * 86400000).toISOString().slice(0, 10).replaceAll('-', '');
+  const weekday = (day) => (day + 3) % 7; // 0 is Monday
+  // rows: {id, days: [7 x 0/1], start, end}; exceptions: {id, day, type}. Returns service -> Set of days.
+  function serviceDays(rows, exceptions) {
+    const out = new Map();
+    for (const r of rows) {
+      const set = new Set();
+      for (let d = r.start; d <= r.end; d++) if (r.days[weekday(d)]) set.add(d);
+      out.set(r.id, set);
+    }
+    for (const e of exceptions) {
+      if (!out.has(e.id)) out.set(e.id, new Set());
+      if (e.type === 1) out.get(e.id).add(e.day); else out.get(e.id).delete(e.day);
+    }
+    return out;
+  }
+  const sorted = (days) => [...days].sort((a, b) => a - b);
+  const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+
+  /* ---------- does a feed trip have the stops of a timetable trip? ---------- */
+  // rows: [{stop, time or null}] for all timetable rows. The trip must serve the rows with a time, in order, and must not
+  // stop where the timetable says that this trip does not stop. Returns the positions, 'many' if unclear, or null.
+  function fit(rows, stops) {
+    const served = rows.map((r, i) => i).filter((i) => rows[i].time !== null), n = served.length, m = stops.length;
+    if (!n || n > m) return null;
+    let ways = Array.from({ length: m + 1 }, () => 1);
+    for (let i = n - 1; i >= 0; i--) {
+      const next = new Array(m + 1).fill(0);
+      for (let j = m - 1; j >= 0; j--) next[j] = Math.min(2, next[j + 1] + (stops[j] === rows[served[i]].stop ? ways[j + 1] : 0));
+      ways = next;
+    }
+    if (!ways[0]) return null;
+    if (ways[0] > 1) return 'many';
+    const at = [];
+    for (let j = 0; at.length < n; j++) if (stops[j] === rows[served[at.length]].stop) at.push(j);
+    // With exactly one way, the first possible positions are the only ones.
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].time !== null) continue;
+      const before = served.filter((s) => s < i).length, from = before ? at[before - 1] + 1 : 0, to = before < n ? at[before] : m;
+      if (stops.slice(from, to).includes(rows[i].stop)) return null;
+    }
+    return at;
+  }
+
+  /* ---------- times ---------- */
+  // A timetable in whole minutes agrees with any second of that minute.
+  const agrees = (want, have, exact) => have !== null && (exact ? want === have : Math.floor(want / 60) === Math.floor(have / 60));
+  const refTime = (trip, j, last) => (last ? trip.arr[j] ?? trip.dep[j] : trip.dep[j] ?? trip.arr[j]);
+  function shiftsOf(update, trip, at) {
+    return update.times.map((want, i) => {
+      if (agrees(want, trip.dep[at[i]], update.exact) || agrees(want, trip.arr[at[i]], update.exact)) return 0;
+      const have = refTime(trip, at[i], i === at.length - 1);
+      return update.exact ? want - have : (Math.floor(want / 60) - Math.floor(have / 60)) * 60;
+    });
+  }
+  const hours = (t) => String(Math.floor(t / 3600)).padStart(2, '0') + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0');
+  const timed = (trip, at) => at.every((j) => trip.dep[j] !== null || trip.arr[j] !== null);
+  const costOf = (shifts) => Math.max(...shifts.map(Math.abs));
+  // Moves a whole trip. Stops that the timetable does not list move with their neighbours.
+  function move(trip, at, shifts) {
+    const arr = [], dep = [];
+    let k = 0, estimated = 0;
+    for (let j = 0; j < trip.stops.length; j++) {
+      while (k < at.length && at[k] < j) k++;
+      const put = (t) => {
+        if (t === null) return null;
+        if (k < at.length && at[k] === j) return t + shifts[k];
+        if (k === 0) return t + shifts[0];
+        if (k === at.length) return t + shifts[k - 1];
+        const a = refTime(trip, at[k - 1], false), b = refTime(trip, at[k], true), part = b > a ? Math.min(1, Math.max(0, (t - a) / (b - a))) : 0;
+        return t + Math.round(shifts[k - 1] + (shifts[k] - shifts[k - 1]) * part);
+      };
+      arr.push(put(trip.arr[j])); dep.push(put(trip.dep[j]));
+      if (k > 0 && k < at.length && at[k] !== j && shifts[k - 1] !== shifts[k]) estimated++;
+    }
+    let last = 0, ok = true;
+    for (let j = 0; j < arr.length; j++) for (const t of [arr[j], dep[j]]) if (t !== null) { if (t < last) ok = false; last = t; }
+    return { arr, dep, estimated, ok };
+  }
+  const span = (t) => { const all = [...t.arr, ...t.dep].filter((x) => x !== null); return [Math.min(...all), Math.max(...all)]; };
+
+  /* ---------- comparison ---------- */
+  /* updates: [{key, route, days, rows: [{stop, time}], exact, unknown: [names of stops that are not in the feed]}]
+     trips: [{id, route, service, stops, arr, dep, headsign, direction, shape, block, refs: [text], frequency}]
+     options: {days: service -> Set, range: [first, last], more: boolean, links: {update key: {to: id} or {like: id}}} */
+  function compare(updates, trips, { days, range, more = false, links = {} }) {
+    const items = new Map(), outside = new Map(), extra = new Set(), beyond = new Set(), scope = new Set();
+    for (const u of updates) u.times = u.rows.filter((r) => r.time !== null).map((r) => r.time);
+    const byRoute = new Map();
+    for (const u of updates) byRoute.set(u.route, [...(byRoute.get(u.route) || []), u]);
+
+    for (const [route, mine] of byRoute) {
+      const own = trips.filter((t) => t.route === route), active = new Map(), wanted = new Map();
+      for (const t of own) for (const d of days.get(t.service) || []) { if (!active.has(d)) active.set(d, []); active.get(d).push(t); }
+      for (const u of mine) for (const d of u.days) { if (d < range[0] || d > range[1]) { beyond.add(d); continue; } if (!wanted.has(d)) wanted.set(d, []); wanted.get(d).push(u); }
+      const feedKey = (d) => (active.get(d) || []).map((t) => t.id).sort().join('\n'), wantKey = (d) => wanted.get(d).map((u) => u.key).join('\n');
+      const plans = new Map();
+      for (const d of wanted.keys()) { const k = feedKey(d); if (!plans.has(k)) plans.set(k, new Map()); plans.get(k).set(wantKey(d), wanted.get(d)); }
+      for (const d of active.keys()) {
+        const p = wanted.has(d) ? null : plans.get(feedKey(d));
+        if (p && p.size === 1) { extra.add(d); if (more) wanted.set(d, [...p.values()][0]); }
+      }
+      const groups = new Map();
+      for (const d of sorted(wanted.keys())) { scope.add(d); const k = wantKey(d) + '\r' + feedKey(d); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
+
+      const fits = new Map(), fitOf = (u, t) => { const k = u.key + '\n' + t.id; if (!fits.has(k)) fits.set(k, fit(u.rows, t.stops)); return fits.get(k); };
+      const add = (kind, u, t, on, rest) => {
+        const id = [kind, u ? u.key : '', t ? t.id : '', rest && rest.reason || ''].join('|');
+        if (!items.has(id)) items.set(id, { id, kind, route, update: u, trip: t, days: [], notes: [], blocked: '', ...rest });
+        items.get(id).days.push(...on);
+      };
+      for (const on of groups.values()) {
+        const U = wanted.get(on[0]), F = active.get(on[0]) || [], openU = new Set(U), openF = new Set(), near = new Map(), twins = new Set();
+        for (const t of F) {
+          const f = U.map((u) => fitOf(u, t));
+          if (f.some((a) => Array.isArray(a) && timed(t, a))) openF.add(t);
+          else { if (!outside.has(t)) outside.set(t, { trip: t, days: [], why: f.includes('many') ? 'loop' : f.some(Array.isArray) ? 'untimed' : 'stops' }); outside.get(t).days.push(...on); }
+        }
+        const cost = (u, t) => { const a = fitOf(u, t); return Array.isArray(a) && timed(t, a) ? costOf(shiftsOf(u, t, a)) : Infinity; };
+        const pair = (u, t) => { openU.delete(u); openF.delete(t); const a = fitOf(u, t), s = shiftsOf(u, t, a); add(costOf(s) ? 'changed' : 'same', u, t, on, { at: a, shifts: s }); };
+        // 1. The user's own decisions, 2. equal times, 3. clear pairs.
+        for (const u of U) { const l = links[u.key]; if (l && l.to) { const t = [...openF].find((x) => x.id === l.to); if (t && cost(u, t) < Infinity) pair(u, t); } }
+        for (const u of U) { if (!openU.has(u) || links[u.key]) continue; const t = [...openF].find((x) => cost(u, x) === 0); if (t) pair(u, t); }
+        for (const u of openU) near.set(u, links[u.key] ? [] : [...openF].map((t) => [cost(u, t), t]).filter(([c]) => c <= MAX_SHIFT).sort((a, b) => a[0] - b[0]));
+        const clear = [];
+        for (const [u, l] of near) {
+          if (!l.length) continue;
+          const [c, t] = l[0], rivals = [...near].filter(([v]) => v !== u).map(([v]) => cost(v, t));
+          if ((l.length === 1 || l[1][0] >= 2 * c + 60) && rivals.every((r) => r >= 2 * c + 60)) clear.push([u, t]);
+        }
+        for (const [u, t] of clear) pair(u, t);
+        for (const u of openU) {
+          const l = links[u.key], options = near.get(u).filter(([, t]) => openF.has(t)).map(([, t]) => t.id);
+          if (u.unknown.length) { add('conflict', u, null, on, { reason: 'stops', options: [], blocked: 'These stops are not in the feed: ' + u.unknown.join(', ') + '. Match the stops first.' }); continue; }
+          const other = own.find((t) => { const a = fitOf(u, t); return Array.isArray(a) && timed(t, a) && [DAY, -DAY].some((by) => costOf(shiftsOf({ ...u, times: u.times.map((x) => x + by) }, t, a)) <= 300 && on.some((d) => days.get(t.service).has(d) || days.get(t.service).has(d - by / DAY))); });
+          if (other) { add('conflict', u, null, on, { reason: 'midnight', options: [], blocked: 'This looks like trip ' + other.id + ', which the feed counts as ' + hours(refTime(other, 0, false)) + '. Times after midnight belong to the day on which the service started. If it is the same departure, write its times in the same way in the timetable, then compare again.' }); twins.add(other); continue; }
+          if (options.length && !l) { add('conflict', u, null, on, { reason: 'pair ' + options.join(), options }); continue; }
+          // A new trip copies an existing trip with the same stops.
+          const like = own.filter((t) => { const a = fitOf(u, t); return Array.isArray(a) && timed(t, a) && !t.frequency; });
+          if (!like.length) { add('conflict', u, null, on, { reason: 'variant', options: [], blocked: own.some((t) => fitOf(u, t) === 'many') ? 'These stops fit the line in more than one way.' : 'No trip of this line in the feed has exactly these stops in this order. New stop orders are not supported.' }); continue; }
+          const here = like.filter((t) => F.includes(t)), pool = here.length ? here : like, shapes = new Map();
+          for (const t of pool) { const k = t.stops.join() + '|' + t.shape + '|' + t.direction + '|' + t.headsign; shapes.set(k, [...(shapes.get(k) || []), t]); }
+          const chosen = l && l.like ? pool.filter((t) => t.id === l.like) : shapes.size === 1 ? pool : [];
+          const closest = (list) => [...list].sort((a, b) => cost(u, a) - cost(u, b) || (a.id < b.id ? -1 : 1))[0];
+          if (!chosen.length) { add('conflict', u, null, on, { reason: 'like ' + [...shapes.keys()].length, options: [], likes: [...shapes.values()].map((g) => closest(g).id) }); continue; }
+          const t = closest(chosen), a = fitOf(u, t);
+          add('added', u, null, on, { like: t, at: a, shifts: shiftsOf(u, t, a) });
+        }
+        for (const t of openF) {
+          const twin = F.some((x) => x !== t && x.stops.join() === t.stops.join() && x.dep.join() === t.dep.join());
+          add('missing', null, t, on, twin ? { twin } : twins.has(t) ? { midnight: true } : {});
+        }
+      }
+    }
+
+    const list = [...items.values()];
+    for (const it of list) {
+      it.days = sorted(new Set(it.days));
+      const t = it.trip;
+      if (it.kind === 'changed' || it.kind === 'added') {
+        const base = t || it.like;
+        it.next = move(base, it.at, it.shifts);
+        if (it.next.estimated) it.notes.push(it.next.estimated === 1 ? 'One stop that the timetable does not list is moved in proportion to its neighbours.' : it.next.estimated + ' stops that the timetable does not list are moved in proportion to their neighbours.');
+        if (!it.next.ok) it.blocked = 'The new times would run backwards between stops.';
+        if (it.kind === 'added') it.notes.push('Copies the stops, route shape and other details of trip ' + base.id + '.');
+      }
+      if ((it.kind === 'changed' || it.kind === 'missing') && !it.blocked) {
+        const all = days.get(t.service), part = it.days.length < all.size;
+        if (part) it.notes.push('On ' + (all.size - it.days.length) + ' other dates this trip stays as it is.');
+        if (it.kind === 'missing' && it.twin) it.notes.push('The feed has another trip with the same stops and times.');
+        if (it.midnight) it.blocked = 'The timetable seems to contain this departure with times written for another day. Correct the timetable first.';
+        else if (t.frequency) it.blocked = 'This trip repeats by frequency (frequencies.txt), which cannot be changed here.';
+        else if (t.refs.length && (part || it.kind === 'missing')) it.blocked = 'Other files refer to this trip (' + t.refs.join(', ') + '), so it cannot be removed or changed on only some of its dates.';
+        else if (t.refs.length) it.notes.push('Other files refer to this trip (' + t.refs.join(', ') + '). Check them after the update.');
+      }
+    }
+    const order = { conflict: 0, changed: 1, added: 2, missing: 3, same: 4 }, start = (it) => (it.update ? it.update.times[0] : refTime(it.trip, 0, false));
+    list.sort((a, b) => order[a.kind] - order[b.kind] || start(a) - start(b) || (a.id < b.id ? -1 : 1));
+    return { items: list, outside: [...outside.values()], scope: sorted(scope), more: sorted(extra), beyond: sorted(beyond) };
+  }
+  // Changes if anything that the user saw changes. An approval counts only for exactly this content.
+  const stamp = (it) => JSON.stringify([it.id, it.days, it.next ? [it.next.arr, it.next.dep] : null, it.trip ? [it.trip.service, it.trip.arr, it.trip.dep] : null, it.like ? it.like.id : null, it.blocked, it.notes]);
+
+  /* ---------- plan ---------- */
+  // Approved items -> what happens to each trip, new trips and new services.
+  function plan(approved, { days, weekly, mates = [] }) {
+    const touched = new Map(), services = [], made = new Map(), result = { trips: {}, added: [], services, expect: {}, cleared: [] };
+    const problem = approved.find((it) => it.blocked || !['changed', 'added', 'missing'].includes(it.kind));
+    if (problem) throw Error('An item that cannot be applied was approved.');
+    // The same set of days always gives the same service. Existing rows are never changed.
+    function serviceFor(from, set) {
+      const all = days.get(from);
+      if (sameSet(all, set)) return from;
+      const key = from + '|' + sorted(set).join();
+      if (!made.has(key)) {
+        const without = sorted(all).filter((d) => !set.has(d)), inside = [...set].every((d) => all.has(d));
+        const minus = inside && weekly.has(from) && without.length < set.size;
+        made.set(key, '*' + made.size);
+        services.push({ key: made.get(key), from, minus, days: minus ? without : sorted(set) });
+      }
+      return made.get(key);
+    }
+    for (const it of approved) {
+      if (it.kind === 'added') continue;
+      if (!touched.has(it.trip)) touched.set(it.trip, { taken: new Set(), variants: [] });
+      const r = touched.get(it.trip);
+      for (const d of it.days) { if (r.taken.has(d) || !days.get(it.trip.service).has(d)) throw Error('Two approved changes overlap.'); r.taken.add(d); }
+      if (it.kind === 'changed') r.variants.push({ days: new Set(it.days), arr: it.next.arr, dep: it.next.dep });
+    }
+    const running = []; // Every new or moved run, for the vehicle check.
+    for (const [t, r] of touched) {
+      result.expect[t.id] = proof(t);
+      const keep = new Set([...days.get(t.service)].filter((d) => !r.taken.has(d)));
+      const variants = r.variants.sort((a, b) => b.days.size - a.days.size);
+      if (keep.size) result.trips[t.id] = { service: serviceFor(t.service, keep) };
+      else if (variants.length) { const v = variants.shift(); result.trips[t.id] = { service: serviceFor(t.service, v.days), arr: v.arr, dep: v.dep }; running.push({ at: result.trips[t.id], trip: t, id: t.id, days: v.days, span: span(v) }); } else result.trips[t.id] = { drop: true };
+      for (const v of variants) { const n = { like: t.id, service: serviceFor(t.service, v.days), arr: v.arr, dep: v.dep }; result.added.push(n); running.push({ at: n, trip: t, id: '', days: v.days, span: span(v) }); }
+      if (keep.size) running.push({ at: null, trip: t, id: t.id, days: keep, span: span(t) });
+    }
+    for (const it of approved) {
+      if (it.kind !== 'added') continue;
+      result.expect[it.like.id] = proof(it.like);
+      // A new trip has no vehicle block, because nobody has planned a vehicle for it.
+      result.added.push({ like: it.like.id, service: serviceFor(it.like.service, new Set(it.days)), arr: it.next.arr, dep: it.next.dep, noBlock: true, fresh: true });
+    }
+    // A moved trip must not overlap another trip of the same vehicle block.
+    const still = mates.filter((m) => !result.trips[m.id]).map((m) => ({ id: m.id, block: m.block, days: days.get(m.service), span: m.span }));
+    for (const a of running) {
+      if (!a.at || !a.trip.block) continue;
+      const others = [...still.filter((m) => m.block === a.trip.block), ...running.filter((b) => b !== a && b.trip.block === a.trip.block && !(b.at && b.at.noBlock))];
+      if (others.some((b) => a.span[0] < b.span[1] && b.span[0] < a.span[1] && [...a.days].some((d) => b.days.has(d)))) { a.at.noBlock = true; result.cleared.push(a.trip.id); }
+    }
+    return result;
+  }
+  const proof = (t) => JSON.stringify([t.route, t.service, t.stops, t.arr, t.dep]);
+
+  /* ---------- check of the finished feed ---------- */
+  // Compares every service day of the lines: the new feed must equal the old feed plus exactly the approved changes.
+  function verify(approved, before, after) {
+    const runs = (feed) => {
+      const out = new Map();
+      for (const t of feed.trips) for (const d of feed.days.get(t.service) || []) { if (!out.has(d)) out.set(d, new Map()); const m = out.get(d), k = signature(t); m.set(k, (m.get(k) || 0) + 1); }
+      return out;
+    };
+    const signature = (t, times = t) => JSON.stringify([t.route, t.stops, times.arr, times.dep, t.headsign, t.direction, t.shape]);
+    const want = runs(before), have = runs(after);
+    const change = (d, k, by) => { if (!want.has(d)) want.set(d, new Map()); const m = want.get(d), n = (m.get(k) || 0) + by; if (n) m.set(k, n); else m.delete(k); };
+    for (const it of approved) for (const d of it.days) {
+      if (it.trip) change(d, signature(it.trip), -1);
+      if (it.next) change(d, signature(it.trip || it.like, it.next), 1);
+    }
+    const wrong = [];
+    for (const d of new Set([...want.keys(), ...have.keys()])) {
+      const a = want.get(d) || new Map(), b = have.get(d) || new Map();
+      if (a.size !== b.size || [...a].some(([k, n]) => b.get(k) !== n)) wrong.push(d);
+    }
+    return { days: want.size, wrong: sorted(wrong) };
+  }
+
+  return Object.freeze({ toDay, fromDay, weekday, serviceDays, fit, move, shiftsOf, compare, stamp, plan, proof, verify, span, sorted, refTime, MAX_SHIFT });
+}));
+</script>
+<script type="text/plain" id="update-worker">
+/* UpdateFeed: loads the lines to compare from a GTFS ZIP and writes the updated ZIP. Needs FeedReader and UpdateCore.
+   Files without changes are copied as compressed bytes. In changed files every other row keeps its exact text.
+   The finished ZIP is read again and compared with the original for every service day before it is handed over. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) { module.exports = factory(require('../match/feed-reader.js'), require('./update-core.js')); return; }
+  const api = factory(root.FeedReader, root.UpdateCore);
+  let feed = null;
+  root.onmessage = async ({ data }) => {
+    const report = (text) => root.postMessage({ progress: text });
+    try {
+      let result;
+      if (data.action === 'open') { feed = null; feed = await api.open(data.file, data.name, report); result = feed.summary; } else if (data.action === 'load') result = await feed.load(data.routes, report); else result = await feed.write(data.plan, data.approved, report);
+      root.postMessage({ id: data.id, result });
+    } catch (e) { root.postMessage({ id: data.id, error: e && e.shown ? e.message : 'The feed could not be processed. The file may be damaged or may have changed on disk.' }); }
+  };
+}(typeof self !== 'undefined' ? self : this, function (FeedReader, Core) {
+  'use strict';
+
+  const { directory, readEntry, table, clean, fail } = FeedReader;
+  const KNOWN = new Set(['agency.txt', 'stops.txt', 'routes.txt', 'trips.txt', 'stop_times.txt', 'calendar.txt', 'calendar_dates.txt', 'shapes.txt', 'fare_attributes.txt', 'fare_rules.txt', 'levels.txt', 'pathways.txt', 'feed_info.txt']);
+  const LIMIT = { trips: 20000, mates: 100000, times: 1500000, span: 3700, other: 300 * 1048576, output: 4000 * 1048576 };
+  const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const seconds = (s) => { const m = /^\s*(\d{1,3}):([0-5]\d):([0-5]\d)\s*$/.exec(s); return m ? m[1] * 3600 + m[2] * 60 + +m[3] : null; };
+  const pad = (n) => String(n).padStart(2, '0');
+  const clock = (t) => pad(Math.floor(t / 3600)) + ':' + pad(Math.floor(t / 60) % 60) + ':' + pad(t % 60);
+
+  async function open(file, fileName, report = () => {}) {
+    const { summary } = await FeedReader.open(file, fileName, report); // Checks the ZIP, stops.txt and routes.txt.
+    if (!summary.lines) fail('An update needs a complete GTFS ZIP with routes, trips and stop times.');
+    if (summary.notes.some((n) => /wrong number of columns|more than once/.test(n))) fail('This feed has damaged or repeated rows, so it cannot be updated safely. ' + summary.notes.join(' '));
+    const entries = await directory(file), top = entries.find((e) => /(?:^|\/)stops\.txt$/.test(e.name) && !/(?:^|\/)(?:__MACOSX\/|\.)/.test(e.name)).name.slice(0, -9);
+    const at = (name) => entries.find((e) => e.name === top + name);
+    const read = async (name, need, want, onRow, wanted) => {
+      const e = at(name);
+      if (!e) return;
+      const odd = await readEntry(file, e, name, table(name, need, want, onRow, wanted), report);
+      if (odd) fail(name + ' has ' + odd + ' rows with a wrong number of columns, so this feed cannot be updated safely.');
+    };
+    if (!at('calendar.txt') && !at('calendar_dates.txt')) fail('This feed has neither calendar.txt nor calendar_dates.txt.');
+    const rows = [], exceptions = [], weekly = new Set(), seen = new Set();
+    await read('calendar.txt', ['service_id', ...WEEK, 'start_date', 'end_date'], [], ([id, ...v]) => {
+      const start = Core.toDay(v[7].trim()), end = Core.toDay(v[8].trim());
+      if (weekly.has(id)) fail('calendar.txt contains service ' + id + ' twice.');
+      if (!id || start === null || end === null || end - start > LIMIT.span || v.slice(0, 7).some((x) => !/^\s*[01]\s*$/.test(x))) fail('calendar.txt has an invalid row for service ' + id + '.');
+      weekly.add(id);
+      rows.push({ id, days: v.slice(0, 7).map(Number), start, end });
+    });
+    await read('calendar_dates.txt', ['service_id', 'date', 'exception_type'], [], ([id, date, type]) => {
+      const day = Core.toDay(date.trim()), key = id + '\n' + date.trim();
+      if (!id || day === null || !/^\s*[12]\s*$/.test(type)) fail('calendar_dates.txt has an invalid row for service ' + id + '.');
+      if (seen.has(key)) fail('calendar_dates.txt contains service ' + id + ' and date ' + date + ' twice.');
+      seen.add(key);
+      exceptions.push({ id, day, type: +type });
+    });
+    const days = Core.serviceDays(rows, exceptions);
+    let first = Infinity, last = -Infinity;
+    for (const set of days.values()) for (const d of set) { if (d < first) first = d; if (d > last) last = d; }
+    if (first === Infinity) fail('No service in this feed runs on any day.');
+    const index = new Map(summary.stops.map((s, i) => [s.id, i]));
+    const info = { ...summary, range: [first, last], files: entries.filter((e) => e.name.startsWith(top) && !e.name.endsWith('/')).map((e) => e.name.slice(top.length)) };
+
+    /* ---------- the lines to compare ---------- */
+    let loaded = null;
+    async function load(chosen, tell = report) {
+      const wanted = new Map(chosen.map((i) => [summary.routes[i].id, i])), trips = new Map(), all = new Set(), blocks = new Map(), mates = new Map();
+      await read('trips.txt', ['route_id', 'service_id', 'trip_id'], ['trip_headsign', 'direction_id', 'shape_id', 'block_id'], ([route, service, id, headsign, direction, shape, block]) => {
+        if (!id || all.has(id)) fail('trips.txt contains trip ' + id + ' twice.');
+        all.add(id);
+        const r = wanted.get(route.trim());
+        if (r === undefined) { if (block) { if (!blocks.has(block)) blocks.set(block, []); blocks.get(block).push([id, service]); } return; }
+        if (!days.has(service)) fail('Trip ' + id + ' uses service ' + service + ', which has no calendar.');
+        if (trips.size >= LIMIT.trips) fail('These lines have more than ' + LIMIT.trips + ' trips.');
+        trips.set(id, { id, route: r, service, headsign: clean(headsign), direction: direction.trim(), shape, block, refs: [], frequency: false, stops: [], arr: [], dep: [], seq: [] });
+      });
+      // Other trips of the same vehicles, on any line.
+      const used = new Set([...trips.values()].map((t) => t.block).filter(Boolean));
+      for (const b of used) for (const [id, service] of blocks.get(b) || []) { if (mates.size >= LIMIT.mates) fail('Too many trips share the vehicle blocks of these lines.'); mates.set(id, { id, block: b, service, span: [Infinity, -Infinity] }); }
+      const both = { has: (id) => trips.has(id) || mates.has(id) };
+      let kept = 0;
+      await read('stop_times.txt', ['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'], [], ([id, arrive, leave, stop, order]) => {
+        const t = trips.get(id), m = mates.get(id), a = seconds(arrive), d = seconds(leave);
+        if (m) { for (const x of [a, d]) if (x !== null) { if (x < m.span[0]) m.span[0] = x; if (x > m.span[1]) m.span[1] = x; } return; }
+        if (!t) return;
+        if (++kept > LIMIT.times) fail('These lines have too many stop times.');
+        const s = index.get(stop.trim());
+        if (!/^\s*\d+\s*$/.test(order) || (a === null && arrive.trim()) || (d === null && leave.trim())) fail('stop_times.txt has an invalid time or order for trip ' + id + '.');
+        if (s === undefined) fail('Trip ' + id + ' uses stop ' + stop + ', which is not in stops.txt.');
+        t.stops.push(s); t.arr.push(a); t.dep.push(d); t.seq.push(+order);
+      }, both);
+      for (const t of trips.values()) {
+        const o = t.seq.map((x, i) => i).sort((x, y) => t.seq[x] - t.seq[y]);
+        for (const k of ['stops', 'arr', 'dep', 'seq']) t[k] = o.map((i) => t[k][i]);
+        if (t.seq.some((x, i) => i && x === t.seq[i - 1])) fail('Trip ' + t.id + ' has the same stop_sequence twice.');
+      }
+      // Any other file that mentions a trip, including files that are not part of the GTFS standard.
+      for (const name of info.files.filter((n) => /^[^/]+\.txt$/.test(n) && !KNOWN.has(n))) {
+        const e = at(name);
+        if (e.size > LIMIT.other) fail(name + ' is too large to check here.');
+        const head = await firstRow(e, name), cols = head.filter((c) => /(?:^|_)trip_id$/.test(c)), record = head.includes('record_id') ? ['record_id'] : [];
+        if (!cols.length && !record.length) continue;
+        const count = new Map();
+        await read(name, [...cols, ...record], [], (r) => { for (const id of new Set(r)) if (trips.has(id)) count.set(id, (count.get(id) || 0) + 1); });
+        for (const [id, n] of count) if (name === 'frequencies.txt') trips.get(id).frequency = true; else trips.get(id).refs.push(name + ': ' + n);
+      }
+      loaded = { trips, mates, all, routes: chosen };
+      return { trips: [...trips.values()].map(({ seq, ...t }) => t), days: [...days].map(([id, set]) => [id, Core.sorted(set)]), weekly: [...weekly], mates: [...[...mates.values()].filter((m) => m.span[0] < Infinity), ...[...trips.values()].filter((t) => t.block && [...t.arr, ...t.dep].some((x) => x !== null)).map((t) => ({ id: t.id, block: t.block, service: t.service, span: Core.span(t) }))] };
+    }
+    async function firstRow(entry, name) {
+      let row = null;
+      const stop = {}, sink = { push(text) { this.text = (this.text || '') + text; const end = this.text.indexOf('\n'); if (end >= 0 || this.text.length > 100000) { row = this.text.slice(0, end); throw stop; } }, end() { row = this.text || ''; } };
+      try { await readEntry(file, entry, name, sink); } catch (e) { if (e !== stop) throw e; }
+      return (row || '').replace(/^\ufeff/, '').split(',').map((c) => c.replace(/["\r]/g, '').trim().toLowerCase());
+    }
+
+    /* ---------- writing ---------- */
+    // Splits a row into fields and remembers which were quoted, so that a changed row keeps its style.
+    function parse(line) {
+      const out = [];
+      let i = 0;
+      const text = line.replace(/\r?\n?$/, '');
+      for (;;) {
+        if (text[i] === '"') {
+          let v = '';
+          for (i++; ; i++) { if (i >= text.length) fail('A changed row has an open quote.'); if (text[i] === '"') { if (text[i + 1] === '"') { v += '"'; i++; } else break; } else v += text[i]; }
+          i++;
+          while (i < text.length && text[i] !== ',') i++;
+          out.push({ v, q: true });
+        } else { let e = text.indexOf(',', i); if (e < 0) e = text.length; out.push({ v: text.slice(i, e), q: false }); i = e; }
+        if (i >= text.length) return out;
+        i++;
+      }
+    }
+    const join = (cells) => cells.map(({ v, q }) => (q || /[",\r\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v)).join(',');
+
+    // edit(cells, columns) returns true to keep the row text, null to drop it, or changed cells. extra() returns new rows.
+    async function rewrite(entry, name, key, wanted, edit, extra, tell) {
+      const packer = new CompressionStream('deflate-raw'), writer = packer.writable.getWriter(), encoder = new TextEncoder(), parts = [];
+      let crc = 0xffffffff, size = 0, packed = 0;
+      const collect = (async () => { const r = packer.readable.getReader(); for (;;) { const { done, value } = await r.read(); if (done) return; parts.push(value); packed += value.length; } })();
+      const queue = [];
+      const put = (text) => { if (!text) return; const b = encoder.encode(text); crc = FeedReader.crc(b, crc); size += b.length; queue.push(b); };
+      let rest = '', columns = null, at = -1, eol = '\n', style = [], ended = true;
+      const stats = { kept: 0, changed: 0, dropped: 0, added: 0 };
+      function handle(record) {
+        if (!columns) {
+          const cells = parse(record.replace(/^\ufeff/, ''));
+          columns = Object.fromEntries(cells.map((c, i) => [c.v.trim().toLowerCase(), i]));
+          at = columns[key]; eol = /\r\n$/.test(record) ? '\r\n' : '\n'; style = cells;
+          return record;
+        }
+        if (at === 0) {
+          const id = record[0] === '"' ? record.slice(1, record.indexOf('"', 1)) : record.slice(0, record.search(/[,\r\n]|$/));
+          if (!wanted.has(id) && !(record[0] === '"' && record[record.indexOf('"', 1) + 1] === '"')) { stats.kept++; return record; }
+        }
+        if (!record.trim()) return record;
+        const cells = parse(record);
+        if (!wanted.has(cells[at].v)) { stats.kept++; return record; }
+        const done = edit(cells, columns);
+        if (done === true) { stats.kept++; return record; }
+        if (done === null) { stats.dropped++; return ''; }
+        stats.changed++;
+        return join(done) + (/(\r?\n)$/.exec(record) || [''])[0];
+      }
+      const sink = {
+        push(text) {
+          text = rest + text;
+          const lines = text.split('\n'), out = [];
+          rest = lines.pop();
+          let open = '';
+          for (const l of lines) {
+            const line = open + l + '\n';
+            // An odd number of quotes means that a quoted field continues on the next line.
+            if (line.includes('"') && !PLAIN.test(line) && (line.split('"').length - 1) % 2) { open = line; if (open.length > 1e6) fail(name + ' has a row that is too long.'); continue; }
+            open = ''; out.push(handle(line));
+          }
+          rest = open + rest;
+          put(out.join(''));
+        },
+        end() {
+          if (rest) { put(handle(rest)); ended = false; }
+          const rows = extra ? extra(columns, style) : [];
+          if (rows.length && !ended) put(eol);
+          for (const r of rows) { put(join(r) + eol); stats.added++; }
+        },
+      };
+      // Back-pressure: the reader waits until the packer has taken the queued text.
+      await FeedReader.readRaw(file, entry, name, sink, async () => { while (queue.length) await writer.write(queue.shift()); }, tell);
+      await writer.close();
+      await collect;
+      return { blob: new Blob(parts), size, packed, crc: ~crc >>> 0, stats };
+    }
+    const PLAIN = /^(?:"[^"]*"|[^",]*)(?:,(?:"[^"]*"|[^",]*))*\r?\n$/;
+    function created(text) {
+      const b = new TextEncoder().encode(text);
+      return { blob: new Blob([b]), size: b.length, packed: b.length, crc: ~FeedReader.crc(b, 0xffffffff) >>> 0, stored: true, stats: { kept: 0, changed: 0, dropped: 0, added: text.split('\n').length - 2 } };
+    }
+
+    async function write(plan, approved, tell = report) {
+      if (!loaded) fail('Load the lines again before writing.');
+      const { trips, all } = loaded, names = new Set(days.keys());
+      for (const [id, proof] of Object.entries(plan.expect)) if (!trips.has(id) || Core.proof(trips.get(id)) !== proof) fail('Trip ' + id + ' is not the same as in the comparison. Compare again.');
+      const again = await directory(file).catch(() => fail('The GTFS file has changed or is no longer available. Choose it again.'));
+      if (JSON.stringify(again) !== JSON.stringify(entries)) fail('The GTFS file has changed since the comparison. Choose it again.');
+
+      // New IDs are built from the original ones and never repeat an existing ID.
+      const unique = (base, taken) => { for (let n = 1; ; n++) { const id = base + '_u' + n; if (!taken.has(id)) { taken.add(id); return id; } } };
+      const service = new Map(), serviceId = (k) => service.get(k) || k;
+      for (const s of plan.services) service.set(s.key, unique(s.from, names));
+      const added = plan.added.map((a) => ({ ...a, id: unique(a.like, all), service: serviceId(a.service) })), edits = new Map(Object.entries(plan.trips));
+      const copies = new Map();
+      for (const a of added) copies.set(a.like, [...(copies.get(a.like) || []), a]);
+      const wanted = new Set([...edits.keys(), ...copies.keys()]), files = new Map(), later = [];
+      const set = (cells, columns, name, v) => { if (columns[name] !== undefined && cells[columns[name]]) cells[columns[name]] = { ...cells[columns[name]], v }; };
+      const copy = (cells) => cells.map((c) => ({ ...c }));
+
+      if (wanted.size) {
+        files.set('trips.txt', await rewrite(at('trips.txt'), 'trips.txt', 'trip_id', wanted, (cells, col) => {
+          const id = cells[col.trip_id].v, e = edits.get(id);
+          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); if (a.noBlock) set(n, col, 'block_id', ''); later.push(n); }
+          if (!e) return true;
+          if (e.drop) return null;
+          const next = serviceId(e.service);
+          if (next === cells[col.service_id].v && !(e.noBlock && col.block_id !== undefined && cells[col.block_id].v)) return true;
+          set(cells, col, 'service_id', next); if (e.noBlock) set(cells, col, 'block_id', '');
+          return cells;
+        }, () => later.splice(0), tell));
+        const place = new Map([...wanted].map((id) => [id, new Map(trips.get(id).seq.map((q, i) => [q, i]))])), rows = new Map(added.map((a) => [a.id, []]));
+        files.set('stop_times.txt', await rewrite(at('stop_times.txt'), 'stop_times.txt', 'trip_id', wanted, (cells, col) => {
+          const id = cells[col.trip_id].v, e = edits.get(id), i = place.get(id).get(+cells[col.stop_sequence].v);
+          const time = (c, t) => { if (t.arr[i] !== null) set(c, col, 'arrival_time', clock(t.arr[i])); if (t.dep[i] !== null) set(c, col, 'departure_time', clock(t.dep[i])); };
+          for (const a of copies.get(id) || []) { const n = copy(cells); set(n, col, 'trip_id', a.id); set(n, col, 'service_id', a.service); time(n, a); rows.get(a.id).push([i, n]); }
+          if (!e) return true;
+          if (e.drop) return null;
+          const next = serviceId(e.service), other = col.service_id !== undefined && cells[col.service_id].v !== next;
+          if (!e.arr && !other) return true;
+          if (e.arr) time(cells, e);
+          set(cells, col, 'service_id', next);
+          return cells;
+        }, () => [...rows.values()].flatMap((l) => l.sort((a, b) => a[0] - b[0]).map((r) => r[1])), tell));
+      }
+      // New services. "minus" copies a weekly service with its exceptions and takes days out; otherwise the days are listed.
+      const minus = new Map();
+      for (const s of plan.services) if (s.minus) minus.set(s.from, [...(minus.get(s.from) || []), s]);
+      if (minus.size) {
+        const out = [];
+        files.set('calendar.txt', await rewrite(at('calendar.txt'), 'calendar.txt', 'service_id', minus, (cells, col) => { for (const s of minus.get(cells[col.service_id].v)) { const n = copy(cells); set(n, col, 'service_id', serviceId(s.key)); out.push(n); } return true; }, () => out, tell));
+      }
+      if (plan.services.length) {
+        const list = [], row = new Map(rows.map((r) => [r.id, r]));
+        for (const s of plan.services) {
+          const id = serviceId(s.key), target = new Set(s.minus ? [...days.get(s.from)].filter((d) => !s.days.includes(d)) : s.days);
+          if (!s.minus) { for (const d of Core.sorted(target)) list.push([id, d, 1]); continue; }
+          const r = row.get(s.from);
+          const normal = (d) => d >= r.start && d <= r.end && r.days[Core.weekday(d)] === 1;
+          for (let d = r.start; d <= r.end; d++) if (normal(d) && !target.has(d)) list.push([id, d, 2]);
+          for (const d of Core.sorted(target)) if (!normal(d)) list.push([id, d, 1]);
+        }
+        if (at('calendar_dates.txt')) {
+          files.set('calendar_dates.txt', await rewrite(at('calendar_dates.txt'), 'calendar_dates.txt', 'service_id', new Set(), () => true, (col, style) => list.map(([id, d, type]) => { const n = style.map((c) => ({ v: '', q: c.q })); n[col.service_id].v = id; n[col.date].v = Core.fromDay(d); n[col.exception_type].v = String(type); return n; }), tell));
+        } else files.set('calendar_dates.txt', created('service_id,date,exception_type\n' + list.map(([id, d, type]) => join([{ v: id }, { v: Core.fromDay(d) }, { v: String(type) }]) + '\n').join('')));
+      }
+
+      tell('Writing the ZIP');
+      const blob = await assemble(files);
+      const check = await verify(blob, files, approved, added, tell);
+      return { blob, check, files: [...files].map(([name, f]) => ({ name, ...f.stats })), added: added.map((a) => ({ id: a.id, like: a.like, service: a.service })), services: plan.services.map((s) => ({ id: serviceId(s.key), from: s.from })), cleared: plan.cleared };
+    }
+
+    async function assemble(files) {
+      const parts = [], central = [], list = [...entries], utf8 = new TextEncoder();
+      for (const name of files.keys()) if (!at(name)) list.push({ name: top + name, created: true, time: at('trips.txt').time });
+      let offset = 0;
+      for (const e of list) {
+        const f = e.name.startsWith(top) ? files.get(e.name.slice(top.length)) : undefined, name = e.created ? utf8.encode(e.name) : e.raw;
+        const size = f ? f.size : e.size, packed = f ? f.packed : e.packed, crc = f ? f.crc : e.crc, method = f ? (f.stored ? 0 : 8) : e.method, flags = e.created ? 0x800 : e.flags & ~8;
+        const local = new DataView(new ArrayBuffer(30)), dir = new DataView(new ArrayBuffer(46));
+        const shared = (v, p) => { v.setUint16(p, 20, true); v.setUint16(p + 2, flags, true); v.setUint16(p + 4, method, true); v.setUint32(p + 6, e.time, true); v.setUint32(p + 10, crc, true); v.setUint32(p + 14, packed, true); v.setUint32(p + 18, size, true); v.setUint16(p + 22, name.length, true); };
+        local.setUint32(0, 0x04034b50, true); shared(local, 4);
+        dir.setUint32(0, 0x02014b50, true); dir.setUint16(4, e.made ?? 788, true); shared(dir, 6); dir.setUint32(38, e.external ?? 0x81a40000, true); dir.setUint32(42, offset, true);
+        const body = f ? f.blob : await FeedReader.packed(file, e);
+        parts.push(local, name, body); central.push(dir, name);
+        offset += 30 + name.length + packed;
+        if (offset > LIMIT.output) fail('The updated ZIP would be too large.');
+      }
+      const length = central.reduce((n, p) => n + p.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true); end.setUint16(8, list.length, true); end.setUint16(10, list.length, true); end.setUint32(12, length, true); end.setUint32(16, offset, true);
+      return new Blob([...parts, ...central, end], { type: 'application/zip' });
+    }
+
+    async function verify(blob, files, approved, added, tell) {
+      tell('Checking the updated feed');
+      const wrong = (what) => fail('The check of the updated feed failed (' + what + '), so nothing was saved. Please report this.');
+      const now = new Map((await directory(blob)).map((e) => [e.name, e]));
+      for (const e of entries) {
+        const n = now.get(e.name);
+        if (!n) wrong(e.name + ' is missing');
+        if (!files.has(e.name.slice(top.length)) && (n.crc !== e.crc || n.size !== e.size)) wrong(e.name + ' changed');
+      }
+      const before = { trips: [...loaded.trips.values()], days };
+      const copyOf = await open(blob, 'updated.zip', () => {}), got = await copyOf.load(loaded.routes, tell);
+      const result = Core.verify(approved, before, { trips: got.trips, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])) });
+      if (result.wrong.length) wrong('service on ' + Core.fromDay(result.wrong[0]));
+      // Services that existed before must run on the same days as before.
+      const after = new Map(got.days);
+      for (const [id, set] of days) if (JSON.stringify(after.get(id)) !== JSON.stringify(Core.sorted(set))) wrong('service ' + id);
+      if (got.trips.length !== before.trips.length + added.length - approvedDrops(files)) wrong('number of trips');
+      return { days: result.days, trips: got.trips.length, untouched: entries.length - [...files.keys()].filter((n) => at(n)).length };
+    }
+    const approvedDrops = (files) => (files.has('trips.txt') ? files.get('trips.txt').stats.dropped : 0);
+
+    return { summary: info, load, write };
+  }
+
+  return Object.freeze({ open, seconds, clock });
+}));
+</script>
+<script>
+/* Screen for updating an existing GTFS feed with the timetable that is open in the editor.
+   Nothing is approved in advance. An approval belongs to exactly what was shown, and is dropped if that changes. */
+window.FeedUpdater = (function () {
+  'use strict';
+
+  const STEP_MS = 180000, SHOWN = 300;
+  let worker = null, waiting = null, asked = 0, M = null;
+
+  /* ---------- worker ---------- */
+  function ask(message) {
+    if (!worker) {
+      const text = (id) => document.getElementById(id).textContent + '\n';
+      const url = URL.createObjectURL(new Blob([text('feed-worker'), text('update-core'), text('update-worker')], { type: 'text/javascript' }));
+      worker = new Worker(url);
+      URL.revokeObjectURL(url);
+      worker.onmessage = ({ data: got }) => {
+        if (got.progress) { statusText(got.progress); return; }
+        if (!waiting || got.id !== waiting.id) return;
+        const w = waiting; waiting = null; clearTimeout(w.timer);
+        if (got.error) w.reject(Error(got.error)); else w.resolve(got.result);
+      };
+      worker.onerror = (e) => { e.preventDefault(); stop('The feed could not be processed. It may be too large for this device.'); };
+    }
+    return new Promise((resolve, reject) => {
+      const id = ++asked;
+      waiting = { id, resolve, reject, timer: setTimeout(() => stop('This step took more than ' + STEP_MS / 1000 + ' seconds and was stopped.'), STEP_MS) };
+      worker.postMessage({ id, ...message });
+    });
+  }
+  function stop(reason) {
+    if (worker) worker.terminate();
+    worker = null;
+    const w = waiting; waiting = null;
+    if (w) { clearTimeout(w.timer); w.reject(Error(reason)); }
+  }
+
+  /* ---------- helpers ---------- */
+  function h(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (k === 'value' || (k in n && typeof v === 'boolean')) n[k] = v;
+      else n.setAttribute(k, v);
+    }
+    n.append(...kids.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
+    return n;
+  }
+  const btn = (text, onclick, props) => h('button', { type: 'button', onclick, 'data-key': text, ...props }, text);
+  const many = (n, one, more = one + 's') => n + ' ' + (n === 1 ? one : more);
+  const hm = (t) => (t === null || t === undefined ? '–' : pad(Math.floor(t / 3600)) + ':' + pad(Math.floor(t / 60) % 60));
+  const dateText = (d) => new Date(d * 86400000).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(',', '');
+  const dates = (l) => (l.length < 5 ? l.map(dateText).join(' · ') : many(l.length, 'date') + ' from ' + dateText(l[0]) + ' to ' + dateText(l[l.length - 1]));
+  const dateList = (l) => (l.length < 5 ? null : h('details', null, h('summary', null, 'Show all ' + l.length + ' dates'), h('p', null, l.map(dateText).join(' · '))));
+  const gone = (mine) => { if (M === mine && document.getElementById('update-review')) return false; if (M === mine) M = null; return true; };
+  const lineText = (r) => [r.short || r.id, r.long].filter(Boolean).join(' · ') + ' [' + r.id + ']';
+
+  /* ---------- timetable ---------- */
+  function readBook() {
+    const b = current, lines = [], at = new Map();
+    const rows = (b.Calendar || []).slice(1).map((r) => ({ id: r[0], days: r.slice(1, 8).map(Number), start: UpdateCore.toDay(r[8]), end: UpdateCore.toDay(r[9]) }));
+    const single = b['Service dates'].slice(1).map(([id, d, type = '1']) => ({ id, day: UpdateCore.toDay(d), type: +type }));
+    const active = UpdateCore.serviceDays(rows, single);
+    const line = (id) => { if (!at.has(id)) { at.set(id, lines.length); lines.push({ id, short: (b.Routes.slice(1).find((r) => r[0] === id) || ['', ''])[1] }); } return at.get(id); };
+    const trips = b.Times[0].slice(2).map((name, c) => {
+      const row = b.Trips ? b.Trips.slice(1).find((r) => r[0] === name) : null;
+      const service = row ? row[2] : (b.Calendar || b['Service dates'])[1][0];
+      return { key: name, line: line(row ? row[1] : b.Routes[1][0]), days: UpdateCore.sorted(active.get(service) || []), cells: b.Times.slice(1).map((r) => (r[c + 2] === '-' ? null : seconds(r[c + 2]))) };
+    });
+    return { text: JSON.stringify(b), title: baseName, lines, trips, stops: b.Times.slice(1).map((r) => r[0]), names: new Map(b.Stops.slice(1).map((r) => [r[0], { name: r[1], lat: +r[2], lon: +r[3] }])) };
+  }
+  // The same ID is not enough: a feed can use it for another place.
+  function mapStops() {
+    const by = new Map(M.feed.stops.map((s, i) => [s.id, i])), out = new Map(), wrong = [];
+    for (const [id, s] of M.book.names) {
+      const i = by.get(id), f = M.feed.stops[i];
+      if (!f || f.type !== '0') { wrong.push(id + ' ' + s.name); continue; }
+      const same = StopMatch.baseKey(f.name) === StopMatch.baseKey(s.name) || (f.lat && StopMatch.distance(s, f) <= 150);
+      if (same) out.set(id, i); else wrong.push(id + ' ' + s.name + ' (in the feed: ' + f.name + ')');
+    }
+    M.wrong = wrong;
+    return out;
+  }
+
+  /* ---------- flow ---------- */
+  function start() {
+    if (validate(current).some((p) => !p.w)) { statusText('Correct the blocking errors in the timetable first. Then update the feed.'); return; }
+    M = { book: readBook(), feed: null, busy: false, error: '', approved: new Map(), links: {}, more: false, remove: false, date: '', opened: new Set(['conflict', 'changed', 'added', 'missing']), done: null };
+    show(true);
+  }
+  function leave() { stop('stopped'); M = null; render(); }
+  async function step(work, failed) {
+    const mine = M;
+    M.busy = true; M.error = ''; show();
+    try { await work(mine); if (gone(mine)) return; M.busy = false; show(); } catch (e) {
+      if (gone(mine)) return;
+      M.busy = false; M.error = e.message; show();
+      statusText(failed + ' ' + e.message);
+    }
+  }
+  function load(file) {
+    if (!file || !M || M.busy) return;
+    Object.assign(M, { feed: null, result: null, done: null, approved: new Map(), links: {}, more: false, remove: false, date: '' });
+    statusText('Reading ' + file.name + '…');
+    step(async (mine) => {
+      stop('stopped');
+      const feed = await ask({ action: 'open', file, name: file.name });
+      if (M !== mine) return;
+      M.feed = { ...feed, name: file.name, size: file.size };
+      M.stops = mapStops();
+      M.lines = M.book.lines.map((l) => { const f = StopMatch.findLines(l, feed.routes); return f.length === 1 ? f[0] : -1; });
+      await loadLines(mine);
+    }, 'The feed was not loaded.');
+  }
+  async function loadLines(mine) {
+    const chosen = [...new Set(M.lines.filter((l) => l >= 0))];
+    M.result = null; M.data = null;
+    if (!chosen.length) { statusText('Choose the line in the feed.'); return; }
+    const got = await ask({ action: 'load', routes: chosen });
+    if (M !== mine) return;
+    M.data = { ...got, days: new Map(got.days.map(([id, l]) => [id, new Set(l)])), weekly: new Set(got.weekly) };
+    compare();
+  }
+  function compare() {
+    const updates = M.book.trips.filter((t) => M.lines[t.line] >= 0).map((t) => {
+      const rows = M.book.stops.map((id, i) => ({ id, stop: M.stops.has(id) ? M.stops.get(id) : -1, time: t.cells[i] })), served = rows.filter((r) => r.time !== null);
+      return { key: t.key, route: M.lines[t.line], days: t.days, rows, exact: served.some((r) => r.time % 60), unknown: [...new Set(served.filter((r) => r.stop < 0).map((r) => r.id + ' ' + M.book.names.get(r.id).name))] };
+    });
+    M.result = UpdateCore.compare(updates, M.data.trips, { days: M.data.days, range: M.feed.range, more: M.more, links: M.links });
+    // An approval survives only if the user would see exactly the same content again.
+    const before = M.approved.size;
+    for (const [id, stamp] of M.approved) { const it = M.result.items.find((x) => x.id === id); if (!it || UpdateCore.stamp(it) !== stamp) M.approved.delete(id); }
+    M.dropped = before - M.approved.size;
+    M.done = null;
+    if (M.dropped || !M.approved.size) M.remove = false;
+    const n = (k) => M.result.items.filter((i) => i.kind === k).length;
+    statusText('Compared with ' + M.feed.name + ' on this device · ' + n('changed') + ' changed, ' + n('added') + ' new, ' + n('missing') + ' only in the feed, ' + n('same') + ' unchanged, ' + n('conflict') + ' unclear.' + (M.dropped ? ' ' + many(M.dropped, 'approval was', 'approvals were') + ' removed because the comparison changed.' : ''));
+  }
+  const approvedItems = () => M.result.items.filter((i) => M.approved.get(i.id) === UpdateCore.stamp(i));
+
+  function write() {
+    if (JSON.stringify(current) !== M.book.text) { M.book = readBook(); M.approved.clear(); M.stops = mapStops(); compare(); M.error = 'The timetable has changed since the comparison. Check and approve again.'; show(); return; }
+    const items = approvedItems();
+    if (!items.length || (items.some((i) => i.kind === 'missing') && !M.remove)) return;
+    statusText('Writing the updated feed…');
+    step(async (mine) => {
+      const plan = UpdateCore.plan(items, { days: M.data.days, weekly: M.data.weekly, mates: M.data.mates });
+      const done = await ask({ action: 'write', plan, approved: items });
+      if (M !== mine) return;
+      M.done = { ...done, items, name: M.feed.name.replace(/\.zip$/i, '') + '-updated.zip' };
+      saveAs(done.blob, M.done.name);
+      statusText('Saved ' + M.done.name + '. The original file was not changed.');
+    }, 'The feed was not updated.');
+  }
+  function report() {
+    const d = M.done, routes = M.feed.routes, ids = (it) => (it.trip ? it.trip.id : null);
+    const row = (it) => ({ type: it.kind, line: routes[it.route].id, timetable_trip: it.update ? it.update.key : null, feed_trip: ids(it), based_on: it.like ? it.like.id : null, dates: it.days.map(UpdateCore.fromDay), before: it.trip ? it.trip.dep.map(hm) : null, after: it.next ? it.next.dep.map(hm) : null, notes: it.notes });
+    const data = { feed: M.feed.name, feed_bytes: M.feed.size, timetable: M.book.title, updated_feed: d.name, dates: M.result.scope.map(UpdateCore.fromDay), approved: d.items.map(row), not_approved: M.result.items.filter((i) => i.kind !== 'same' && !d.items.includes(i)).map(row), unchanged: M.result.items.filter((i) => i.kind === 'same').map((i) => ids(i)), not_compared: M.result.outside.map((o) => o.trip.id), new_trips: d.added, new_services: d.services, files: d.files, check: d.check };
+    saveAs(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), d.name.replace(/\.zip$/, '-report.json'));
+  }
+
+  /* ---------- items ---------- */
+  const names = { conflict: 'Needs a decision', changed: 'Changed times', added: 'New departures', missing: 'Only in the feed', same: 'Unchanged' };
+  const ends = (t) => { const s = M.feed.stops; return s[t.stops[0]].name + ' → ' + s[t.stops[t.stops.length - 1]].name; };
+  const tripText = (id) => { const t = M.data.trips.find((x) => x.id === id); return hm(UpdateCore.refTime(t, 0, false)) + ' ' + ends(t) + ' (trip ' + t.id + ')'; };
+  function title(it) {
+    const base = it.trip || it.like, now = it.trip && hm(UpdateCore.refTime(it.trip, 0, false)), next = it.next && hm(it.next.dep[0] ?? it.next.arr[0]);
+    if (it.kind === 'conflict') return hm(it.update.times[0]) + ' · ' + it.update.key + ' in the timetable';
+    return (it.kind === 'changed' ? (now === next ? now + ' · later stops change' : now + ' → ' + next) : it.kind === 'added' ? next + ' · new' : now) + ' · ' + ends(base);
+  }
+  function timesTable(it) {
+    const base = it.trip || it.like, s = M.feed.stops, listed = new Set(it.at || []);
+    return h('details', null, h('summary', null, 'Stops and times'), h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Stops and times' }, h('table', null,
+      h('thead', null, h('tr', null, ['Stop', it.trip && 'Now', it.next && 'New'].filter(Boolean).map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', null, base.stops.map((i, j) => h('tr', null, h('td', null, s[i].name + ' [' + s[i].id + ']' + (it.next && !listed.has(j) ? ' · not in the timetable' : '')), it.trip && h('td', null, hm(it.trip.dep[j] ?? it.trip.arr[j])), it.next && h('td', null, hm(it.next.dep[j] ?? it.next.arr[j]))))))));
+  }
+  function card(it) {
+    const ok = M.approved.has(it.id), free = !it.blocked && it.kind !== 'conflict' && it.kind !== 'same', u = it.update;
+    const verb = { changed: 'Approve the new times', added: 'Approve the new departure', missing: 'Approve removing this departure' }[it.kind];
+    const link = (value, ...text) => h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'link ' + it.id, 'data-key': 'link ' + it.id + JSON.stringify(value), onchange: () => { M.links[u.key] = value; compare(); show(); } }), h('span', null, h('b', null, text)));
+    return h('li', { class: 'match-card', 'data-kind': it.kind, 'data-trip': (it.trip || {}).id || null, 'data-update': u ? u.key : null },
+      h('div', { class: 'match-head' }, h('b', null, title(it)), free && h('span', { class: 'match-tag ' + (ok ? 'yes' : 'open') }, ok ? 'Approved' : 'Not approved')),
+      h('p', null, dates(it.days)), dateList(it.days),
+      it.trip && h('p', null, 'Line ' + (M.feed.routes[it.route].short || M.feed.routes[it.route].id) + ' · trip ' + it.trip.id + (it.trip.headsign ? ' · towards ' + it.trip.headsign : '') + ' · service ' + it.trip.service),
+      it.kind === 'missing' && !it.midnight && h('p', { class: 'match-note' }, 'The timetable does not contain this departure. It stays in the feed unless you approve removing it.'),
+      it.notes.length > 0 && h('p', { class: 'match-note' }, it.notes.join(' ')),
+      it.blocked && h('p', { class: 'match-note' }, h('b', null, 'Cannot be applied. '), it.blocked),
+      it.kind === 'conflict' && !it.blocked && h('fieldset', null, h('legend', null, 'Decision for ' + it.update.key),
+        h('p', null, it.likes ? 'The feed has several variants of the line with these stops. Which one should the new departure follow?' : 'It is not clear whether this is an existing departure with new times or a new one.'),
+        it.options.map((id) => link({ to: id }, 'New times for ' + tripText(id))),
+        !it.likes && link({ like: '' }, 'A new departure'),
+        (it.likes || []).map((id) => link({ like: id }, 'New departure like ' + tripText(id)))),
+      u && M.links[u.key] && h('p', null, 'You decided how to treat this departure. ', btn('Change the decision', () => { delete M.links[u.key]; compare(); show(); }, { 'data-key': 'unlink ' + it.id })),
+      it.kind !== 'conflict' && timesTable(it),
+      free && h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: ok, 'data-key': 'approve ' + it.id, onchange: (e) => { if (e.target.checked) M.approved.set(it.id, UpdateCore.stamp(it)); else M.approved.delete(it.id); M.done = null; if (it.kind === 'missing') M.remove = false; show(); } }), verb + ' on ' + many(it.days.length, 'date')));
+  }
+
+  /* ---------- one date ---------- */
+  function dayTable() {
+    const d = +M.date, rows = M.result.items.filter((i) => i.days.includes(d)).map((it) => {
+      const ok = M.approved.has(it.id), now = it.trip ? UpdateCore.refTime(it.trip, 0, false) : null, next = it.next ? it.next.dep[0] ?? it.next.arr[0] : null;
+      const after = it.kind === 'missing' ? (ok ? null : now) : it.kind === 'changed' ? (ok ? next : now) : it.kind === 'added' ? (ok ? next : null) : it.kind === 'same' ? now : null;
+      return { it, ok, now, after, key: now ?? next ?? it.update.times[0] };
+    }).sort((a, b) => a.key - b.key), left = M.result.outside.filter((o) => o.days.includes(d)).length;
+    return h('div', null, h('div', { class: 'pdf-scroll', tabindex: '0', role: 'group', 'aria-label': 'Departures on ' + dateText(d) }, h('table', null,
+      h('thead', null, h('tr', null, ['In the feed now', 'After the update', 'Line', 'Trip', 'State'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', null, rows.map(({ it, ok, now, after }) => h('tr', null, h('td', null, hm(now)), h('td', null, hm(after)), h('td', null, M.feed.routes[it.route].short || M.feed.routes[it.route].id), h('td', null, it.trip ? it.trip.id : it.update.key), h('td', null, names[it.kind] + (it.kind === 'same' ? '' : it.blocked || it.kind === 'conflict' ? ' · not applied' : ok ? ' · approved' : ' · not approved'))))))),
+      left > 0 && h('p', null, many(left, 'other departure') + ' of these lines on this date ' + (left > 1 ? 'have' : 'has') + ' other stops, such as the other direction, and ' + (left > 1 ? 'stay' : 'stays') + ' as ' + (left > 1 ? 'they are.' : 'it is.')));
+  }
+
+  /* ---------- screen ---------- */
+  function show(top) {
+    if (!M) return;
+    const a = document.activeElement, key = a && a.dataset ? a.dataset.key : null, dock = document.getElementById('p6-dock');
+    if (dock) dock.hidden = true;
+    const file = h('input', { type: 'file', id: 'update-file', accept: '.zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; load(f); } });
+    app.replaceChildren(h('section', { id: 'update-review', 'aria-labelledby': 'update-title', 'aria-busy': String(M.busy) },
+      h('div', { class: 'pdf-head' }, h('h2', { id: 'update-title', tabindex: '-1' }, 'Update a GTFS feed – ' + M.book.title), btn('Back to the timetable', leave)),
+      h('p', null, 'Compare this timetable with a GTFS feed that you already have, approve the changes one by one, and save an updated copy. Both files stay on this device. The original file is not changed.'),
+      h('div', { class: 'pdf-actions' }, btn(M.feed ? 'Choose another GTFS ZIP' : 'Choose GTFS ZIP ↑', () => file.click(), { 'data-key': 'choose', class: M.feed ? '' : 'primary', disabled: M.busy }), file),
+      M.busy && h('p', { role: 'status' }, 'Working. A large feed can take up to a minute.'),
+      M.error && h('div', { class: 'pdf-box wrong', role: 'alert' }, h('p', null, M.error)),
+      M.feed && !M.busy && body()));
+    if (top) { document.getElementById('update-title').focus({ preventScroll: true }); app.scrollIntoView({ block: 'start' }); } else if (key) {
+      const n = app.querySelector('[data-key="' + CSS.escape(key) + '"]');
+      (n && !n.disabled ? n : document.getElementById('update-title')).focus({ preventScroll: true });
+    }
+  }
+  function body() {
+    const { feed, book, result: r } = M, order = feed.routes.map((_, i) => i).sort((a, b) => lineText(feed.routes[a]).localeCompare(lineText(feed.routes[b]), 'fi', { numeric: true })).slice(0, 5000);
+    const lines = h('div', { class: 'pdf-form' }, book.lines.map((l, n) => h('label', null, 'Line in the feed for line ' + (l.short || l.id),
+      h('select', { 'data-key': 'line ' + n, onchange: (e) => { M.lines[n] = +e.target.value; M.links = {}; step(loadLines, 'The line was not loaded.'); } }, h('option', { value: '-1', selected: M.lines[n] < 0 }, 'Not chosen'), order.map((i) => h('option', { value: String(i), selected: M.lines[n] === i }, lineText(feed.routes[i])))))));
+    const head = [h('div', { class: 'pdf-box' }, h('p', null, feed.name + ' · ' + many(feed.routes.length, 'line') + ' · service from ' + dateText(feed.range[0]) + ' to ' + dateText(feed.range[1]))), lines,
+      M.wrong.length > 0 && h('div', { class: 'pdf-box must' }, h('p', null, 'These stops of the timetable are not the same in the feed: ' + M.wrong.slice(0, 8).join('; ') + (M.wrong.length > 8 ? '…' : '') + '. Go back and match the stops to this feed first.'))];
+    if (!r) return [...head, h('div', { class: 'pdf-box must' }, h('p', null, 'Choose the line in the feed. The number alone was not found or not clear.'))];
+    const items = r.items, ok = approvedItems(), removed = ok.filter((i) => i.kind === 'missing'), easy = items.filter((i) => (i.kind === 'changed' || i.kind === 'added') && !i.blocked), count = (k) => items.filter((i) => i.kind === k);
+    const worst = Math.max(0, ...r.scope.map((d) => { const all = items.filter((i) => i.trip && i.days.includes(d)).length, off = removed.filter((i) => i.days.includes(d)).length; return all ? off / all : 0; }));
+    const shown = M.date === '' ? items : items.filter((i) => i.days.includes(+M.date));
+    return [...head,
+      h('h3', null, 'Dates'),
+      h('fieldset', { class: 'update-scope' }, h('legend', null, 'Where the changes apply'),
+        h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'scope', checked: !M.more, 'data-key': 'scope own', onchange: () => { M.more = false; compare(); show(); } }), h('span', null, h('b', null, 'Only the dates in the timetable'), h('span', null, dates(M.more ? r.scope.filter((d) => !r.more.includes(d)) : r.scope) || 'None'))),
+        r.more.length > 0 && h('label', { class: 'match-option' }, h('input', { type: 'radio', name: 'scope', checked: M.more, 'data-key': 'scope more', onchange: () => { M.more = true; compare(); show(); } }), h('span', null, h('b', null, 'Also ' + many(r.more.length, 'more date') + ' on which the feed has exactly the same trips of the line'), h('span', null, dates(r.more)))),
+        dateList(r.scope)),
+      r.beyond.length > 0 && h('div', { class: 'pdf-box must' }, h('p', null, many(r.beyond.length, 'date') + ' of the timetable ' + (r.beyond.length > 1 ? 'are' : 'is') + ' outside the period of this feed and cannot be updated: ' + dates(r.beyond) + '.')),
+      h('div', { class: 'update-counts' }, Object.keys(names).map((k) => h('div', null, h('b', null, String(count(k).length)), h('span', null, names[k]))), h('div', null, h('b', null, String(r.outside.length)), h('span', null, 'Not compared'))),
+      r.scope.length > 0 && h('div', { class: 'pdf-form' }, h('label', null, 'Look at one date', h('select', { 'data-key': 'date', onchange: (e) => { M.date = e.target.value; show(); } }, h('option', { value: '', selected: M.date === '' }, 'All dates'), r.scope.map((d) => h('option', { value: String(d), selected: M.date === String(d) }, dateText(d)))))),
+      M.date !== '' && r.scope.includes(+M.date) && dayTable(),
+      easy.length > 1 && h('div', { class: 'pdf-actions' }, btn('Approve all ' + easy.length + ' changed and new departures', () => { for (const i of easy) M.approved.set(i.id, UpdateCore.stamp(i)); M.done = null; show(); }, { 'data-key': 'approve all' }), ok.length > 0 && btn('Clear all approvals', () => { M.approved.clear(); M.remove = false; M.done = null; show(); }, { 'data-key': 'clear' })),
+      Object.keys(names).map((k) => { const l = shown.filter((i) => i.kind === k); return l.length > 0 && h('details', { 'data-group': k, open: M.opened.has(k), ontoggle: (e) => { if (!M) return; if (e.target.open) M.opened.add(k); else M.opened.delete(k); } }, h('summary', null, names[k] + ': ' + l.length), h('ul', { class: 'match-list' }, l.slice(0, SHOWN).map(card)), l.length > SHOWN && h('p', null, 'Only the first ' + SHOWN + ' are shown. Choose one date to see fewer.')); }),
+      r.outside.length > 0 && h('details', { 'data-group': 'outside' }, h('summary', null, 'Not compared: ' + r.outside.length), h('p', null, 'These trips of the line do not have the stops of this timetable, for example the other direction or another variant. They stay as they are.'), h('ul', null, r.outside.slice(0, 100).map((o) => h('li', null, hm(UpdateCore.refTime(o.trip, 0, false)) + ' ' + ends(o.trip) + ' (trip ' + o.trip.id + ')' + (o.why === 'loop' ? ' – its stops fit the timetable in more than one way' : o.why === 'untimed' ? ' – the feed has no times at these stops' : ''))))),
+      removed.length > 0 && h('div', { class: 'pdf-box wrong' }, worst >= 0.5 && h('p', null, 'On at least one date you are removing ' + Math.round(worst * 100) + '% of the compared departures. Check that the timetable is complete.'), h('label', { class: 'pdf-check' }, h('input', { type: 'checkbox', checked: M.remove, 'data-key': 'remove', onchange: (e) => { M.remove = e.target.checked; show(); } }), 'Yes, remove ' + many(removed.length, 'departure') + ' on the listed dates')),
+      M.done && doneBox(),
+      h('div', { class: 'pdf-foot' }, h('p', null, ok.length ? 'Approved: ' + ['changed', 'added', 'missing'].map((k) => [ok.filter((i) => i.kind === k).length, { changed: 'changed', added: 'new', missing: 'removed' }[k]]).filter(([n]) => n).map(([n, w]) => n + ' ' + w).join(', ') + '. Everything else stays as it is.' : 'Nothing is approved yet. Only approved changes are written.'),
+        h('div', { class: 'pdf-actions' }, btn('Save updated GTFS ↓', write, { 'data-key': 'write', class: 'primary', disabled: !ok.length || (removed.length > 0 && !M.remove) }))),
+    ];
+  }
+  function doneBox() {
+    const d = M.done, f = (n) => d.files.find((x) => x.name === n);
+    return h('div', { class: 'pdf-box done', role: 'status', id: 'update-done' }, h('p', null, h('b', null, 'Saved ' + d.name + '.')),
+      h('ul', null, h('li', null, 'The new file was read again: on all ' + d.check.days + ' service days, the lines contain exactly the approved changes.'), h('li', null, many(d.check.untouched, 'file') + ' copied without any change. In trips.txt, ' + f('trips.txt').kept.toLocaleString('en-GB') + ' other rows kept their exact text.'),
+        d.services.length > 0 ? h('li', null, many(d.services.length, 'new service') + ' for trips that change only on some dates: ' + d.services.map((s) => s.id).join(', ') + '. Existing services were not changed.') : h('li', null, 'The calendar files were not changed.'),
+        d.cleared.length > 0 && h('li', null, 'The vehicle block was removed from ' + d.cleared.join(', ') + ', because the new times overlap another trip of the same vehicle.')),
+      h('p', null, 'Run a full GTFS validator before you publish the feed.'), h('div', { class: 'pdf-actions' }, btn('Save again', () => saveAs(d.blob, d.name)), btn('Save change report', report)));
+  }
+
+  /* ---------- entry point ---------- */
+  const oldRender = render;
+  render = function () {
+    if (M) { M = null; stop('stopped'); }
+    oldRender();
+    const aside = document.querySelector('#app aside');
+    if (!current || !aside || !current.Stops || !current.Times || aside.querySelector('#update-open')) return;
+    aside.insertBefore(h('button', { type: 'button', id: 'update-open', class: 'wide p6-aside-btn', onclick: start }, 'Update an existing GTFS feed'), aside.querySelector('.hint'));
+  };
+  const oldDraw = draw;
+  draw = function () { if (M) { M = null; stop('stopped'); } oldDraw(); };
+
+  return { start };
+}());
+</script>
+<!-- feed-update:end -->
 </html>

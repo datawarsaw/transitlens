@@ -1,8 +1,10 @@
 """Write a small synthetic GTFS feed for stop matching tests (standard library only): python make_gtfs_sample.py feed.zip
 
-It fits the timetable in make_pdf_samples.py and the workbook in scripts/qa_offline.py. All stops, positions
-and times are invented. Line 7 has one stop on each side of the road, and "Tori C" is no longer on the line.
+It fits the timetable in make_pdf_samples.py and the workbook in scripts/qa_offline.py. update_feed() is a second
+feed for updates, with a shared service, exceptions and extra files. All stops, positions and times are invented. Line 7 has one stop on each side of the road, and "Tori C" is no longer on the line.
 """
+from __future__ import annotations
+
 import csv
 import io
 import sys
@@ -56,11 +58,56 @@ def files() -> dict[str, str]:
     }
 
 
-def feed() -> bytes:
+def update_files() -> dict[str, str]:
+    """Service ARKI runs Monday to Friday in January 2027, not on 6 January, and also on Saturday 9 January.
+
+    Lines 5 and 6 share it. Line 5 runs between Satamatie and Äijälä. Stop 0302 is not in the timetable.
+    """
+    names = [("0301", "Satamatie"), ("0302", "Välipysäkki"), ("0303", "Koulu, piha"), ("0304", "Äijälä"), ("0305", "Äijälä")]
+    stops = "".join(f'"{i}","{n}",61.{70 + k},23.{10 + k},"oma {k}"\n' for k, (i, n) in enumerate(names))
+    trips, times = [], []
+
+    def add(route, service, trip, minutes, block="", back=False):
+        order = (("0305", 0), ("0303", 6), ("0301", 15)) if back else (("0301", 0), ("0302", 4), ("0303", 9), ("0304", 15))
+        head = "Satamatie" if back else "Äijälä"
+        trips.append(f'{route},{service},{trip},"{head}",{int(back)},{block},1')
+        for sequence, (stop, after) in enumerate(order, 1):
+            t = minutes * 60 + after * 60 + 20
+            clock = f"{t // 3600:02d}:{t // 60 % 60:02d}:{t % 60:02d}"
+            times.append(f"{trip},{clock},{clock},{stop},{sequence * 10}")
+
+    for start, block in ((360, "A1"), (420, "A1"), (480, ""), (600, ""), (720, ""), (730, ""), (1430, "")):
+        add("L5", "ARKI", f"arki-{start}", start, block)
+    for start in (390, 1450):
+        add("L5", "ARKI", f"paluu-{start}", start, back=True)
+    add("L5", "SU", "su-600", 600)
+    for start in (380, 500):
+        add("L6", "ARKI", f"kuusi-{start}", start, "A1" if start == 380 else "")
+    return {
+        "agency.txt": "agency_id,agency_name,agency_url,agency_timezone\nT,Testiliikenne Oy,https://example.com,Europe/Helsinki\n",
+        "stops.txt": "stop_id,stop_name,stop_lat,stop_lon,stop_desc\n" + stops,
+        "routes.txt": "route_id,agency_id,route_short_name,route_long_name,route_type,route_color\n"
+                      "L5,T,5,Satamatie - Äijälä,3,1A4A8F\nL6,T,6,Muu linja,3,\n",
+        "calendar.txt": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                        "ARKI,1,1,1,1,1,0,0,20270104,20270129\n",
+        "calendar_dates.txt": "service_id,date,exception_type\nARKI,20270106,2\nARKI,20270109,1\nSU,20270110,1\nSU,20270106,1\n",
+        "trips.txt": "route_id,service_id,trip_id,trip_headsign,direction_id,block_id,wheelchair_accessible\n" + "\n".join(trips) + "\n",
+        "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" + "\n".join(times) + "\n",
+        "transfers.txt": "from_stop_id,to_stop_id,transfer_type,from_trip_id,to_trip_id\n0304,0305,1,arki-480,paluu-1450\n",
+        "feed_info.txt": "feed_publisher_name,feed_publisher_url,feed_lang\nTestiliikenne Oy,https://example.com,fi\n",
+        "oma_tieto.txt": "avain,arvo\nä,ö\n",
+    }
+
+
+def update_feed() -> bytes:
+    return feed(update_files())
+
+
+def feed(content: dict[str, str] | None = None) -> bytes:
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name, content in files().items():
-            archive.writestr(name, content)
+        for name, content in (content or files()).items():
+            archive.writestr(zipfile.ZipInfo(name, (2026, 12, 1, 0, 0, 0)), content, zipfile.ZIP_DEFLATED)
     return out.getvalue()
 
 
